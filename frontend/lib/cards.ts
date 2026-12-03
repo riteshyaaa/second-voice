@@ -1,4 +1,4 @@
-import { API_URL, api, speakBrowser } from "./api";
+import { API_URL, api, confirmedSpeechText, speakBrowser, type ConfirmedSpeechResponse } from "./api";
 
 export type Card = {
   id: number; label: string; label_native: string | null; language: string;
@@ -30,11 +30,12 @@ export async function tapToSpeak(
   card: Card,
   play: (url: string) => void,
 ): Promise<{ phrase: string; fallback: boolean }> {
-  const r = (await api.speakCard(card.id)) as { audio_url: string; fallback: boolean };
+  const r = (await api.speakCard(card.id)) as ConfirmedSpeechResponse;
+  const phrase = confirmedSpeechText(r);
   if (r.fallback || !r.audio_url) {
-    speakBrowser(card.phrase);
-    return { phrase: card.phrase, fallback: true };
+    speakBrowser(phrase, r.confirmed_language);
+    return { phrase, fallback: true };
   }
   play(resolveAudioUrl(r.audio_url));
-  return { phrase: card.phrase, fallback: false };
+  return { phrase, fallback: false };
 }

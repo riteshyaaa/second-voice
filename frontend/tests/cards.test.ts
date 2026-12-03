@@ -39,7 +39,7 @@ describe("cards api client", () => {
     vi.stubGlobal("fetch", async (url: string) => {
       seen.push(url);
       const body = url.includes("/speak")
-        ? { audio_url: "/api/v1/speech/audio/9", fallback: false }
+        ? { audio_url: "/api/v1/speech/audio/9", fallback: false, confirmed_text: "I need water", confirmed_language: "en" }
         : [{ id: 1 }];
       return { ok: true, status: 200, text: async () => JSON.stringify(body) };
     });
@@ -62,10 +62,17 @@ describe("cards api client", () => {
 
   it("tapToSpeak labels device fallback as fallback (confirmed text only)", async () => {
     vi.stubGlobal("fetch", async () => ({
-      ok: true, status: 200, text: async () => JSON.stringify({ audio_url: "", fallback: true }),
+      ok: true, status: 200, text: async () => JSON.stringify({ audio_url: "", fallback: true, confirmed_text: "Server-confirmed words", confirmed_language: "en" }),
     }));
     const r = await tapToSpeak(card({ id: 7 }), () => {});
     expect(r.fallback).toBe(true);
-    expect(r.phrase).toBe("I need water");
+    expect(r.phrase).toBe("Server-confirmed words");
+  });
+
+  it("refuses browser speech when the server omits confirmed text", async () => {
+    vi.stubGlobal("fetch", async () => ({
+      ok: true, status: 200, text: async () => JSON.stringify({ audio_url: "", fallback: true }),
+    }));
+    await expect(tapToSpeak(card(), () => {})).rejects.toThrow("confirmed text");
   });
 });

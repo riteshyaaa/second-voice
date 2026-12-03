@@ -9,7 +9,7 @@ import Waveform from "@/components/Waveform";
 import StageStepper from "@/components/StageStepper";
 import Skeleton from "@/components/Skeleton";
 import AudioPlayer from "@/components/AudioPlayer";
-import { api, speakBrowser, stopBrowserSpeech } from "@/lib/api";
+import { api, confirmedSpeechText, speakBrowser, stopBrowserSpeech, type ConfirmedSpeechResponse } from "@/lib/api";
 import type { Candidate } from "@/lib/candidates";
 import { resolveAudioUrl, tapToSpeak, type Card } from "@/lib/cards";
 import { Recorder, toWav16kBlob, type MeterHandle } from "@/lib/audio";
@@ -47,6 +47,7 @@ export default function Workspace() {
   const [edit, setEdit] = useState("");
   const [status, setStatus] = useState("Listening");
   const [approvedId, setApprovedId] = useState<number | null>(null);
+  const approvalVersion = useRef(0);
   const [audioUrl, setAudioUrl] = useState("");
   const [recording, setRecording] = useState(false);
   const [accepted, setAccepted] = useState(false);
@@ -96,6 +97,7 @@ export default function Workspace() {
   }
 
   const runPipeline = useCallback(async (transcriptId: number, language: string) => {
+    approvalVersion.current += 1;
     setStatus("Understanding…");
     setAccepted(false);
     setApprovedId(null);
@@ -193,6 +195,7 @@ export default function Workspace() {
   }, [fresh, runPipeline]);
 
   function loadClip(k: ClipKey) {
+    approvalVersion.current += 1;
     setClip(k);
     setAccepted(false);
     setApprovedId(null);
@@ -281,12 +284,15 @@ export default function Workspace() {
       showToast(`Answer the ${blockers.length} open clarification question${blockers.length > 1 ? "s" : ""} first — speech is blocked until then.`);
       return;
     }
+    const version = ++approvalVersion.current;
+    setApprovedId(null);
     try {
       const finalText = kind === "accept" ? sug.proposed_text : edit;
       const c = (await api.confirm({
         suggestion_id: sug.suggestion_id, final_text: finalText, language: lang,
         source: kind === "accept" ? "accepted" : "edited", save_as_learning: true,
       })) as { approved_message_id: number };
+      if (version !== approvalVersion.current) return;
       setApprovedId(c.approved_message_id);
       setAccepted(true);
       setStatus("Confirmed. Only this text can now be spoken.");
@@ -297,6 +303,8 @@ export default function Workspace() {
   }
 
   async function reject() {
+    approvalVersion.current += 1;
+    setApprovedId(null);
     if (!sug) { setAccepted(false); showToast("Reverted to raw transcript."); return; }
     await api.feedback({ suggestion_id: sug.suggestion_id, final_text: transcript, kind: "reject" });
     setStatus("Rejected. Your original words are kept; nothing was spoken.");
@@ -309,12 +317,15 @@ export default function Workspace() {
       showToast("Confirm the message first — unconfirmed text is never spoken.");
       return;
     }
+    const version = approvalVersion.current;
     try {
-      const r = (await api.synthesize(approvedId, voice, rate)) as { audio_url: string; fallback: boolean };
+      const r = (await api.synthesize(approvedId, voice, rate)) as ConfirmedSpeechResponse;
+      if (version !== approvalVersion.current) return;
+      const confirmedText = confirmedSpeechText(r);
       const url = resolveAudioUrl(r.audio_url);
       setAudioUrl(url);
       if (r.fallback) {
-        const s = speakBrowser(edit || sug?.proposed_text || transcript, lang);
+        const s = speakBrowser(confirmedText, r.confirmed_language);
         if (s.ok && s.voiceMatched === false)
           showToast(`No ${s.lang} voice installed on this device — install one, or set up Google TTS for real Hindi voices.`);
       } else requestAnimationFrame(() => audioEl.current?.play().catch(() => {}));
@@ -503,7 +514,7 @@ export default function Workspace() {
               {sug && <p className="font-body-sm text-body-sm text-on-surface-variant"><strong className="text-on-surface">Why this change:</strong> {sug.explanation}</p>}
               {sug && (
                 <label className="block"> <span className="text-sm font-semibold">Edit before confirming</span>
-                  <textarea ref={editRef} aria-label="Edit suggestion" rows={2} className="mt-1 w-full text-base bg-surface-container-lowest border border-surface-container-high rounded-lg px-3 py-2 text-on-surface" value={edit} onChange={(e) => setEdit(e.target.value)} />
+                  <textarea ref={editRef} aria-label="Edit suggestion" rows={2} className="mt-1 w-full text-base bg-surface-container-lowest border border-surface-container-high rounded-lg px-3 py-2 text-on-surface" value={edit} onChange={(e) => { approvalVersion.current += 1; setEdit(e.target.value); setApprovedId(null); setAccepted(false); }} />
                 </label>
               )}
             </article>
@@ -512,7 +523,7 @@ export default function Workspace() {
           {sug && sug.candidates && (
             <CandidatesPanel
               candidates={sug.candidates}
-              onUse={(t) => { setEdit(t); setTimeout(() => editRef.current?.focus(), 0); }}
+              onUse={(t) => { approvalVersion.current += 1; setEdit(t); setApprovedId(null); setAccepted(false); setTimeout(() => editRef.current?.focus(), 0); }}
             />
           )}
 
@@ -596,7 +607,7 @@ export default function Workspace() {
                 <span className="material-symbols-outlined text-[28px]" aria-hidden>volume_up</span>{approvedId ? "Speak confirmed text" : "Speak (locked until confirmed)"}
               </button>
               {audioUrl && <AudioPlayer src={audioUrl} label="Confirmed speech playback" kind="confirmed" audioRef={audioEl} />}
-              <button onClick={() => { stopBrowserSpeech(); audioEl.current?.pause(); setAudioUrl(""); }} className="min-h-[64px] px-space-md rounded-xl bg-surface-container text-on-surface font-label-md text-label-md">Stop</button>
+              <button onClick={() => { approvalVersion.current += 1; stopBrowserSpeech(); audioEl.current?.pause(); setAudioUrl(""); }} className="min-h-[64px] px-space-md rounded-xl bg-surface-container text-on-surface font-label-md text-label-md">Stop</button>
             </div>
           </section>
 

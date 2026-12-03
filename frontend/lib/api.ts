@@ -126,6 +126,20 @@ export function speechLang(lang: string): string {
 
 export type SpeakResult = { ok: boolean; voiceMatched: boolean | null; lang: string };
 
+export type ConfirmedSpeechResponse = {
+  audio_url: string;
+  fallback: boolean;
+  confirmed_text: string;
+  confirmed_language: string;
+};
+
+/** Device speech may use only the text returned by the gated server path. */
+export function confirmedSpeechText(response: ConfirmedSpeechResponse): string {
+  if (typeof response.confirmed_text !== "string" || !response.confirmed_text.trim())
+    throw new Error("The server did not return confirmed text; speech was stopped.");
+  return response.confirmed_text;
+}
+
 export type BrowserVoiceLike = { name: string; lang: string };
 
 function voiceScore(v: BrowserVoiceLike, tag: string): number {

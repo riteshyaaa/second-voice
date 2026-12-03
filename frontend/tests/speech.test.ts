@@ -1,5 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { speechLang, pickBrowserVoice, type BrowserVoiceLike } from "../lib/api";
+import { speechLang, pickBrowserVoice, confirmedSpeechText, type BrowserVoiceLike } from "../lib/api";
+
+describe("confirmedSpeechText", () => {
+  it("uses the server's confirmed words even when the local draft differs", () => {
+    const draft = "New unconfirmed words";
+    const response = { audio_url: "", fallback: true, confirmed_text: "Original confirmed words", confirmed_language: "en" };
+    expect(confirmedSpeechText(response)).toBe("Original confirmed words");
+    expect(confirmedSpeechText(response)).not.toBe(draft);
+  });
+
+  it("fails closed if no confirmed words are returned", () => {
+    expect(() => confirmedSpeechText({ audio_url: "", fallback: true, confirmed_text: "", confirmed_language: "en" })).toThrow();
+  });
+});
 
 describe("speechLang", () => {
   it("maps session languages to BCP-47 voice tags (Hindi and English only)", () => {

@@ -52,6 +52,7 @@ async def synthesize(body: schemas.SynthesizeIn, user: models.User = Depends(cur
     db.refresh(tts)
     return {"tts_request_id": tts.id, "provider": tts.provider, "voice": tts.voice,
             "fallback": tts.fallback, "audio_url": f"/api/v1/speech/audio/{tts.id}",
+            "confirmed_text": msg.final_text, "confirmed_language": msg.language,
             "note": info.get("note", "")}
 
 
