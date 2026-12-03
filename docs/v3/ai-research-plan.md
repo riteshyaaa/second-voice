@@ -1,0 +1,9 @@
+# AI and speech research plan
+
+Start with legal/ethical dataset access, not model training. Record dataset source, owner, terms, redistribution, speaker demographics, language, recording conditions, consent scope and permitted use for UA-Speech, TORGO, Speech Accessibility Project, Indic atypical resources/DAU-KDAH, and FLEURS. Maintain private manifests and a public dataset card without sensitive media. TORGO/UASpeech access was historically blocked in `../claris-phase-10-evaluation.md`; re-check official terms before use.
+
+Evaluate the current Meta ASR and faster-whisper paths on versioned, speaker-disjoint data. Keep Hindi, English and Hinglish separate; report WER, CER, substitution/deletion/insertion, per-speaker spread, latency, memory/CPU/GPU and cost. Use a held-out personalization split from each consenting speaker, never tune on test clips. Compare raw and normalized/enhanced audio before routing any derivative. The archived FLEURS means in `baseline-evaluation.md` are typical-speech engineering results only.
+
+Candidate ASR, VAD, denoising, streaming and adaptation models require official capability/license/compute verification, test data, measured benefit and a rollback path. Contextual vocabulary can be improved before acoustic fine-tuning. If adaptation is viable, use consented calibration references, private artifact versions, validation against baseline and explicit promotion. No silent retraining, cross-user sharing or invented calibrated probabilities.
+
+CLARIS speech-to-unit units remain research evidence in the current app. [Upstream](https://github.com/Yash-Kumar-tech/CLARIS-Inference) now documents vocoder assets, while the Nov 2026 project note says waveform reconstruction was blocked. Treat this as a verification task: confirm asset access, license, exact architecture, output safety and performance before any waveform claim.
