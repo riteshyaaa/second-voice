@@ -26,6 +26,7 @@ def list_vocab(user: models.User = Depends(current_user), db: Session = Depends(
 @router.post("/vocabulary")
 def add_vocab(body: schemas.VocabIn, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
     entry = personalization_service.upsert_vocab(db, user.id, body.term, body.language, body.category)
+    db.commit()
     return {"id": entry.id, "term": entry.term}
 
 

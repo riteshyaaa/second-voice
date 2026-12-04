@@ -275,7 +275,7 @@ async def suggest(transcript: str, vocab_map: dict[str, str], history: list[str]
         out.update(provider="dev-fallback", model_version="rules-v1.2")
         out["explanation"] += f" (AI unavailable: {exc}. Showing safe rules-only suggestion.)"
         out["candidates"] = label_candidates(transcript, vocab_map, out, secondary_text)
-        return out, ProviderStatus("dev-fallback", "rules-v1.2", False, str(exc)[:200])
+        return out, ProviderStatus("dev-fallback", "rules-v1.2", False, "Provider unavailable")
     problems = violates_guards(transcript, spark.proposed_text or transcript, vocab_map)
     if problems or not (spark.proposed_text or "").strip():
         # REJECT the model output — return abstention, keep transcript.

@@ -1,8 +1,10 @@
 """Central configuration. All secrets come from the environment — never code."""
 from pydantic_settings import BaseSettings
+from pydantic import Field, model_validator
 
 
 class Settings(BaseSettings):
+    APP_ENV: str = "development"
     DATABASE_URL: str = "sqlite:///./secondvoice.db"
     JWT_SECRET: str = "dev-only-secret-change-me-32-chars-minimum"
     JWT_ALGORITHM: str = "HS256"
@@ -14,10 +16,11 @@ class Settings(BaseSettings):
     META_SPARK_MODEL: str = "muse-spark-1.3"
     META_WONDER_MODEL: str = "muse-wonder-1.0"
     META_IMAGE_MODEL: str = "muse-image-1.0"
-    META_RETRIES: int = 1  # extra attempts for transport errors / 429 / 5xx
-    META_RETRY_BACKOFF_S: float = 1.0
+    META_RETRIES: int = Field(default=1, ge=0, le=3)
+    META_RETRY_BACKOFF_S: float = Field(default=1.0, ge=0, le=10)
+    META_TIMEOUT_S: float = Field(default=30.0, gt=0, le=180)
 
-    RATE_LIMIT_PER_MINUTE: int = 120  # auth endpoints, per IP (single-process)
+    RATE_LIMIT_PER_MINUTE: int = Field(default=120, ge=1, le=10000)  # single-process
 
     SECOND_ASR_ENABLED: bool = False
     SECOND_ASR_PROVIDER: str = ""
@@ -30,7 +33,7 @@ class Settings(BaseSettings):
     RESTORATION_S2U_URL: str = "http://inference:8001"
     RESTORATION_CHECKPOINT: str = "wtimit_44spkrs_trained.pt"
     RESTORATION_BEAM: int = 5
-    RESTORATION_TIMEOUT_S: float = 180.0
+    RESTORATION_TIMEOUT_S: float = Field(default=180.0, gt=0, le=600)
 
     TTS_PROVIDER: str = "webspeech-fallback"
     AZURE_SPEECH_KEY: str = ""
@@ -39,11 +42,39 @@ class Settings(BaseSettings):
     GOOGLE_TTS_API_KEY: str = ""
 
     STORAGE_DIR: str = "/data/audio"
-    AUDIO_RETENTION_DAYS: int = 30
+    AUDIO_RETENTION_DAYS: int = Field(default=30, ge=1, le=365)
     CORS_ORIGINS: str = "http://localhost:3000"
     LOG_LEVEL: str = "INFO"
 
     model_config = {"env_file": ".env", "extra": "ignore"}
+
+    @model_validator(mode="after")
+    def validate_environment(self):
+        if self.APP_ENV not in {"development", "test", "production"}:
+            raise ValueError("APP_ENV must be development, test, or production")
+        if self.JWT_ALGORITHM != "HS256":
+            raise ValueError("Only HS256 tokens are supported")
+        if self.TTS_PROVIDER not in {"google", "azure", "elevenlabs", "webspeech-fallback"}:
+            raise ValueError("Unsupported TTS_PROVIDER")
+        if self.APP_ENV == "production":
+            if not self.DATABASE_URL.startswith(("postgresql://", "postgresql+psycopg://", "postgresql+psycopg2://")):
+                raise ValueError("Production requires PostgreSQL")
+            if self.JWT_SECRET == "dev-only-secret-change-me-32-chars-minimum" or len(self.JWT_SECRET) < 32:
+                raise ValueError("Production requires a unique JWT_SECRET of at least 32 characters")
+            origins = [origin.strip() for origin in self.CORS_ORIGINS.split(",")]
+            if not origins or any(not origin.startswith("https://") or "localhost" in origin for origin in origins):
+                raise ValueError("Production requires explicit HTTPS CORS origins")
+            if self.RESTORATION_ENABLED:
+                raise ValueError("Research restoration cannot be enabled in production")
+            if self.META_API_KEY and not self.META_BASE_URL.startswith("https://"):
+                raise ValueError("Production Meta provider requires HTTPS")
+            if self.TTS_PROVIDER == "google" and not self.GOOGLE_TTS_API_KEY:
+                raise ValueError("Google TTS requires its API key")
+            if self.TTS_PROVIDER == "azure" and not (self.AZURE_SPEECH_KEY and self.AZURE_SPEECH_REGION):
+                raise ValueError("Azure TTS requires key and region")
+            if self.TTS_PROVIDER == "elevenlabs" and not self.ELEVENLABS_API_KEY:
+                raise ValueError("ElevenLabs TTS requires its API key")
+        return self
 
 
 settings = Settings()

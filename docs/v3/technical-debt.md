@@ -1,6 +1,6 @@
 # Prioritized technical debt
 
-See [audit](repository-audit.md) for evidence and severity. This register is a handoff, not authorization to start Phase 1.
+See [audit](repository-audit.md) for Phase 0 evidence and [ADR 0004](decisions/0004-phase1-boundaries-errors-transactions.md) for Phase 1 dispositions. Phase 1 engineering acceptance is verified under Gate A; this register does not authorize public release.
 
 | Priority | Debt | Owner phase | Completion evidence |
 |---|---|---|---|
@@ -19,5 +19,11 @@ See [audit](repository-audit.md) for evidence and severity. This register is a h
 | Medium | Single-process rate limits; no durable jobs/metrics | 13, 16 | Multi-replica/load and restart evidence |
 | Medium | Dated CLARIS vocoder availability assertion | 3, 4 | Current official checkpoint/license/compatibility review |
 | Low | Historical test counts and schema diagram drift | 0, 20 | Dated v3 links and updated public summary |
+| Medium, Phase 1 disposition | Account deletion and storage revocation unlink files before DB commit; commit failure may leave references to missing media | 13–14, 16 | Design a durable private file/DB reconciliation protocol with crash tests before multi-worker/public release; current failures return error and rows remain retryable, never a success claim |
+| Medium, Phase 1 disposition | Restoration job may remain `running` after process interruption even when a consented derivative was committed | 13, 15 | Stale-job reconciliation with owner-scoped retry and process restart evidence; no completed waveform or speech claim |
+| Medium, Phase 1 observation | Development navigation hydration warning in authenticated Chromium run | 10, 17 | Reproduce and remove server/client render mismatch, then browser/accessibility regression |
+| Medium, Phase 1 boundary | Meta ASR/reconstruction timeout is configured, while other speech providers retain existing local timeouts | 13, 16 | Unified provider timeout/status policy with live-provider failure and shutdown tests |
+
+Phase 1 engineering acceptance was verified on 2026-12-04; the historical sequence paragraph below describes the earlier Gate A prerequisite and does not override this status.
 
 Sequence: accepted ADR 0003 opens Phase 1 after verified Phase 0 **Gate A**. AI effectiveness evidence remains **Gate B** in Phases 3–6/8/17/19. Physical-device/provider/manual accessibility, backup decisions, deployment security and operational proof remain **Gate C** in Phases 7/9–10/13–14/16–20. The pending backup expiry was not approved or executed. No debt item is `VERIFIED` by a passing unrelated suite.

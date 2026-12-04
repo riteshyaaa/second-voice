@@ -26,7 +26,7 @@ def validate_audio(filename: str, mime: str, size: int) -> None:
         raise HTTPException(status_code=413, detail=f"Audio too large ({size} bytes). Max 15 MB.")
     mt = (mime or "").split(";")[0].strip().lower()
     if mt and mt not in ALLOWED_MIME and not mt.startswith("audio/"):
-        raise HTTPException(status_code=415, detail=f"Unsupported audio type: {mime}")
+        raise HTTPException(status_code=415, detail="Unsupported audio type.")
 
 
 def save_audio(user_id: int, session_id: int, data: bytes, mime: str) -> tuple[str, float]:

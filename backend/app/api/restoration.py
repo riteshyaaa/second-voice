@@ -63,7 +63,7 @@ async def create_restoration_job(session_id: int, audio_id: int, body: schemas.R
                                         checkpoint=settings.RESTORATION_CHECKPOINT)
     except (S2UUnavailable, FileNotFoundError, ValueError) as exc:
         job.status = "failed"
-        job.error = f"{type(exc).__name__}: {exc}"[:500]
+        job.error = f"{type(exc).__name__}: restoration stage failed"
         db.commit()
         db.refresh(job)
         return _job_out(job)
@@ -121,7 +121,7 @@ async def get_job_comparison(session_id: int, audio_id: int, job_id: int,
             return {"text": out.get("text", ""), "language": out.get("language"),
                     "provider": out.get("provider"), "model_version": out.get("model_version")}
         except Exception as exc:  # noqa: BLE001 — per-artifact failure is data
-            return {"error": f"{type(exc).__name__}: {exc}"[:300]}
+            return {"error": f"{type(exc).__name__}: comparison failed"}
 
     prefs = db.query(models.UserPreference).filter(models.UserPreference.user_id == user.id).first()
     retention = prefs.audio_retention_days if prefs else 30

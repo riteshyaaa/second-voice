@@ -1,17 +1,34 @@
 """Second Voice API — assistive communication, evidence-first, confirm-before-speak."""
 import asyncio
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
+from starlette.exceptions import HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 from .api import auth, cards, evaluation, feedback, languages, memory, reconstruction, restoration, sessions, settings, speech, transcription
 from .core.config import settings as cfg
-from .core.database import SessionLocal, init_db
+from .core.database import SessionLocal, engine, init_db
 from .core.logging import log, new_trace
+from .core.errors import http_error, validation_error, internal_error
 from .middleware.rate_limit import AuthRateLimitMiddleware
 from .middleware.upload_limits import UploadLimitsMiddleware
 
-app = FastAPI(title="Second Voice API", version="1.0.0")
+@asynccontextmanager
+async def lifespan(application: FastAPI):
+    startup()
+    await start_retention_worker()
+    try:
+        yield
+    finally:
+        await stop_retention_worker()
+
+
+app = FastAPI(title="Second Voice API", version="1.0.0", lifespan=lifespan)
+app.add_exception_handler(HTTPException, http_error)
+app.add_exception_handler(RequestValidationError, validation_error)
+app.add_exception_handler(Exception, internal_error)
 
 app.add_middleware(
     CORSMiddleware,
@@ -27,16 +44,13 @@ app.add_middleware(UploadLimitsMiddleware)
 @app.middleware("http")
 async def trace(request, call_next):
     trace_id = new_trace()
-    try:
-        response = await call_next(request)
-    except Exception:
-        log.exception("unhandled trace=%s %s %s", trace_id, request.method, request.url.path)
-        raise
+    request.state.request_id = trace_id
+    response = await call_next(request)
     response.headers["X-Trace-Id"] = trace_id
+    response.headers["X-Request-Id"] = trace_id
     return response
 
 
-@app.on_event("startup")
 def startup():
     init_db()
     from .services.audio_service import assert_storage_consent_integrity, purge_expired_audio
@@ -48,10 +62,9 @@ def startup():
         log.info("Expired consented recordings removed: %s", purged)
     if cfg.JWT_SECRET == "dev-only-secret-change-me-32-chars-minimum":
         log.warning("JWT_SECRET is the dev default — set a real secret before any shared deployment")
-    log.info("Second Voice API up (META live: %s)", bool(cfg.META_API_KEY))
+    log.info("api_started meta_configured=%s restoration_enabled=%s", bool(cfg.META_API_KEY), cfg.RESTORATION_ENABLED)
 
 
-@app.on_event("startup")
 async def start_retention_worker():
     async def retention_loop():
         from .services.audio_service import purge_expired_audio
@@ -66,12 +79,11 @@ async def start_retention_worker():
                 if purged:
                     log.info("Expired consented recordings removed: %s", purged)
             except Exception:
-                log.exception("Audio retention cleanup failed")
+                log.error("audio_retention_cleanup_failed")
 
     app.state.retention_task = asyncio.create_task(retention_loop())
 
 
-@app.on_event("shutdown")
 async def stop_retention_worker():
     task = getattr(app.state, "retention_task", None)
     if task is not None:
@@ -80,6 +92,7 @@ async def stop_retention_worker():
             await task
         except asyncio.CancelledError:
             pass
+    engine.dispose()
 
 
 @app.get("/healthz")
@@ -87,7 +100,22 @@ def healthz():
     from .services import meta_asr_service
 
     st = meta_asr_service.status()
-    return {"ok": True, "asr_provider": st.name, "asr_live": st.live, "tts_provider": cfg.TTS_PROVIDER}
+    return {"ok": True, "asr_provider": st.name, "asr_live": st.live,
+            "asr_configured": bool(cfg.META_API_KEY), "tts_provider": cfg.TTS_PROVIDER}
+
+
+@app.get("/readyz")
+def readyz():
+    from sqlalchemy import text
+
+    try:
+        with engine.connect() as connection:
+            connection.execute(text("SELECT 1"))
+    except Exception as exc:
+        from fastapi import HTTPException as FastAPIHTTPException
+        raise FastAPIHTTPException(status_code=503, detail={"code": "DATABASE_UNAVAILABLE",
+            "message": "Database is unavailable.", "retryable": True}) from exc
+    return {"ready": True, "database": "available", "research_inference_enabled": cfg.RESTORATION_ENABLED}
 
 
 for r in (auth.router, sessions.router, transcription.router, reconstruction.router,

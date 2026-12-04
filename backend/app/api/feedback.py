@@ -71,12 +71,11 @@ def confirm(body: schemas.ConfirmIn, user: models.User = Depends(current_user), 
                                  transcript_id=transcript_id, final_text=body.final_text.strip(),
                                  language=body.language, source=body.source)
     db.add(msg)
-    db.commit()
-    db.refresh(msg)
+    db.flush()
     db.add(models.ConfirmationEvent(approved_message_id=msg.id, language=body.language))
-    db.commit()
     if body.save_as_learning:
         _learn(db, user.id, suggestion_id, transcript_id, body.final_text)
+    db.commit()
     out = {"approved_message_id": msg.id, "confirmation": "recorded"}
     if blockers and body.force:
         out["forced"] = True
@@ -133,7 +132,10 @@ def feedback(body: schemas.FeedbackIn, user: models.User = Depends(current_user)
         db.commit()
         return {"status": s.status}
     if body.transcript_id is not None and body.save:
+        from .reconstruction import _owned_transcript
+        _owned_transcript(db, user.id, body.transcript_id)
         _learn(db, user.id, None, body.transcript_id, body.final_text)
+        db.commit()
         return {"status": "saved"}
     raise HTTPException(status_code=422, detail="Provide suggestion_id or transcript_id")
 

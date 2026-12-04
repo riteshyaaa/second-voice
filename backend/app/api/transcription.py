@@ -40,14 +40,15 @@ async def _do_transcribe(body: schemas.TranscribeIn, user: models.User, db: Sess
     if audio.quality is None:  # backfill rows stored before Phase 1
         audio.quality = audio_intelligence.analyze_upload(data, audio.mime)
         db.commit()
-    result_data = await _recognize(data, audio.mime, audio.quality, body.language_hint,
+    audio_id, quality, mime = audio.id, audio.quality, audio.mime
+    result_data = await _recognize(data, mime, quality, body.language_hint,
                                    body.keywords, body.allow_external_processing, user, db)
-    t = models.Transcript(audio_id=audio.id, **result_data["transcript"])
+    t = models.Transcript(audio_id=audio_id, **result_data["transcript"])
     db.add(t)
     db.commit()
     db.refresh(t)
-    return {"transcript_id": t.id, **result_data["response"], "audio_quality": audio.quality,
-            "rerecord_suggested": (audio.quality or {}).get("rerecord_suggested", False)}
+    return {"transcript_id": t.id, **result_data["response"], "audio_quality": quality,
+            "rerecord_suggested": (quality or {}).get("rerecord_suggested", False)}
 
 
 async def _recognize(data: bytes, mime: str, quality: dict | None, language_hint: str,
@@ -57,6 +58,8 @@ async def _recognize(data: bytes, mime: str, quality: dict | None, language_hint
         raise HTTPException(status_code=403, detail={"code": "EXTERNAL_PROCESSING_CONSENT_REQUIRED",
             "message": "Cloud speech recognition requires separate permission for this request."})
     vocab_terms = [v.term for v in db.query(models.VocabularyEntry).filter(models.VocabularyEntry.user_id == user.id).all()]
+    # Release the read transaction before a potentially slow external provider call.
+    db.rollback()
     # Full orchestration, stored per transcript (Phase 3). With no secondary
     # configured this makes the same single primary call as before.
     try:
@@ -108,10 +111,12 @@ async def transcribe_compare(body: schemas.CompareIn, request: Request, user: mo
         audio.quality = audio_intelligence.analyze_upload(data, audio.mime)
         db.commit()
     vocab_terms = [v.term for v in db.query(models.VocabularyEntry).filter(models.VocabularyEntry.user_id == user.id).all()]
+    mime, quality = audio.mime, audio.quality
+    db.rollback()
     out = await meta_asr_service.transcribe_multi(
-        data, audio.mime, body.language_hint, vocab_terms + body.keywords,
-        quality=audio.quality, force_secondary=body.force_secondary)
-    out["uncertainty"] = uncertainty_service.summarize(out["primary"], out["comparison"], audio.quality)
+        data, mime, body.language_hint, vocab_terms + body.keywords,
+        quality=quality, force_secondary=body.force_secondary)
+    out["uncertainty"] = uncertainty_service.summarize(out["primary"], out["comparison"], quality)
     return out
 
 

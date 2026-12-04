@@ -269,7 +269,8 @@ def test_comparison_records_asr_failure(user, monkeypatch):
         f"/api/v1/audio/sessions/{s}/audio/{aid}/restoration/jobs/{job['job_id']}/comparison",
         headers=user).json()
     by = {x["artifact"]: x for x in body["artifacts"]}
-    assert by["original"]["status"] == "failed" and "asr down" in by["original"]["reason"]
+    assert by["original"]["status"] == "failed" and "comparison failed" in by["original"]["reason"]
+    assert "asr down" not in by["original"]["reason"]
     assert body["comparisons"] == []  # no pair to compare: honestly empty
     assert by["s2u_units"]["status"] == "ready"  # stored evidence unaffected
 
@@ -284,4 +285,5 @@ def test_job_failure_is_recorded_not_hidden(user, monkeypatch):
     aid = _upload(user, s).json()["audio_id"]
     body = client.post(f"/api/v1/audio/sessions/{s}/audio/{aid}/restoration/jobs",
                        headers=user, json={}).json()
-    assert body["status"] == "failed" and "unreachable" in body["error"]
+    assert body["status"] == "failed" and "restoration stage failed" in body["error"]
+    assert "http://x" not in body["error"]

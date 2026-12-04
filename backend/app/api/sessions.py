@@ -139,7 +139,7 @@ def normalize_audio(session_id: int, audio_id: int, user: models.User = Depends(
     except FileNotFoundError:
         raise HTTPException(status_code=410, detail="Audio expired or deleted per retention policy.")
     except ValueError as exc:
-        raise HTTPException(status_code=415, detail=f"Could not decode audio: {exc}")
+        raise HTTPException(status_code=415, detail="Could not decode audio.") from exc
     return {"derivative_id": d.id, "kind": d.kind, "operation": d.operation, "model_version": d.model_version,
             "duration_s": d.duration_s, "quality": d.quality, "status": d.status}
 

@@ -43,16 +43,19 @@ async def synthesize(body: schemas.SynthesizeIn, user: models.User = Depends(cur
     if settings.TTS_PROVIDER in {"google", "azure", "elevenlabs"} and not body.allow_external_processing:
         raise HTTPException(status_code=403, detail={"code": "EXTERNAL_PROCESSING_CONSENT_REQUIRED",
             "message": "Cloud speech synthesis requires separate permission for this request."})
-    voice = body.voice or (db.query(models.UserPreference).filter(models.UserPreference.user_id == user.id).first().tts_voice if db.query(models.UserPreference).filter(models.UserPreference.user_id == user.id).first() else "")
-    ok, supported = tts_service.check_voice(msg.language, voice)
+    prefs = db.query(models.UserPreference).filter(models.UserPreference.user_id == user.id).first()
+    voice = body.voice or (prefs.tts_voice if prefs else "")
+    message_id, user_id, text, language = msg.id, user.id, msg.final_text, msg.language
+    ok, supported = tts_service.check_voice(language, voice)
     if not ok:
         raise HTTPException(status_code=409, detail={
-            "code": "VOICE_UNSUPPORTED", "message": f"Voice {voice} not available for {msg.language}.",
+            "code": "VOICE_UNSUPPORTED", "message": "Voice is unavailable for this language.",
             "supported_voices": supported})
+    db.rollback()  # release read transaction before the provider call
     with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
         path = tmp.name
     try:
-        info = await tts_service.synthesize(msg.final_text, msg.language, voice, body.speed, path)
+        info = await tts_service.synthesize(text, language, voice, body.speed, path)
         if info.get("fallback", False):
             audio_url = ""
         else:
@@ -66,15 +69,22 @@ async def synthesize(body: schemas.SynthesizeIn, user: models.User = Depends(cur
             "retryable": True}) from exc
     finally:
         audio_service.revoke_audio(path)
-    tts = models.TTSRequest(approved_message_id=msg.id, provider=info["provider"], voice=info["voice"],
-                            language=msg.language, status="ready", audio_path="", fallback=info.get("fallback", False))
+    # Confirmation and ownership may have changed while synthesis ran.
+    confirmed = db.query(models.ConfirmationEvent).join(models.ApprovedMessage).filter(
+        models.ConfirmationEvent.approved_message_id == message_id,
+        models.ApprovedMessage.user_id == user_id).first()
+    if confirmed is None:
+        raise HTTPException(status_code=409, detail={"code": "UNCONFIRMED",
+            "message": "Confirmation is no longer available."})
+    tts = models.TTSRequest(approved_message_id=message_id, provider=info["provider"], voice=info["voice"],
+                            language=language, status="ready", audio_path="", fallback=info.get("fallback", False))
     db.add(tts)
-    conf.tts_status = "done"
+    confirmed.tts_status = "done"
     db.commit()
     db.refresh(tts)
     return {"tts_request_id": tts.id, "provider": tts.provider, "voice": tts.voice,
             "fallback": tts.fallback, "audio_url": audio_url,
-            "confirmed_text": msg.final_text, "confirmed_language": msg.language,
+            "confirmed_text": text, "confirmed_language": language,
             "note": info.get("note", "")}
 
 

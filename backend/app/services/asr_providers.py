@@ -77,7 +77,7 @@ class MetaASRProvider(ASRProvider):
         try:
             wav = normalize_to_wav16k(data, mime)
         except Exception as exc:
-            raise HTTPException(status_code=415, detail={"code": "ASR_DECODE", "message": f"Could not decode audio: {exc}", "retryable": False})
+            raise HTTPException(status_code=415, detail={"code": "ASR_DECODE", "message": "Could not decode audio.", "retryable": False}) from exc
         url = settings.META_BASE_URL.rstrip("/") + "/asr/transcribe"
         headers = {"Authorization": f"Bearer {settings.META_API_KEY}"}
         request_part = {"model": settings.META_ASR_MODEL, "audioEncoding": "WAV"}
@@ -90,12 +90,14 @@ class MetaASRProvider(ASRProvider):
 
         try:
             resp = await meta_post(url, label="asr", model=settings.META_ASR_MODEL, headers=headers,
-                                   timeout_s=120.0,
+                                   timeout_s=settings.META_TIMEOUT_S,
                                    content={"files": files, "data": {"request": json.dumps(request_part)}})
         except MetaHTTPError as exc:
             status, text = exc.status, exc.text
+        except httpx.TimeoutException as exc:
+            raise HTTPException(status_code=504, detail={"code": "ASR_TIMEOUT", "message": "Speech provider timed out.", "retryable": True}) from exc
         except httpx.HTTPError as exc:
-            raise HTTPException(status_code=502, detail={"code": "ASR_TRANSPORT", "message": str(exc), "retryable": True})
+            raise HTTPException(status_code=502, detail={"code": "ASR_TRANSPORT", "message": "Speech provider connection failed.", "retryable": True}) from exc
         else:
             status, text = resp.status_code, resp.text
         if status == 401:
@@ -103,7 +105,7 @@ class MetaASRProvider(ASRProvider):
         if status == 429:
             raise HTTPException(status_code=502, detail={"code": "ASR_RATE_LIMIT", "message": "Meta ASR rate limited.", "retryable": True})
         if status >= 400:
-            raise HTTPException(status_code=502, detail={"code": "ASR_ERROR", "message": text[:500], "retryable": True})
+            raise HTTPException(status_code=502, detail={"code": "ASR_ERROR", "message": "Speech provider rejected the request.", "retryable": status >= 500})
         body = resp.json()
         # Accept common shapes; never invent word-level confidence/timestamps.
         text = body.get("text") or body.get("transcript") or ""

@@ -6,10 +6,10 @@ and must not rely on this.
 """
 import time
 
-from fastapi.responses import JSONResponse
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from ..core.config import settings
+from ..core.errors import error_response
 
 _hits: dict[str, list[float]] = {}
 
@@ -30,9 +30,8 @@ class AuthRateLimitMiddleware(BaseHTTPMiddleware):
         window = _hits.setdefault(ip, [])
         window[:] = [t for t in window if now - t < 60]
         if len(window) >= limit:
-            return JSONResponse(status_code=429, content={"detail": {
-                "code": "RATE_LIMITED",
-                "message": "Too many auth attempts; wait a minute and retry.",
-                "retryable": True}})
+            message = "Too many auth attempts; wait a minute and retry."
+            return error_response(request, 429, "RATE_LIMITED", message, retryable=True,
+                                  legacy_detail={"code": "RATE_LIMITED", "message": message, "retryable": True})
         window.append(now)
         return await call_next(request)

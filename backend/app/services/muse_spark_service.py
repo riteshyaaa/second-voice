@@ -59,13 +59,13 @@ async def _call(payload: dict) -> dict:
     headers = {"Authorization": f"Bearer {settings.META_API_KEY}", "Content-Type": "application/json"}
     try:
         resp = await meta_post(_endpoint(), label="spark", model=settings.META_SPARK_MODEL,
-                               headers=headers, timeout_s=90.0, content={"json": payload})
+                               headers=headers, timeout_s=settings.META_TIMEOUT_S, content={"json": payload})
     except MetaHTTPError as exc:
         if exc.status == 401:
             raise RuntimeError("Meta API key rejected (401).")
         if exc.status == 429:
             raise RuntimeError("Meta rate limit (429).")
-        raise RuntimeError(f"Meta Spark error {exc.status}: {exc.text[:300]}")
+        raise RuntimeError(f"Meta Spark error {exc.status}.") from exc
     body = resp.json()
     if body.get("status") not in ("completed", None):
         raise ValueError(f"response {body.get('status')}: {(body.get('incomplete_details') or {})}")

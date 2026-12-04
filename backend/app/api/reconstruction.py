@@ -60,10 +60,12 @@ async def reconstruct(body: schemas.ReconstructIn, user: models.User = Depends(c
             {"text": t.text_original, "language": t.language, "provider": t.provider},
             {"verdict": "single"}, None)
     reliability = uncertainty_service.reliability_text(t.provider, t.model_version, t.language, indicators, t.confidence)
+    transcript_id, original_text, language = t.id, t.text_original, t.language
+    db.rollback()  # context is materialized; do not hold a read transaction during inference
     out, status = await reconstruction_service.suggest(
-        t.text_original, vocab, history, t.language, body.user_request, reliability, context=ctx)
+        original_text, vocab, history, language, body.user_request, reliability, context=ctx)
     row = models.Suggestion(
-        transcript_id=t.id, proposed_text=out["proposed_text"], explanation=out["explanation"],
+        transcript_id=transcript_id, proposed_text=out["proposed_text"], explanation=out["explanation"],
         changed_words=out["changed_words"], alternatives=out["alternatives"],
         needs_clarification=out["needs_clarification"], clarification_question=out["clarification_question"],
         abstained=out["abstained"], evidence_for=out.get("evidence_for", []),
@@ -136,7 +138,7 @@ def answer_question(suggestion_id: int, body: schemas.ClarifyAnswerIn,
     try:
         record = clarification_service.apply_answer(q, body.kind, body.value)
     except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc))
+        raise HTTPException(status_code=422, detail="Invalid clarification answer.") from exc
     answers = dict(s.clarification_answers or {})
     answers[q["id"]] = record
     s.clarification_answers = answers
@@ -171,5 +173,5 @@ async def clarify(suggestion_id: int, allow_external_processing: bool = False,
         # Labelled: Wonder unavailable → return the stored clarification question.
         return {"provider": "dev-fallback", "ranked": [], "contradiction": "",
                 "clarification_question": s.clarification_question or "Could you say the key word once more?",
-                "note": f"Muse Wonder unavailable: {exc}"}
+                "note": "Muse Wonder is unavailable."}
     return {"provider": status.name, **raw}

@@ -1,6 +1,6 @@
 ﻿# Implementation status
 
-Updated: 2026-12-04. Status vocabulary: NOT STARTED, IN PROGRESS, IMPLEMENTED, VERIFIED, VERIFIED FOR ENGINEERING DEVELOPMENT (Gate A only), BLOCKED, DEFERRED. **Phase 0: VERIFIED FOR ENGINEERING DEVELOPMENT. Phase 1: NOT STARTED; its Gate A prerequisite is satisfied. Gates B and C: NOT VERIFIED.** Existing v2/CLARIS code is historical implementation, not v3 phase verification.
+Updated: 2026-12-04. Status vocabulary: NOT STARTED, IN PROGRESS, IMPLEMENTED, VERIFIED, VERIFIED FOR ENGINEERING DEVELOPMENT (Gate A only), BLOCKED, DEFERRED. **Phase 0: VERIFIED FOR ENGINEERING DEVELOPMENT. Phase 1: VERIFIED for its engineering acceptance under Gate A. Gates B and C: NOT VERIFIED.** Existing v2/CLARIS code is historical implementation, not v3 phase verification.
 
 **Gate A decision, 2026-12-04:** The owner accepted [ADR 0003](decisions/0003-readiness-gates-proposal.md). Direct Playwright Core with headless Chromium bypassed the earlier browser-bridge `Buffer` transport error. The authenticated Next 16 workflow passed **9/9** focused browser checks against both the isolated Windows development stack and the newly built Linux images, with synthetic microphone audio and a speech invocation spy. The direct confirmation/privacy backend regressions passed **14/14**. Docker Linux engine 29.9.2 built frontend and backend images; isolated `svgatea` PostgreSQL was healthy, backend migrated to `f140e919def2`, container Python was 3.12.16, Node was 24.23.0, `pip check` passed, host HTTP and frontend-to-backend container HTTP returned 200. Compose default services omit inference. No prior fresh/predecessor migration or restore experiment was repeated. These new results and the previously verified privacy, safety, migration and clean-install results satisfy Gate A. Phase 1 may begin in a later task; no Phase 1 implementation is in this task. The restricted historical backup remains preserved pending owner retention decision.
 
@@ -45,16 +45,16 @@ Updated: 2026-12-04. Status vocabulary: NOT STARTED, IN PROGRESS, IMPLEMENTED, V
 
 ### Phase 1 — Foundation
 
-- **Priority:** M / high. **Dependencies:** Phase 0 Gate A (verified). **Status:** NOT STARTED.
-- **Completed tasks:** None in v3; prior v2/CLARIS code may be reusable.
-- **Remaining tasks:** All v3 requirements and phase acceptance checks.
-- **Files created or modified:** None for implementation; the phase plan exists.
-- **Tests executed and actual results:** None for this phase.
+- **Priority:** M / high. **Dependencies:** Phase 0 Gate A (verified). **Status:** VERIFIED for Phase 1 engineering acceptance, 2026-12-04.
+- **Completed tasks:** Atomic related DB writes; ownership check for transcript learning; release read transactions before provider calls; API error envelope and frontend compatibility; production configuration validation; lifespan, readiness and JSON application logging. See [ADR 0004](decisions/0004-phase1-boundaries-errors-transactions.md).
+- **Remaining tasks:** Cross-resource crash recovery/stale restoration job policy and broader production observability remain in later phases; no Phase 2 capability was implemented.
+- **Files created or modified:** Backend API/service/core/middleware and tests, frontend API/test, `.env.example`, API and v3 documentation. No schema or migration change; the pre-existing uncommitted files were preserved.
+- **Tests executed and actual results:** Clean backend full suite **169 passed, 1 skipped**; frontend **38 passed**, TypeScript and Next production build passed; authenticated Chromium script **9/9** with synthetic microphone and speech spy. Focused backend **42 passed**. Details in [phase file](phases/phase-01-foundation.md) and build log.
 - **Benchmark results:** None for this phase.
-- **Known limitations:** Acceptance not evaluated.
+- **Known limitations:** No live provider, physical audio or target-speaker evidence. File unlink plus DB commit cannot be atomic; failed commit after unlink may leave a retryable row with missing media. Restoration interruption may leave a stale running job. Development navigation hydration warning observed.
 - **Blocking issues:** None under the accepted engineering Gate A. Physical-device, live-provider, assistive-technology, backup policy and release security evidence remain mandatory at Gate C; target-speaker evaluation remains mandatory at Gate B.
-- **Next recommended action:** Phase 1 may begin in a separate task; verify its own phase acceptance without treating Gate A as Gate B/C approval.
-- **Acceptance criteria status:** NOT EVALUATED. See [phases/phase-01-foundation.md](phases/phase-01-foundation.md).
+- **Next recommended action:** Phase 2 may begin under Gate A, with Phase 1 guarantees and the documented cross-resource recovery limits preserved.
+- **Acceptance criteria status:** VERIFIED for Phase 1 engineering, not Gate B/C. See [phases/phase-01-foundation.md](phases/phase-01-foundation.md).
 
 ### Phase 2 — Audio
 

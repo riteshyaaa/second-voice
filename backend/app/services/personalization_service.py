@@ -49,14 +49,11 @@ def upsert_vocab(db: Session, user_id: int, term: str, language: str, category: 
     )
     if existing:
         existing.times_used += 1
-        db.commit()
         return existing
     entry = models.VocabularyEntry(user_id=user_id, term=term.strip(), normalized=norm, language=language, category=category, times_used=1)
     db.add(entry)
-    db.commit()
-    db.refresh(entry)
+    db.flush()
     db.add(models.LearningEvent(user_id=user_id, kind="vocab", detail={"term": term, "language": language}))
-    db.commit()
     return entry
 
 
@@ -72,7 +69,6 @@ def learn_correction_pattern(db: Session, user_id: int, original: str, suggested
                                         detail={"from": frm, "to": to, "context": corrected[:200]}))
     # pattern: repeated user phrasing
     db.add(models.LearningEvent(user_id=user_id, kind="pattern", detail={"phrase": corrected[:200]}))
-    db.commit()
 
 
 def recognition_patterns(db: Session, user_id: int, limit: int = 20) -> list[dict]:

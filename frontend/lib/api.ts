@@ -6,6 +6,10 @@ function token(): string | null {
 }
 
 export function apiErrorMessage(data: unknown, status: number): string {
+  const error = (data as { error?: unknown } | null)?.error;
+  if (error && typeof error === "object" && "message" in error &&
+      typeof (error as { message: unknown }).message === "string")
+    return (error as { message: string }).message;
   const detail = (data as { detail?: unknown } | null)?.detail;
   if (typeof detail === "string") return detail;
   if (detail && typeof detail === "object" && "message" in detail &&
@@ -108,7 +112,11 @@ export const api = {
       headers: { ...(t ? { Authorization: `Bearer ${t}` } : {}), "Content-Type": "application/json" },
       body: JSON.stringify({ language, voice, speed }),
     });
-    if (!res.ok) throw new Error(await res.text());
+    if (!res.ok) {
+      let data: unknown;
+      try { data = await res.json(); } catch { data = null; }
+      throw new Error(apiErrorMessage(data, res.status));
+    }
     return { blobUrl: URL.createObjectURL(await res.blob()), provider: res.headers.get("X-TTS-Provider") };
   },
   voices: (language: string) => req(`/api/v1/speech/voices?language=${language}`),

@@ -131,8 +131,7 @@ async def speak_card(card_id: int, user: models.User = Depends(current_user), db
     msg = models.ApprovedMessage(user_id=user.id, session_id=None, suggestion_id=None,
                                  transcript_id=None, final_text=c.phrase, language=c.language, source="card")
     db.add(msg)
-    db.commit()
-    db.refresh(msg)
+    db.flush()
     db.add(models.ConfirmationEvent(approved_message_id=msg.id, language=c.language))
     db.commit()
     if settings.TTS_PROVIDER in {"google", "azure", "elevenlabs"}:
@@ -164,4 +163,4 @@ def illustrate_card(card_id: int, user: models.User = Depends(current_user), db:
     try:
         return {"image_url": muse_image_service.generate_sync(c)}
     except muse_image_service.ImageUnavailable as exc:
-        raise HTTPException(status_code=409, detail={"code": "IMAGE_UNAVAILABLE", "message": str(exc)})
+        raise HTTPException(status_code=409, detail={"code": "IMAGE_UNAVAILABLE", "message": "Card image is unavailable."}) from exc

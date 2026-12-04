@@ -15,8 +15,7 @@ def register(body: schemas.RegisterIn, db: Session = Depends(get_db)):
         raise HTTPException(status_code=409, detail="Email already registered")
     user = models.User(email=body.email.lower(), password_hash=hash_password(body.password), display_name=body.display_name)
     db.add(user)
-    db.commit()
-    db.refresh(user)
+    db.flush()
     db.add(models.UserPreference(user_id=user.id))
     db.commit()
     return {"access_token": create_token(user.id)}

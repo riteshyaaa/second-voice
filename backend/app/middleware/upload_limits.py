@@ -2,7 +2,9 @@
 import asyncio
 import time
 
-from starlette.responses import JSONResponse
+from starlette.requests import Request
+
+from ..core.errors import error_response
 
 from ..services.audio_service import MAX_BYTES
 
@@ -26,7 +28,9 @@ class UploadLimitsMiddleware:
             return await self.app(scope, receive, send)
 
         async def reject(status, code, message):
-            await JSONResponse({"detail": {"code": code, "message": message}}, status_code=status)(scope, receive, send)
+            await error_response(Request(scope), status, code, message,
+                retryable=status in (408, 429, 504),
+                legacy_detail={"code": code, "message": message})(scope, receive, send)
 
         try:
             await asyncio.wait_for(self.slots.acquire(), timeout=0.01)

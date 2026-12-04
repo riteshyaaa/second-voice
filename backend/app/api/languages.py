@@ -26,7 +26,7 @@ def detect(text: str, user: models.User = Depends(current_user)):
 async def translate(body: schemas.TranslateIn, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
     """Explicit translation. Original is preserved; caller confirms which to speak."""
     if body.target not in SUPPORTED_LANGUAGES:
-        raise HTTPException(status_code=422, detail=f"Unsupported target: {body.target}")
+        raise HTTPException(status_code=422, detail="Unsupported target language.")
     if meta_available(settings.META_API_KEY):
         try:
             text, status = await muse_spark_service.translate(body.text, body.target)

@@ -1,7 +1,15 @@
 # API Reference (`/api/v1/*`)
 
-Auth: `Authorization: Bearer <JWT>`. All errors are JSON (`detail` string or
-`{code, message, ...}`). Every response carries `X-Trace-Id`.
+Auth: `Authorization: Bearer <JWT>`. Phase 1 errors use
+`{"error":{"code":"NOT_FOUND","message":"Resource not found","request_id":"...","retryable":false,"details":[...]},"detail":"..."}`.
+`details` is optional and validation entries contain only `field` and `type`, never input values.
+`detail` preserves the previous string/object contract for existing clients. HTTP status remains authoritative;
+common codes distinguish authentication (401), authorization/consent (403), missing resources (404),
+validation (422), rate limiting (429), provider failures (502), timeout (504) and internal errors (500).
+Responses carry the server generated `X-Request-Id` and legacy `X-Trace-Id` when emitted through request middleware;
+the `error.request_id` is available for internal 500 handling. No stack trace or provider response body is public.
+`GET /healthz` is liveness/provider configuration; `GET /readyz` checks database connectivity and reports
+whether research inference is configured. Neither endpoint proves live inference quality.
 
 ## Auth
 - `POST /api/v1/auth/register {email, password, display_name}` → `{access_token}`
