@@ -1,6 +1,6 @@
 ﻿# Phase 3 — Atypical speech research/data pipeline
 
-**Priority/class:** M/R / high. **Prerequisites/dependencies:** 0, 2; dataset permission. **Status:** NOT STARTED.
+**Priority/class:** M/R / high. **Prerequisites/dependencies:** Phase 0 Gate A, Phase 2, dataset permission. **Status:** NOT STARTED. This phase supplies Gate B evidence; Gate B is required before effectiveness claims, not before beginning the research.
 
 ## Objective and technical requirements
 

@@ -3,6 +3,7 @@
 No phoneme/acoustic claims anywhere: every indicator kind comes from a
 fixed set derived from provider outputs, comparison, quality, and length.
 """
+from test_audio_utils import valid_wav
 import pytest
 
 from app.services import uncertainty_service as u
@@ -86,8 +87,8 @@ def test_manual_transcript_persists_evidence():
     r = client.post("/api/v1/auth/register", json={"email": "uncert@test.app", "password": "password123"})
     h = {"Authorization": f"Bearer {r.json()['access_token']}"}
     s = client.post("/api/v1/audio/sessions", json={"title": "u"}, headers=h).json()
-    up = client.post(f"/api/v1/audio/sessions/{s['id']}/audio", content=b"RIFF....",
-                     headers={**h, "Content-Type": "audio/wav"}).json()
+    up = client.post(f"/api/v1/audio/sessions/{s['id']}/audio", content=valid_wav(),
+                     headers={**h, "Content-Type": "audio/wav", "X-Audio-Storage-Consent": "true"}).json()
     t = client.post("/api/v1/transcription/manual",
                     params={"audio_id": up["audio_id"], "manual_transcript": "typed words here", "language": "en"},
                     headers=h).json()

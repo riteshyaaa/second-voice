@@ -50,6 +50,11 @@ body {
   }
 }
 
+.reduced-motion *, .reduced-motion *::before, .reduced-motion *::after {
+  animation: none !important;
+  transition: none !important;
+}
+
 .high-contrast body,
 .high-contrast {
   filter: contrast(1.15);

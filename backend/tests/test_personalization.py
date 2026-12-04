@@ -1,4 +1,5 @@
 """Personalization: approved vocab is reused; users are isolated."""
+from test_audio_utils import valid_wav
 import os
 
 os.environ.setdefault("DATABASE_URL", "sqlite:///./test_vocab.db")
@@ -27,7 +28,7 @@ def test_vocab_learn_and_reuse():
     h = _user("vocab@test.app")
     client.post("/api/v1/vocabulary", json={"term": "Aarav", "language": "en", "category": "name"}, headers=h)
     s = client.post("/api/v1/audio/sessions", json={"title": "v"}, headers=h).json()
-    up = client.post(f"/api/v1/audio/sessions/{s['id']}/audio", content=b"RIFF....", headers={**h, "Content-Type": "audio/wav"}).json()
+    up = client.post(f"/api/v1/audio/sessions/{s['id']}/audio", content=valid_wav(), headers={**h, "Content-Type": "audio/wav", "X-Audio-Storage-Consent": "true"}).json()
     t = client.post("/api/v1/transcription/manual", params={"audio_id": up["audio_id"], "manual_transcript": "Arav is here", "language": "en"}, headers=h).json()
     sg = client.post("/api/v1/reconstruction", json={"transcript_id": t["transcript_id"]}, headers=h).json()
     # user corrects and approves → learning event recorded

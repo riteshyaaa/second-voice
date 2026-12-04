@@ -22,6 +22,8 @@ def _owned_audio(db: Session, user_id: int, session_id: int, audio_id: int) -> m
                                                models.AudioAsset.session_id == session_id).first()
     if audio is None:
         raise HTTPException(status_code=404, detail="Audio not found")
+    if not audio.consent_stored:
+        raise HTTPException(status_code=410, detail="Audio is not retained with storage consent.")
     return audio
 
 
@@ -47,6 +49,8 @@ async def create_restoration_job(session_id: int, audio_id: int, body: schemas.R
         return {"status": "unavailable",
                 "reason": "RESTORATION_ENABLED is false",
                 "stages": pipeline.plan_stages(restoration_enabled=False)}
+    prefs = db.query(models.UserPreference).filter(models.UserPreference.user_id == user.id).first()
+    audio_service.load_audio(audio.file_path, prefs.audio_retention_days if prefs else 30, audio.created_at)
     job = models.RestorationJob(audio_id=audio.id, checkpoint=settings.RESTORATION_CHECKPOINT,
                                 beam=body.beam, status="running",
                                 stages=pipeline.plan_stages(restoration_enabled=True))
@@ -87,6 +91,7 @@ def get_restoration_job(session_id: int, audio_id: int, job_id: int,
 
 @router.get("/audio/sessions/{session_id}/audio/{audio_id}/restoration/jobs/{job_id}/comparison")
 async def get_job_comparison(session_id: int, audio_id: int, job_id: int,
+                             allow_external_processing: bool = False,
                              user: models.User = Depends(current_user),
                              db: Session = Depends(get_db)):
     """CLARIS P5: side-by-side evidence for one restoration job.
@@ -97,6 +102,9 @@ async def get_job_comparison(session_id: int, audio_id: int, job_id: int,
     reasons. Per-artifact failures are recorded, never hidden.
     """
     audio = _owned_audio(db, user.id, session_id, audio_id)
+    if settings.META_API_KEY and not allow_external_processing:
+        raise HTTPException(status_code=403, detail={"code": "EXTERNAL_PROCESSING_CONSENT_REQUIRED",
+            "message": "Cloud comparison requires separate permission for this request."})
     job = db.query(models.RestorationJob).filter(models.RestorationJob.id == job_id,
                                                  models.RestorationJob.audio_id == audio.id).first()
     if job is None:
@@ -118,7 +126,7 @@ async def get_job_comparison(session_id: int, audio_id: int, job_id: int,
     prefs = db.query(models.UserPreference).filter(models.UserPreference.user_id == user.id).first()
     retention = prefs.audio_retention_days if prefs else 30
     try:
-        orig_bytes = audio_service.load_audio(audio.file_path, retention)
+        orig_bytes = audio_service.load_audio(audio.file_path, retention, audio.created_at)
         norm = audio_service.derive_normalized(db, audio)
         with open(norm.file_path, "rb") as f:
             norm_bytes = f.read()

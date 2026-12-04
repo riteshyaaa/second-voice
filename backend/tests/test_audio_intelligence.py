@@ -132,11 +132,11 @@ def test_upload_returns_quality_and_rerecord_nudge():
     pause = [0] * int(RATE * 0.15)
     good = client.post(f"/api/v1/audio/sessions/{s['id']}/audio",
                        content=_wav(_sine(0.5, 8000) + pause + _sine(0.5, 5000) + pause + _sine(0.5, 9000)),
-                       headers={**h, "Content-Type": "audio/wav"}).json()
+                       headers={**h, "Content-Type": "audio/wav", "X-Audio-Storage-Consent": "true"}).json()
     assert good["audio_quality"]["quality"] == "good"
     assert good["rerecord_suggested"] is False
     poor = client.post(f"/api/v1/audio/sessions/{s['id']}/audio", content=_wav([0] * RATE),
-                       headers={**h, "Content-Type": "audio/wav"}).json()
+                       headers={**h, "Content-Type": "audio/wav", "X-Audio-Storage-Consent": "true"}).json()
     assert poor["audio_quality"]["quality"] == "poor"
     assert poor["rerecord_suggested"] is True
     assert poor["audio_quality"]["advice"]

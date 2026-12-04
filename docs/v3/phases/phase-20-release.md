@@ -1,6 +1,6 @@
 ﻿# Phase 20 — Documentation/portfolio/release
 
-**Priority/class:** M / medium. **Prerequisites/dependencies:** 17–19 evidence. **Status:** NOT STARTED.
+**Priority/class:** M / medium. **Prerequisites/dependencies:** 17–19 evidence; accepted ADR 0003 Gate C before any public deployment or release claim. **Status:** NOT STARTED.
 
 ## Objective and technical requirements
 
@@ -22,7 +22,7 @@ README/docs/demo.
 
 ## Deliverables and acceptance criteria
 
-Truthful release and interview artifacts. The detailed acceptance criteria are in the requirements above and ../acceptance-criteria.md. Mark VERIFIED only when each applicable criterion has dated evidence.
+Truthful release and interview artifacts. Gate C additionally requires no unacceptable unresolved security/privacy risk, authorized live-provider and physical-device workflow evidence, comprehensive accessibility, backup/recovery/expiry, production monitoring and reliability, and real-user evaluation appropriate to claims. Gate B evidence is mandatory for any atypical-speech effectiveness claim. The detailed acceptance criteria are in the requirements above and ../acceptance-criteria.md. Mark VERIFIED only when each applicable criterion has dated evidence.
 
 ## Testing, security, accessibility and risks
 

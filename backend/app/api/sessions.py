@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from sqlalchemy.orm import Session
 
 from .. import models, schemas
@@ -35,29 +35,84 @@ def download_audio(session_id: int, audio_id: int, user: models.User = Depends(c
     audio = db.query(models.AudioAsset).filter(models.AudioAsset.id == audio_id, models.AudioAsset.session_id == session_id).first()
     if audio is None:
         raise HTTPException(status_code=404, detail="Audio not found")
+    if not audio.consent_stored:
+        raise HTTPException(status_code=410, detail="Audio is not retained with storage consent.")
     prefs = db.query(models.UserPreference).filter(models.UserPreference.user_id == user.id).first()
-    audio_service.load_audio(audio.file_path, prefs.audio_retention_days if prefs else 30)
+    audio_service.load_audio(audio.file_path, prefs.audio_retention_days if prefs else 30, audio.created_at)
     return FileResponse(audio.file_path, media_type=audio.mime or "audio/wav", filename=f"secondvoice_orig_{audio_id}.wav")
 
 
 @router.post("/audio/sessions/{session_id}/audio")
-async def upload_audio(session_id: int, request: Request, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
+async def upload_audio(session_id: int, request: Request, user: models.User = Depends(current_user), db: Session = Depends(get_db),
+                       storage_consent: str | None = Header(default=None, alias="X-Audio-Storage-Consent")):
     from ..services import audio_service
 
     s = db.query(models.CommSession).filter(models.CommSession.id == session_id, models.CommSession.user_id == user.id).first()
     if s is None:
         raise HTTPException(status_code=404, detail="Session not found")
-    body = await request.body()
+    if storage_consent != "true":
+        raise HTTPException(status_code=403, detail={"code": "STORAGE_CONSENT_REQUIRED",
+            "message": "Keeping a recording requires explicit storage consent. Use /transcription/file for request-only processing."})
+    body = bytearray()
+    async for chunk in request.stream():
+        body.extend(chunk)
+        if len(body) > audio_service.MAX_BYTES:
+            raise HTTPException(status_code=413, detail="Audio too large. Max 15 MB.")
     mime = (request.headers.get("content-type") or "audio/wav").split(";")[0].strip()
-    path, duration = audio_service.save_audio(user.id, session_id, body, mime)
-    quality = audio_intelligence.analyze_upload(body, mime)
-    asset = models.AudioAsset(session_id=session_id, file_path=path, mime=mime, duration_s=duration,
-                              quality=quality, consent_stored=False)
-    db.add(asset)
-    db.commit()
-    db.refresh(asset)
+    try:
+        normalized = audio_service.normalize_to_wav16k(bytes(body), mime)
+    except ValueError as exc:
+        if "processing limit" in str(exc) or "decoding exceeded" in str(exc):
+            raise HTTPException(status_code=413, detail={"code": "AUDIO_DURATION_LIMIT",
+                "message": "Audio must be no longer than 60 seconds."}) from exc
+        raise HTTPException(status_code=415, detail={"code": "INVALID_AUDIO",
+            "message": "This audio file could not be decoded."}) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=415, detail={"code": "INVALID_AUDIO",
+            "message": "This audio file could not be decoded."}) from exc
+    path, duration = audio_service.save_audio(user.id, session_id, bytes(body), mime)
+    try:
+        quality = audio_intelligence.analyze_wav16k(normalized)
+        asset = models.AudioAsset(session_id=session_id, file_path=path, mime=mime, duration_s=duration,
+                                  quality=quality, consent_stored=True)
+        db.add(asset)
+        db.commit()
+        db.refresh(asset)
+    except BaseException:
+        db.rollback()
+        audio_service.revoke_audio(path)
+        raise
     return {"audio_id": asset.id, "duration_s": duration, "mime": mime,
             "audio_quality": quality, "rerecord_suggested": quality.get("rerecord_suggested", False)}
+
+
+@router.delete("/audio/sessions/{session_id}/audio/{audio_id}/storage")
+def revoke_audio_storage(session_id: int, audio_id: int, user: models.User = Depends(current_user),
+                         db: Session = Depends(get_db)):
+    """Revoke storage consent without deleting the original transcript or approvals."""
+    from ..services import audio_service
+
+    audio = db.query(models.AudioAsset).join(models.CommSession).filter(
+        models.AudioAsset.id == audio_id, models.AudioAsset.session_id == session_id,
+        models.CommSession.user_id == user.id).first()
+    if audio is None:
+        raise HTTPException(status_code=404, detail="Audio not found")
+    if not audio.consent_stored:
+        raise HTTPException(status_code=410, detail="Audio is not retained with storage consent.")
+    try:
+        for derivative in audio.derivatives:
+            audio_service.revoke_audio(derivative.file_path)
+            derivative.file_path = ""
+            derivative.status = "revoked"
+        audio_service.revoke_audio(audio.file_path)
+        audio.file_path = ""
+        audio.consent_stored = False
+        db.commit()
+    except OSError:
+        db.rollback()
+        raise HTTPException(status_code=500, detail={"code": "STORAGE_REVOKE_FAILED",
+            "message": "Could not remove all stored audio. Please retry."})
+    return {"storage_revoked": True}
 
 
 @router.post("/audio/sessions/{session_id}/audio/{audio_id}/normalize")
@@ -75,7 +130,11 @@ def normalize_audio(session_id: int, audio_id: int, user: models.User = Depends(
     audio = db.query(models.AudioAsset).filter(models.AudioAsset.id == audio_id, models.AudioAsset.session_id == session_id).first()
     if audio is None:
         raise HTTPException(status_code=404, detail="Audio not found")
+    if not audio.consent_stored:
+        raise HTTPException(status_code=410, detail="Audio is not retained with storage consent.")
     try:
+        prefs = db.query(models.UserPreference).filter(models.UserPreference.user_id == user.id).first()
+        audio_service.load_audio(audio.file_path, prefs.audio_retention_days if prefs else 30, audio.created_at)
         d = audio_service.derive_normalized(db, audio)
     except FileNotFoundError:
         raise HTTPException(status_code=410, detail="Audio expired or deleted per retention policy.")
@@ -100,8 +159,10 @@ def download_derivative(session_id: int, audio_id: int, derivative_id: int, user
         models.AudioAsset.session_id == session_id).first()
     if d is None:
         raise HTTPException(status_code=404, detail="Derivative not found")
+    if not d.parent.consent_stored:
+        raise HTTPException(status_code=410, detail="Audio is not retained with storage consent.")
     prefs = db.query(models.UserPreference).filter(models.UserPreference.user_id == user.id).first()
-    audio_service.load_audio(d.file_path, prefs.audio_retention_days if prefs else 30)
+    audio_service.load_audio(d.file_path, prefs.audio_retention_days if prefs else 30, d.parent.created_at)
     return FileResponse(d.file_path, media_type=d.mime or "audio/wav", filename=f"secondvoice_{d.kind}_{derivative_id}.wav")
 
 
@@ -133,4 +194,5 @@ def session_detail(session_id: int, user: models.User = Depends(current_user), d
             })
     approved = db.query(models.ApprovedMessage).filter(models.ApprovedMessage.session_id == session_id).all()
     return {"id": s.id, "title": s.title, "language": s.language, "items": items,
+            "stored_audio": [{"id": a.id, "created_at": a.created_at} for a in s.audios if a.consent_stored],
             "approved": [{"id": a.id, "text": a.final_text, "language": a.language} for a in approved]}

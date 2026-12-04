@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { speechLang, pickBrowserVoice, confirmedSpeechText, type BrowserVoiceLike } from "../lib/api";
+import { speechLang, pickBrowserVoice, confirmedSpeechText, apiErrorMessage, type BrowserVoiceLike } from "../lib/api";
 
 describe("confirmedSpeechText", () => {
   it("uses the server's confirmed words even when the local draft differs", () => {
@@ -11,6 +11,14 @@ describe("confirmedSpeechText", () => {
 
   it("fails closed if no confirmed words are returned", () => {
     expect(() => confirmedSpeechText({ audio_url: "", fallback: true, confirmed_text: "", confirmed_language: "en" })).toThrow();
+  });
+});
+
+describe("apiErrorMessage", () => {
+  it("shows a short structured provider error instead of JSON", () => {
+    expect(apiErrorMessage({ detail: { code: "ASR_FALLBACK_NO_KEY", message: "Type your sentence instead." } }, 409))
+      .toBe("Type your sentence instead.");
+    expect(apiErrorMessage({}, 502)).toBe("Request failed (HTTP 502).");
   });
 });
 

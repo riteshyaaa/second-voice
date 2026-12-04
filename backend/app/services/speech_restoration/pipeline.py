@@ -7,6 +7,7 @@ stages against real services and stores the units evidence as a
 """
 import json
 import os
+from uuid import uuid4
 
 from .. import audio_service
 from .s2u_client import S2UUnavailable, fetch_units
@@ -49,22 +50,27 @@ async def run_job(db, audio, *, base_url: str, beam: int, timeout_s: float,
            "frames": payload.get("frames"), "latency_s": payload.get("latency_s"),
            "vocoder": None, "units": units}
     blob = json.dumps(doc, ensure_ascii=False).encode("utf-8")
-    path = os.path.join(os.path.dirname(norm.file_path), f"restored_{audio.id}_units.json")
-    with open(path, "wb") as f:
-        f.write(blob)
+    path = os.path.join(os.path.dirname(norm.file_path), f"restored_{audio.id}_{uuid4().hex}_units.json")
     from ... import models as _models
 
-    deriv = _models.AudioDerivative(
-        parent_asset_id=audio.id, kind="restored", operation="s2u-units",
-        model_version=payload.get("checkpoint", checkpoint),
-        config={"beam": payload.get("beam", beam), "frames": payload.get("frames"),
-                "latency_s": payload.get("latency_s"), "vocoder": None,
-                "note": "S2U units as evidence; no waveform (no vocoder published)."},
-        file_path=path, mime="application/json", duration_s=audio.duration_s or 0.0,
-        quality=None, status="ready", error=None)
-    db.add(deriv)
-    db.commit()
-    db.refresh(deriv)
+    try:
+        with open(path, "xb") as f:
+            f.write(blob)
+        deriv = _models.AudioDerivative(
+            parent_asset_id=audio.id, kind="restored", operation="s2u-units",
+            model_version=payload.get("checkpoint", checkpoint),
+            config={"beam": payload.get("beam", beam), "frames": payload.get("frames"),
+                    "latency_s": payload.get("latency_s"), "vocoder": None,
+                    "note": "S2U units as evidence; no waveform (no vocoder published)."},
+            file_path=path, mime="application/json", duration_s=audio.duration_s or 0.0,
+            quality=None, status="ready", error=None)
+        db.add(deriv)
+        db.commit()
+        db.refresh(deriv)
+    except BaseException:
+        db.rollback()
+        audio_service.revoke_audio(path)
+        raise
     stages = plan_stages(restoration_enabled=True)
     return {"derivative": deriv, "units": units, "stages": stages,
             "latency_s": payload.get("latency_s"),

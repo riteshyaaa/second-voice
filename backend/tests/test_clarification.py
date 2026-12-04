@@ -1,4 +1,5 @@
 """Phase 8: targeted questions, answer/skip, blocker gate, audio replay."""
+from test_audio_utils import valid_wav
 import os
 
 os.environ.setdefault("DATABASE_URL", "sqlite:///./test_clarify.db")
@@ -109,8 +110,8 @@ def _suggest(h, audio_id, text):
 def test_end_to_end_block_answer_confirm_replay():
     h = _user("clarify@test.app")
     s = client.post("/api/v1/audio/sessions", json={"title": "c"}, headers=h).json()
-    up = client.post(f"/api/v1/audio/sessions/{s['id']}/audio", content=b"RIFF....",
-                     headers={**h, "Content-Type": "audio/wav"}).json()
+    up = client.post(f"/api/v1/audio/sessions/{s['id']}/audio", content=valid_wav(),
+                     headers={**h, "Content-Type": "audio/wav", "X-Audio-Storage-Consent": "true"}).json()
     _correct(h, up["audio_id"], "Arav is here", "Aarav is there")
     _correct(h, up["audio_id"], "Arav is here", "Aarav is home")
     sg = _suggest(h, up["audio_id"], "Arav is here")
@@ -145,8 +146,8 @@ def test_end_to_end_block_answer_confirm_replay():
 def test_skip_and_force_paths():
     h = _user("clarify2@test.app")
     s = client.post("/api/v1/audio/sessions", json={"title": "c"}, headers=h).json()
-    up = client.post(f"/api/v1/audio/sessions/{s['id']}/audio", content=b"RIFF....",
-                     headers={**h, "Content-Type": "audio/wav"}).json()
+    up = client.post(f"/api/v1/audio/sessions/{s['id']}/audio", content=valid_wav(),
+                     headers={**h, "Content-Type": "audio/wav", "X-Audio-Storage-Consent": "true"}).json()
     _correct(h, up["audio_id"], "Arav is here", "Aarav is there")
     _correct(h, up["audio_id"], "Arav is here", "Aarav is home")
     sg = _suggest(h, up["audio_id"], "Arav is here")

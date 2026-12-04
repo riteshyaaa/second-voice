@@ -30,7 +30,7 @@ export default function Footer() {
       <div className="w-full px-margin mt-space-lg pt-space-lg flex flex-col sm:flex-row items-center justify-between gap-space-md text-on-surface-variant font-label-sm text-label-sm max-w-7xl mx-auto">
         <p>© 2025 Second Voice. Dignified assistive intelligence.</p>
         <span className="inline-flex items-center gap-space-xs text-primary">
-          <span className="material-symbols-outlined text-[16px]">check_circle</span>WCAG 2.2 AAA Compliant
+          <span className="material-symbols-outlined text-[16px]">info</span>Accessibility testing in progress
         </span>
       </div>
     </footer>

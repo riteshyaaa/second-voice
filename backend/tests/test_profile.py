@@ -1,4 +1,5 @@
 """Phase 5: provenance/versioning, edit support, recognition patterns."""
+from test_audio_utils import valid_wav
 import os
 
 os.environ.setdefault("DATABASE_URL", "sqlite:///./test_profile.db")
@@ -23,8 +24,8 @@ def _user(email):
 
 def _correct(h, original, corrected):
     s = client.post("/api/v1/audio/sessions", json={"title": "p"}, headers=h).json()
-    up = client.post(f"/api/v1/audio/sessions/{s['id']}/audio", content=b"RIFF....",
-                     headers={**h, "Content-Type": "audio/wav"}).json()
+    up = client.post(f"/api/v1/audio/sessions/{s['id']}/audio", content=valid_wav(),
+                     headers={**h, "Content-Type": "audio/wav", "X-Audio-Storage-Consent": "true"}).json()
     t = client.post("/api/v1/transcription/manual",
                     params={"audio_id": up["audio_id"], "manual_transcript": original, "language": "en"},
                     headers=h).json()

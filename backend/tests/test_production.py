@@ -1,4 +1,4 @@
-"""Phase 12: bounded Meta retries, auth rate limiting, never-block startup."""
+"""Phase 12: bounded Meta retries, auth rate limiting, migration startup safety."""
 import asyncio
 import os
 
@@ -121,11 +121,11 @@ def test_non_auth_paths_unaffected(monkeypatch):
         assert client.get("/api/v1/memory").status_code == 200
 
 
-def test_startup_never_blocked_by_broken_migrations(monkeypatch):
+def test_startup_fails_closed_on_broken_migrations(monkeypatch):
     import alembic.command as alembic_command
 
     monkeypatch.setattr(settings, "DATABASE_URL", "postgresql+psycopg2://nobody@localhost/nowhere")
     monkeypatch.setattr(alembic_command, "upgrade", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("broken")))
-    monkeypatch.setattr(alembic_command, "stamp", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("broken")))
-    init_db()  # must not raise: fallback path absorbs both failures
-    monkeypatch.undo()
+    monkeypatch.setattr(alembic_command, "stamp", lambda *a, **k: (_ for _ in ()).throw(AssertionError("stamp forbidden")))
+    with pytest.raises(RuntimeError, match="broken"):
+        init_db()

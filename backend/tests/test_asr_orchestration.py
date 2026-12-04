@@ -5,6 +5,7 @@ by construction (moved verbatim) and covered by the pre-existing suite +
 validation scripts — not re-proven here. A test-only stub engine exercises
 the secondary path; it is labelled stub and never ships.
 """
+from test_audio_utils import valid_wav
 import pytest
 
 from app.core.config import settings
@@ -135,8 +136,8 @@ def test_compare_endpoint_single_engine(no_key):
     r = client.post("/api/v1/auth/register", json={"email": "asr2@test.app", "password": "password123"})
     h = {"Authorization": f"Bearer {r.json()['access_token']}"}
     s = client.post("/api/v1/audio/sessions", json={"title": "c"}, headers=h).json()
-    up = client.post(f"/api/v1/audio/sessions/{s['id']}/audio", content=b"RIFF....",
-                     headers={**h, "Content-Type": "audio/wav"}).json()
+    up = client.post(f"/api/v1/audio/sessions/{s['id']}/audio", content=valid_wav(),
+                     headers={**h, "Content-Type": "audio/wav", "X-Audio-Storage-Consent": "true"}).json()
     out = client.post("/api/v1/transcription/compare", json={"audio_id": up["audio_id"]}, headers=h).json()
     assert out["primary"]["provider"] == "dev-fallback"
     assert out["secondary"] is None

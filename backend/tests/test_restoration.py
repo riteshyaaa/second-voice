@@ -46,6 +46,7 @@ def user(tmp_path, monkeypatch):
 def _upload(h, session_id):
     hh = dict(h)
     hh["Content-Type"] = "audio/wav"
+    hh["X-Audio-Storage-Consent"] = "true"
     return client.post(f"/api/v1/audio/sessions/{session_id}/audio", headers=hh, content=_wav())
 
 

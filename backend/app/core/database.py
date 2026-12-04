@@ -42,39 +42,25 @@ def _alembic_ini() -> str | None:
 
 
 def init_db() -> None:
-    """Phase 12: postgres databases migrate on startup (`upgrade head`).
-    Legacy path (create_all + stamp) is kept as a fallback so a broken
-    migration state can never block startup; sqlite stays unmanaged."""
+    """Migrate PostgreSQL on startup; fail rather than conceal migration errors.
+
+    Local/test SQLite keeps its historical create_all path until an explicit
+    SQLite migration policy is defined.
+    """
     import logging as _logging
 
     log = _logging.getLogger("secondvoice")
     from app import models  # noqa: F401  (register tables)
 
     if not settings.DATABASE_URL.startswith("sqlite"):
-        try:
-            from alembic import command
-            from alembic.config import Config
+        from alembic import command
+        from alembic.config import Config
 
-            ini = _alembic_ini()
-            if ini is None:
-                log.warning("alembic.ini not found; using create_all fallback")
-            else:
-                command.upgrade(Config(ini), "head")
-                log.info("alembic upgrade head ok")
-                return
-        except Exception as exc:
-            log.warning("alembic upgrade failed, create_all fallback: %r", exc)
-        Base.metadata.create_all(bind=engine)
-        try:
-            from alembic import command
-            from alembic.config import Config
-
-            ini = _alembic_ini()
-            if ini is not None:
-                command.stamp(Config(ini), "head")
-                log.info("stamped alembic head (%s)", ini)
-        except Exception as exc:
-            log.warning("alembic stamp skipped: %r", exc)
+        ini = _alembic_ini()
+        if ini is None:
+            raise RuntimeError("alembic.ini not found; PostgreSQL startup requires migrations")
+        command.upgrade(Config(ini), "head")
+        log.info("alembic upgrade head ok")
         return
     # local/test databases are not alembic-managed; stamping would point at
     # the ini's postgres URL and block on connect.

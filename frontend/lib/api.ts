@@ -5,6 +5,15 @@ function token(): string | null {
   return localStorage.getItem("sv_token");
 }
 
+export function apiErrorMessage(data: unknown, status: number): string {
+  const detail = (data as { detail?: unknown } | null)?.detail;
+  if (typeof detail === "string") return detail;
+  if (detail && typeof detail === "object" && "message" in detail &&
+      typeof (detail as { message: unknown }).message === "string")
+    return (detail as { message: string }).message;
+  return `Request failed (HTTP ${status}).`;
+}
+
 export function setToken(t: string | null) {
   if (typeof window === "undefined") return;
   if (t) localStorage.setItem("sv_token", t);
@@ -35,8 +44,7 @@ async function req(path: string, opts: RequestInit = {}) {
     data = { raw: text };
   }
   if (!res.ok) {
-    const msg = (data as { detail?: unknown })?.detail;
-    throw new Error(typeof msg === "string" ? msg : JSON.stringify(msg ?? `HTTP ${res.status}`));
+    throw new Error(apiErrorMessage(data, res.status));
   }
   return data as never;
 }
@@ -49,22 +57,39 @@ export const api = {
   me: () => req("/api/v1/auth/me"),
   createSession: (title: string, language = "en") =>
     req("/api/v1/audio/sessions", { method: "POST", body: JSON.stringify({ title, language }) }),
-  uploadAudio: async (sessionId: number, blob: Blob) => {
+  uploadAudio: async (sessionId: number, blob: Blob, storageConsent: boolean) => {
+    if (!storageConsent) throw new Error("Recording storage requires your permission.");
     const t = token();
     const res = await fetch(`${API_URL}/api/v1/audio/sessions/${sessionId}/audio`, {
       method: "POST",
-      headers: { ...(t ? { Authorization: `Bearer ${t}` } : {}), "Content-Type": blob.type || "audio/wav" },
+      headers: { ...(t ? { Authorization: `Bearer ${t}` } : {}), "Content-Type": blob.type || "audio/wav",
+        "X-Audio-Storage-Consent": "true" },
       body: blob,
     });
-    if (!res.ok) throw new Error(await res.text());
+    if (!res.ok) {
+      let data: unknown;
+      try { data = await res.json(); } catch { data = null; }
+      throw new Error(apiErrorMessage(data, res.status));
+    }
     return res.json();
   },
-  transcribe: (audio_id: number, language_hint = "auto") =>
-    req("/api/v1/transcription", { method: "POST", body: JSON.stringify({ audio_id, language_hint }) }),
-  transcribeManual: (audio_id: number, manual_transcript: string, language = "en") =>
-    req(`/api/v1/transcription/manual?audio_id=${audio_id}&manual_transcript=${encodeURIComponent(manual_transcript)}&language=${language}`, { method: "POST" }),
-  reconstruct: (transcript_id: number, user_request = "") =>
-    req("/api/v1/reconstruction", { method: "POST", body: JSON.stringify({ transcript_id, user_request }) }),
+  transcribeFile: (sessionId: number, blob: Blob, languageHint = "auto", allowExternalProcessing = false) => {
+    const form = new FormData();
+    form.append("file", blob, "recording.wav");
+    return req(`/api/v1/transcription/file?session_id=${sessionId}&language_hint=${encodeURIComponent(languageHint)}&allow_external_processing=${allowExternalProcessing}`, {
+      method: "POST", body: form,
+    });
+  },
+  transcribe: (audio_id: number, language_hint = "auto", allowExternalProcessing = false) =>
+    req("/api/v1/transcription", { method: "POST", body: JSON.stringify({ audio_id, language_hint,
+      allow_external_processing: allowExternalProcessing }) }),
+  transcribeManual: (audioId: number | null, manualTranscript: string, language = "en", sessionId?: number) =>
+    req(`/api/v1/transcription/manual?${audioId === null ? `session_id=${sessionId}` : `audio_id=${audioId}`}&manual_transcript=${encodeURIComponent(manualTranscript)}&language=${language}`, { method: "POST" }),
+  revokeAudioStorage: (sessionId: number, audioId: number) =>
+    req(`/api/v1/audio/sessions/${sessionId}/audio/${audioId}/storage`, { method: "DELETE" }),
+  reconstruct: (transcript_id: number, user_request = "", allowExternalProcessing = false) =>
+    req("/api/v1/reconstruction", { method: "POST", body: JSON.stringify({ transcript_id, user_request,
+      allow_external_processing: allowExternalProcessing }) }),
   alternatives: (transcript_id: number) =>
     req("/api/v1/reconstruction/alternatives", { method: "POST", body: JSON.stringify({ transcript_id }) }),
   clarify: (suggestion_id: number) => req(`/api/v1/reconstruction/clarify/${suggestion_id}`, { method: "POST" }),
@@ -73,8 +98,9 @@ export const api = {
   feedback: (payload: { suggestion_id?: number; transcript_id?: number; final_text: string; kind?: string; save?: boolean }) =>
     req("/api/v1/feedback", { method: "POST", body: JSON.stringify(payload) }),
   stats: () => req("/api/v1/feedback/stats"),
-  synthesize: (approved_message_id: number, voice = "", speed = 1.0) =>
-    req("/api/v1/speech/synthesize", { method: "POST", body: JSON.stringify({ approved_message_id, voice, speed }) }),
+  synthesize: (approved_message_id: number, voice = "", speed = 1.0, allowExternalProcessing = false) =>
+    req("/api/v1/speech/synthesize", { method: "POST", body: JSON.stringify({ approved_message_id, voice, speed,
+      allow_external_processing: allowExternalProcessing }) }),
   previewVoice: async (language: string, voice = "", speed = 1.0) => {
     const t = token();
     const res = await fetch(`${API_URL}/api/v1/speech/preview`, {

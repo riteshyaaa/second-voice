@@ -8,6 +8,8 @@ Second Voice is an assistive communication application for people with dysarthri
 2. Read `docs/v3/README.md`, `product-vision.md`, `implementation-status.md`, `current-architecture.md`, `system-design.md`, and `acceptance-criteria.md` as relevant. Read the relevant phase file in `docs/v3/phases/`, `implementation-roadmap.md`, and decision records in `docs/v3/decisions/`. Use `docs/v3/master-prompt.md` for the complete original specification.
 3. Locate the current phase and completed work before coding. Do not repeat completed work or start unrelated phases.
 
+The accepted readiness structure is [ADR 0003](docs/v3/decisions/0003-readiness-gates-proposal.md): Gate A permits engineering development after Phase 0 baseline verification; Gate B is required for AI effectiveness claims; Gate C is required for public production release. Preserve every original phase acceptance criterion. A discovered critical safety or active-storage privacy defect blocks work regardless of gate placement.
+
 ## Permanent rules
 
 - Inspect the implementation before changing it. Preserve working behavior and API compatibility where practical. Prefer a modular monolith and existing provider/service boundaries; avoid duplicate implementations and technology without demonstrated need.

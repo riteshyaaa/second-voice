@@ -1,6 +1,8 @@
 """Audio validation + private storage with retention metadata."""
 import os
 import time
+from datetime import datetime, timedelta, timezone
+from uuid import uuid4
 import wave
 
 from fastapi import HTTPException
@@ -9,6 +11,8 @@ from ..core.config import settings
 
 ALLOWED_MIME = {"audio/wav", "audio/x-wav", "audio/mpeg", "audio/mp3", "audio/webm", "audio/ogg", "audio/mp4", "audio/aac"}
 MAX_BYTES = 15 * 1024 * 1024
+MAX_DURATION_S = 60
+MAX_DECODE_S = 15
 
 
 def storage_dir() -> str:
@@ -30,8 +34,8 @@ def save_audio(user_id: int, session_id: int, data: bytes, mime: str) -> tuple[s
     ext = {"audio/wav": ".wav", "audio/x-wav": ".wav", "audio/mpeg": ".mp3", "audio/mp3": ".mp3", "audio/webm": ".webm", "audio/ogg": ".ogg"}.get(
         mime.split(";")[0].strip().lower(), ".bin"
     )
-    path = os.path.join(storage_dir(), f"u{user_id}_s{session_id}_{int(time.time()*1000)}{ext}")
-    with open(path, "wb") as f:
+    path = os.path.join(storage_dir(), f"u{user_id}_s{session_id}_{uuid4().hex}{ext}")
+    with open(path, "xb") as f:
         f.write(data)
     duration = _probe_duration(path, mime)
     return path, duration
@@ -47,9 +51,14 @@ def _probe_duration(path: str, mime: str) -> float:
     return 0.0
 
 
-def load_audio(path: str, retention_days: int) -> bytes:
+def load_audio(path: str, retention_days: int, created_at: datetime | None = None) -> bytes:
     if not os.path.exists(path):
         raise HTTPException(status_code=410, detail="Audio expired or deleted per retention policy.")
+    if created_at is not None:
+        if created_at.tzinfo is None:
+            created_at = created_at.replace(tzinfo=timezone.utc)
+        if datetime.now(timezone.utc) > created_at + timedelta(days=retention_days):
+            raise HTTPException(status_code=410, detail="Audio expired per retention policy.")
     age_days = (time.time() - os.path.getmtime(path)) / 86400
     if age_days > retention_days:
         raise HTTPException(status_code=410, detail="Audio expired per retention policy.")
@@ -58,11 +67,78 @@ def load_audio(path: str, retention_days: int) -> bytes:
 
 
 def delete_audio(path: str) -> None:
-    try:
-        if path and os.path.exists(path):
-            os.remove(path)
-    except OSError:
-        pass
+    revoke_audio(path)
+
+
+def revoke_audio(path: str) -> None:
+    """Remove a retained recording; propagate failures so revocation cannot look successful."""
+    if path:
+        try:
+            os.unlink(path)
+        except FileNotFoundError:
+            pass
+
+
+def assert_storage_consent_integrity(db) -> None:
+    """Refuse to serve a restored database with retained audio lacking consent.
+
+    This checks references only and never opens or deletes a recording. A
+    historical database backup may contain old paths even after active-storage
+    remediation; startup must make such a restore visible to the operator.
+    """
+    from .. import models
+
+    bad_asset = db.query(models.AudioAsset.id).filter(
+        models.AudioAsset.consent_stored.is_(False),
+        models.AudioAsset.file_path.is_not(None),
+        models.AudioAsset.file_path != "",
+    ).first()
+    bad_derivative = db.query(models.AudioDerivative.id).join(models.AudioAsset).filter(
+        models.AudioAsset.consent_stored.is_(False),
+        models.AudioDerivative.file_path.is_not(None),
+        models.AudioDerivative.file_path != "",
+    ).first()
+    if bad_asset or bad_derivative:
+        raise RuntimeError(
+            "Audio consent integrity check failed: non-consented storage references exist; "
+            "quarantine the database and run the reviewed remediation procedure"
+        )
+
+
+def purge_expired_audio(db, now: datetime | None = None) -> int:
+    """Remove only consented recordings past their retention window.
+
+    Historical false-consent files are deliberately excluded pending an
+    owner-authorized remediation decision. The associated transcripts stay.
+    """
+    from .. import models
+
+    now = now or datetime.now(timezone.utc)
+    expired = 0
+    assets = db.query(models.AudioAsset).join(models.CommSession).filter(
+        models.AudioAsset.consent_stored.is_(True)).all()
+    for asset in assets:
+        created = asset.created_at
+        if created is None:
+            continue
+        if created.tzinfo is None:
+            created = created.replace(tzinfo=timezone.utc)
+        prefs = db.query(models.UserPreference).filter(
+            models.UserPreference.user_id == asset.session.user_id).first()
+        days = prefs.audio_retention_days if prefs else settings.AUDIO_RETENTION_DAYS
+        days = max(1, min(int(days), 365))
+        if now <= created + timedelta(days=days):
+            continue
+        for derivative in asset.derivatives:
+            revoke_audio(derivative.file_path)
+            derivative.file_path = ""
+            derivative.status = "expired"
+        revoke_audio(asset.file_path)
+        asset.file_path = ""
+        asset.consent_stored = False
+        db.commit()
+        expired += 1
+    return expired
 
 
 NORMALIZE_VERSION = "normalize_to_wav16k-1"
@@ -89,22 +165,27 @@ def derive_normalized(db, asset, quality: dict | None = None):
     before = len(original)
     wav = normalize_to_wav16k(original, asset.mime or "audio/wav")
     base, _ = os.path.splitext(asset.file_path)
-    path = f"{base}_normalized_16k.wav"
-    with open(path, "wb") as f:
-        f.write(wav)
-    qa = quality if quality is not None else audio_intelligence.analyze_wav16k(wav)
-    import wave as _wave
+    path = f"{base}_normalized_16k_{uuid4().hex}.wav"
+    try:
+        with open(path, "xb") as f:
+            f.write(wav)
+        qa = quality if quality is not None else audio_intelligence.analyze_wav16k(wav)
+        import wave as _wave
 
-    with _wave.open(path, "rb") as w:
-        duration = w.getnframes() / max(w.getframerate(), 1)
-    row = models.AudioDerivative(
-        parent_asset_id=asset.id, kind="normalized", operation="normalize_to_wav16k",
-        model_version=NORMALIZE_VERSION, config={"source_bytes": before, "output": "mono s16le 16kHz WAV"},
-        file_path=path, mime="audio/wav", duration_s=duration, quality=qa, status="ready")
-    db.add(row)
-    db.commit()
-    db.refresh(row)
-    return row
+        with _wave.open(path, "rb") as w:
+            duration = w.getnframes() / max(w.getframerate(), 1)
+        row = models.AudioDerivative(
+            parent_asset_id=asset.id, kind="normalized", operation="normalize_to_wav16k",
+            model_version=NORMALIZE_VERSION, config={"source_bytes": before, "output": "mono s16le 16kHz WAV"},
+            file_path=path, mime="audio/wav", duration_s=duration, quality=qa, status="ready")
+        db.add(row)
+        db.commit()
+        db.refresh(row)
+        return row
+    except BaseException:
+        db.rollback()
+        revoke_audio(path)
+        raise
 
 
 def _mono16(pcm: bytes, channels: int) -> bytes:
@@ -159,6 +240,27 @@ def normalize_to_wav16k(data: bytes, mime: str) -> bytes:
     """
     import io
     import wave
+    import time as _time
+
+    def decode_bounded() -> bytes:
+        import miniaudio
+
+        stream = miniaudio.stream_memory(data, output_format=miniaudio.SampleFormat.SIGNED16,
+                                         nchannels=1, sample_rate=16000, frames_to_read=4096)
+        chunks = []
+        total = 0
+        started = _time.monotonic()
+        try:
+            for chunk in stream:
+                total += len(chunk)
+                if total > MAX_DURATION_S * 16000:
+                    raise ValueError("audio exceeds 60-second processing limit")
+                if _time.monotonic() - started > MAX_DECODE_S:
+                    raise ValueError("audio decoding exceeded 15-second limit")
+                chunks.append(chunk.tobytes())
+        finally:
+            stream.close()
+        return b"".join(chunks)
 
     mt = (mime or "").split(";")[0].strip().lower()
     if mt in ("audio/wav", "audio/x-wav", "audio/vnd.wave"):
@@ -168,14 +270,13 @@ def normalize_to_wav16k(data: bytes, mime: str) -> bytes:
             w = None
         if w is None:
             # Non-PCM WAV (e.g. IEEE float) falls through to the decoder below.
-            import miniaudio
-
-            dec = miniaudio.decode(data, output_format=miniaudio.SampleFormat.SIGNED16)
-            rate = dec.sample_rate
-            pcm = _mono16(bytes(dec.samples), dec.nchannels)
+            pcm = decode_bounded()
+            rate = 16000
         else:
             with w:
                 n, rate, ch, sw = w.getnframes(), w.getframerate(), w.getnchannels(), w.getsampwidth()
+                if rate <= 0 or n / rate > MAX_DURATION_S:
+                    raise ValueError("audio exceeds 60-second processing limit")
                 if ch == 1 and sw == 2 and rate in (16000, 24000):
                     return data  # already compliant; don't touch a sample
                 raw = w.readframes(n)
@@ -186,11 +287,8 @@ def normalize_to_wav16k(data: bytes, mime: str) -> bytes:
                 else:
                     raise ValueError(f"unsupported WAV sample width: {sw * 8}-bit")
     else:
-        import miniaudio
-
-        dec = miniaudio.decode(data, output_format=miniaudio.SampleFormat.SIGNED16)
-        rate = dec.sample_rate
-        pcm = _mono16(bytes(dec.samples), dec.nchannels)
+        pcm = decode_bounded()
+        rate = 16000
     pcm = resample_linear(pcm, rate, 16000)
     buf = io.BytesIO()
     with wave.open(buf, "wb") as w:

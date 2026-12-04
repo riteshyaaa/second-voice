@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 
 from .. import models, schemas
 from ..core.database import get_db
+from ..core.config import settings
 from ..core.deps import current_user
 from .speech import synthesize as _synthesize
 
@@ -134,6 +135,17 @@ async def speak_card(card_id: int, user: models.User = Depends(current_user), db
     db.refresh(msg)
     db.add(models.ConfirmationEvent(approved_message_id=msg.id, language=c.language))
     db.commit()
+    if settings.TTS_PROVIDER in {"google", "azure", "elevenlabs"}:
+        # A card tap confirms the authored phrase, but does not grant cloud
+        # processing permission. Return the confirmed words for device speech.
+        request = models.TTSRequest(approved_message_id=msg.id, provider="browser-speechSynthesis",
+                                    voice="", language=c.language, status="ready", audio_path="", fallback=True)
+        db.add(request)
+        db.commit()
+        return {"tts_request_id": request.id, "provider": request.provider, "voice": "",
+                "fallback": True, "audio_url": "", "confirmed_text": msg.final_text,
+                "confirmed_language": msg.language,
+                "note": "Cloud speech was not requested; device speech uses this confirmed card text."}
     return await _synthesize(schemas.SynthesizeIn(approved_message_id=msg.id), user, db)
 
 

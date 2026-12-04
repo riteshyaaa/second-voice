@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
@@ -44,18 +46,59 @@ def export_all(user: models.User = Depends(current_user), db: Session = Depends(
 
 @router.delete("/account/data")
 def delete_all(user: models.User = Depends(current_user), db: Session = Depends(get_db)):
-    """Full account wipe: preferences, sessions (audio files deleted), all rows."""
+    """Remove this account's active rows and private files; a failed file unlink is retryable."""
     sessions = db.query(models.CommSession).filter(models.CommSession.user_id == user.id).all()
-    for s in sessions:
-        for a in s.audios:
-            audio_service.delete_audio(a.file_path)
-            for d in a.derivatives:
-                audio_service.delete_audio(d.file_path)
-    for tts in db.query(models.TTSRequest).join(models.ApprovedMessage).filter(models.ApprovedMessage.user_id == user.id).all():
-        audio_service.delete_audio(tts.audio_path)
-    for model in (models.LearningEvent, models.Correction, models.VocabularyEntry, models.CommMemory,
-                  models.CommCard, models.ProfileRevision, models.ApprovedMessage, models.CommSession, models.UserPreference):
-        db.query(model).filter(
-            (model.user_id == user.id) if hasattr(model, "user_id") else (model.user_id == user.id)).delete(synchronize_session=False)
-    db.commit()
+    session_ids = [s.id for s in sessions]
+    assets = db.query(models.AudioAsset).filter(models.AudioAsset.session_id.in_(session_ids)).all()
+    audio_ids = [a.id for a in assets]
+    transcript_ids = [t.id for t in db.query(models.Transcript).filter(models.Transcript.audio_id.in_(audio_ids)).all()]
+    suggestion_ids = [s.id for s in db.query(models.Suggestion).filter(models.Suggestion.transcript_id.in_(transcript_ids)).all()]
+    approved = db.query(models.ApprovedMessage).filter(models.ApprovedMessage.user_id == user.id).all()
+    approved_ids = [a.id for a in approved]
+    tts_rows = db.query(models.TTSRequest).filter(models.TTSRequest.approved_message_id.in_(approved_ids)).all()
+    paths = [p for a in assets for p in [a.file_path, *(d.file_path for d in a.derivatives)] if p]
+    paths += [t.audio_path for t in tts_rows if t.audio_path]
+
+    # A path shared with another account must never be unlinked by this account.
+    other_paths = [a.file_path for a in db.query(models.AudioAsset).join(models.CommSession).filter(
+        models.CommSession.user_id != user.id).all() if a.file_path]
+    other_paths += [d.file_path for d in db.query(models.AudioDerivative).join(models.AudioAsset).join(
+        models.CommSession).filter(models.CommSession.user_id != user.id).all() if d.file_path]
+    other_paths += [t.audio_path for t in db.query(models.TTSRequest).join(models.ApprovedMessage).filter(
+        models.ApprovedMessage.user_id != user.id).all() if t.audio_path]
+    root = Path(audio_service.storage_dir()).resolve()
+    protected = {Path(p).resolve(strict=False) for p in other_paths}
+    safe_paths: set[Path] = set()
+    for raw in paths:
+        path = Path(raw).absolute()
+        if path.is_symlink() or not path.resolve(strict=False).is_relative_to(root) or path.resolve(strict=False) in protected:
+            raise HTTPException(status_code=409, detail={"code": "ACCOUNT_FILE_OWNERSHIP_CONFLICT",
+                "message": "Account files need an ownership review before deletion."})
+        safe_paths.add(path)
+    try:
+        for path in safe_paths:
+            audio_service.revoke_audio(str(path))
+        db.query(models.TTSRequest).filter(models.TTSRequest.approved_message_id.in_(approved_ids)).delete(synchronize_session=False)
+        db.query(models.ConfirmationEvent).filter(models.ConfirmationEvent.approved_message_id.in_(approved_ids)).delete(synchronize_session=False)
+        db.query(models.CalibrationClip).filter(models.CalibrationClip.user_id == user.id).delete(synchronize_session=False)
+        db.query(models.RestorationJob).filter(models.RestorationJob.audio_id.in_(audio_ids)).delete(synchronize_session=False)
+        db.query(models.Correction).filter(models.Correction.user_id == user.id).delete(synchronize_session=False)
+        db.query(models.ApprovedMessage).filter(models.ApprovedMessage.user_id == user.id).delete(synchronize_session=False)
+        db.query(models.Suggestion).filter(models.Suggestion.transcript_id.in_(transcript_ids)).delete(synchronize_session=False)
+        db.query(models.Transcript).filter(models.Transcript.audio_id.in_(audio_ids)).delete(synchronize_session=False)
+        db.query(models.AudioDerivative).filter(models.AudioDerivative.parent_asset_id.in_(audio_ids)).delete(synchronize_session=False)
+        db.query(models.AudioAsset).filter(models.AudioAsset.id.in_(audio_ids)).delete(synchronize_session=False)
+        db.query(models.CommSession).filter(models.CommSession.user_id == user.id).delete(synchronize_session=False)
+        for model in (models.LearningEvent, models.VocabularyEntry, models.CommMemory,
+                      models.CommCard, models.ProfileRevision, models.UserPreference):
+            db.query(model).filter(model.user_id == user.id).delete(synchronize_session=False)
+        db.query(models.User).filter(models.User.id == user.id).delete(synchronize_session=False)
+        db.commit()
+    except OSError as exc:
+        db.rollback()
+        raise HTTPException(status_code=500, detail={"code": "ACCOUNT_FILE_DELETE_FAILED",
+            "message": "Could not remove all account files. Retry deletion."}) from exc
+    except Exception:
+        db.rollback()
+        raise
     return {"deleted": True}

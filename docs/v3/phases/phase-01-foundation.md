@@ -1,6 +1,6 @@
 ﻿# Phase 1 — Architecture and core engineering
 
-**Priority/class:** M / high. **Prerequisites/dependencies:** 0. **Status:** NOT STARTED.
+**Priority/class:** M / high. **Prerequisites/dependencies:** Phase 0 Gate A engineering development readiness (verified 2026-12-04). **Status:** NOT STARTED.
 
 ## Objective and technical requirements
 
@@ -33,6 +33,8 @@ Typed boundaries, errors, transactions, migration compatibility. The detailed ac
 
 ## Actual implementation findings
 
-No v3 implementation work has begun. Existing components listed above are reusable but do not satisfy v3 acceptance criteria by themselves.
+No v3 Phase 1 implementation has begun. The 2026-12-03 Phase 0 correction removed the PostgreSQL create/stamp fallback because it prevented trustworthy Phase 0 migration verification; fresh and predecessor upgrades, schema drift, fail-closed invalid revision and restore now have isolated PostgreSQL evidence. Reusable components remain the `/api/v1` routers, Pydantic schemas, SQLAlchemy dependency, settings, provider/service boundaries, trace header, Alembic revisions and tests. Phase 1 concerns such as broader transaction boundaries and consistent error schemas remain to be evaluated only after its prerequisite gate opens.
 
-**Changed implementation files:** none for v3 Phase 1. **Database changes:** none. **Phase-specific tests and benchmarks:** pending unless recorded in ../baseline-evaluation.md. Replace this section with actual dated files, test commands/results, measurements, security/accessibility checks and unresolved issues as work progresses.
+**Earlier prerequisite review (superseded below):** The 14 historical false-consent files were removed under explicit owner authorization, and account deletion and hostile upload engineering checks were added. At that checkpoint, the all-Phase-0-evidence gate still required backup expiration, physical microphone/device speech, live provider and manual assistive-technology review. **Changed implementation files for Phase 1:** none. **Phase 1 tests/benchmarks:** none; Phase 0 corrective checks do not count as Phase 1 acceptance.
+
+**Accepted gate update, 2026-12-04 (supersedes the earlier prerequisite paragraph):** ADR 0003 replaces all-Phase-0-evidence-before-Phase-1 with Gate A because target-speaker, live-provider, physical-device, full accessibility and production backup/security evidence depends on later implementation phases. Gate A is verified by corrected active privacy and confirmation safety, clean installs/regression, previous safe PostgreSQL migration experiments, authenticated Next 16 synthetic browser checks and current isolated Linux image smoke. The later requirements remain mandatory at Gate B/C as mapped in ../acceptance-criteria.md; critical safety/privacy findings still block work immediately. Phase 1 may begin **in a separate task**. No Phase 1 code, test or benchmark was produced here.

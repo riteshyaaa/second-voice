@@ -61,8 +61,8 @@ def test_tap_to_speak_uses_confirmed_path():
     help_card = [c for c in cards if c["label"] == "I need help."][0]
     sp = client.post(f"/api/v1/cards/{help_card['id']}/speak", headers=h).json()
     assert "audio_url" in sp, sp
-    audio = client.get(sp["audio_url"], headers=h)
-    assert audio.status_code == 200 and audio.headers["content-type"].startswith("audio")
+    assert sp["fallback"] is True and sp["audio_url"] == ""
+    assert sp["confirmed_text"] == help_card["phrase"]
     assert client.post("/api/v1/cards/999999/speak", headers=h).status_code == 404
 
 
@@ -80,6 +80,8 @@ def test_export_and_wipe_cover_cards():
     assert len(exp["cards"]) == 12
     client.patch(f"/api/v1/cards/{cards[0]['id']}", json={"favorite": True}, headers=h)
     assert client.delete("/api/v1/account/data", headers=h).json() == {"deleted": True}
-    relisted = client.get("/api/v1/cards", headers=h).json()
-    assert len(relisted) == 12  # re-seeded defaults...
-    assert all(c["favorite"] is False for c in relisted)  # ...proving the wipe cleared the favorited rows
+    assert client.get("/api/v1/cards", headers=h).status_code == 401
+    fresh = _user("cards5@test.app")
+    relisted = client.get("/api/v1/cards", headers=fresh).json()
+    assert len(relisted) == 12
+    assert all(c["favorite"] is False for c in relisted)

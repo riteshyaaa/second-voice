@@ -4,6 +4,7 @@ import hashlib
 import io
 import os
 import wave
+from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -34,11 +35,12 @@ def _wav(seconds=1, rate=16000):
 @pytest.fixture
 def user(tmp_path, monkeypatch):
     monkeypatch.setattr(settings, "STORAGE_DIR", str(tmp_path))
+    email = f"deriv-{uuid4().hex}@test.app"
     r = client.post("/api/v1/auth/register",
-                    json={"email": "deriv@test.app", "password": "password123"})
+                    json={"email": email, "password": "password123"})
     if r.status_code == 409:
         r = client.post("/api/v1/auth/login",
-                        json={"email": "deriv@test.app", "password": "password123"})
+                        json={"email": email, "password": "password123"})
     token = r.json()["access_token"]
     return {"Authorization": f"Bearer {token}"}, str(tmp_path)
 
@@ -46,6 +48,7 @@ def user(tmp_path, monkeypatch):
 def _upload(user, session_id, data=None):
     h = dict(user)
     h["Content-Type"] = "audio/wav"
+    h["X-Audio-Storage-Consent"] = "true"
     return client.post(f"/api/v1/audio/sessions/{session_id}/audio", headers=h, content=data or _wav())
 
 

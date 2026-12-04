@@ -1,7 +1,10 @@
-from fastapi import APIRouter, Depends, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, HTTPException, Request
+from starlette.datastructures import UploadFile
+from python_multipart.exceptions import MultipartParseError
 from sqlalchemy.orm import Session
 
 from .. import models, schemas
+from ..core.config import settings
 from ..core.database import get_db
 from ..core.deps import current_user
 from ..core.ratelimit import rate_limit
@@ -30,18 +33,40 @@ async def transcribe(body: schemas.TranscribeIn, request: Request, user: models.
 
 async def _do_transcribe(body: schemas.TranscribeIn, user: models.User, db: Session):
     audio = _session_owned(db, user.id, body.audio_id)
+    if not audio.consent_stored:
+        raise HTTPException(status_code=410, detail="Audio is not retained with storage consent.")
     prefs = db.query(models.UserPreference).filter(models.UserPreference.user_id == user.id).first()
-    data = audio_service.load_audio(audio.file_path, prefs.audio_retention_days if prefs else 30)
+    data = audio_service.load_audio(audio.file_path, prefs.audio_retention_days if prefs else 30, audio.created_at)
     if audio.quality is None:  # backfill rows stored before Phase 1
         audio.quality = audio_intelligence.analyze_upload(data, audio.mime)
         db.commit()
+    result_data = await _recognize(data, audio.mime, audio.quality, body.language_hint,
+                                   body.keywords, body.allow_external_processing, user, db)
+    t = models.Transcript(audio_id=audio.id, **result_data["transcript"])
+    db.add(t)
+    db.commit()
+    db.refresh(t)
+    return {"transcript_id": t.id, **result_data["response"], "audio_quality": audio.quality,
+            "rerecord_suggested": (audio.quality or {}).get("rerecord_suggested", False)}
+
+
+async def _recognize(data: bytes, mime: str, quality: dict | None, language_hint: str,
+                     keywords: list[str], allow_external_processing: bool,
+                     user: models.User, db: Session) -> dict:
+    if settings.META_API_KEY and not allow_external_processing:
+        raise HTTPException(status_code=403, detail={"code": "EXTERNAL_PROCESSING_CONSENT_REQUIRED",
+            "message": "Cloud speech recognition requires separate permission for this request."})
     vocab_terms = [v.term for v in db.query(models.VocabularyEntry).filter(models.VocabularyEntry.user_id == user.id).all()]
     # Full orchestration, stored per transcript (Phase 3). With no secondary
     # configured this makes the same single primary call as before.
-    multi = await meta_asr_service.transcribe_multi(
-        data, audio.mime, body.language_hint, vocab_terms + body.keywords, quality=audio.quality)
+    try:
+        multi = await meta_asr_service.transcribe_multi(
+            data, mime, language_hint, vocab_terms + keywords, quality=quality)
+    except Exception:
+        raise HTTPException(status_code=502, detail={"code": "ASR_PROVIDER_UNAVAILABLE",
+            "message": "Speech recognition is unavailable. Type your sentence or use the communication board."})
     result = multi["primary"]
-    uncertainty = uncertainty_service.summarize(result, multi["comparison"], audio.quality)
+    uncertainty = uncertainty_service.summarize(result, multi["comparison"], quality)
     text = (result.get("text") or "").strip()
     if result.get("fallback") and not text:
         # Labelled dev path: allow manual transcript so the workflow still works.
@@ -51,23 +76,16 @@ async def _do_transcribe(body: schemas.TranscribeIn, user: models.User, db: Sess
             "provider": "dev-fallback",
         })
     lang = result.get("language") or language_service.detect_language(text)["language"]
-    if body.language_hint not in ("auto",) and result.get("fallback"):
-        lang = body.language_hint
+    if language_hint not in ("auto",) and result.get("fallback"):
+        lang = language_hint
     evidence = uncertainty_service.pack_evidence(multi, uncertainty)
-    t = models.Transcript(audio_id=audio.id, text_original=text, language=lang,
-                          provider=result["provider"], model_version=result.get("model_version", ""),
-                          confidence=result.get("confidence"), timestamps=result.get("timestamps"),
-                          evidence=evidence)
-    db.add(t)
-    db.commit()
-    db.refresh(t)
     detected = language_service.detect_language(text)
-    return {"transcript_id": t.id, "text_original": text, "language": lang,
-            "provider": t.provider, "model_version": t.model_version,
-            "detection": detected, "fallback": result.get("fallback", False),
-            "audio_quality": audio.quality,
-            "rerecord_suggested": (audio.quality or {}).get("rerecord_suggested", False),
-            "uncertainty": uncertainty}
+    return {"transcript": {"text_original": text, "language": lang, "provider": result["provider"],
+                           "model_version": result.get("model_version", ""), "confidence": result.get("confidence"),
+                           "timestamps": result.get("timestamps"), "evidence": evidence},
+            "response": {"text_original": text, "language": lang, "provider": result["provider"],
+                         "model_version": result.get("model_version", ""), "detection": detected,
+                         "fallback": result.get("fallback", False), "uncertainty": uncertainty}}
 
 
 @router.post("/transcription/compare")
@@ -78,9 +96,14 @@ async def transcribe_compare(body: schemas.CompareIn, request: Request, user: mo
     Never invents a second opinion — secondary appears only from a real engine.
     """
     rate_limit(request)
+    if settings.META_API_KEY and not body.allow_external_processing:
+        raise HTTPException(status_code=403, detail={"code": "EXTERNAL_PROCESSING_CONSENT_REQUIRED",
+            "message": "Cloud speech recognition requires separate permission for this request."})
     audio = _session_owned(db, user.id, body.audio_id)
+    if not audio.consent_stored:
+        raise HTTPException(status_code=410, detail="Audio is not retained with storage consent.")
     prefs = db.query(models.UserPreference).filter(models.UserPreference.user_id == user.id).first()
-    data = audio_service.load_audio(audio.file_path, prefs.audio_retention_days if prefs else 30)
+    data = audio_service.load_audio(audio.file_path, prefs.audio_retention_days if prefs else 30, audio.created_at)
     if audio.quality is None:
         audio.quality = audio_intelligence.analyze_upload(data, audio.mime)
         db.commit()
@@ -93,21 +116,32 @@ async def transcribe_compare(body: schemas.CompareIn, request: Request, user: mo
 
 
 @router.post("/transcription/manual")
-def transcribe_manual(audio_id: int, manual_transcript: str, language: str = "en",
+def transcribe_manual(manual_transcript: str, audio_id: int | None = None, session_id: int | None = None, language: str = "en",
                       user: models.User = Depends(current_user), db: Session = Depends(get_db)):
     """Honest manual path for dev-fallback / mic-less demos. Labelled provider."""
-    audio = _session_owned(db, user.id, audio_id)
-    _ = audio
+    if (audio_id is None) == (session_id is None):
+        raise HTTPException(status_code=422, detail="Provide exactly one of audio_id or session_id")
     text = " ".join(manual_transcript.split())
     if not text:
         raise HTTPException(status_code=422, detail="manual_transcript is empty")
+    if audio_id is not None:
+        audio = _session_owned(db, user.id, audio_id)
+    else:
+        session = db.query(models.CommSession).filter(
+            models.CommSession.id == session_id, models.CommSession.user_id == user.id).first()
+        if session is None:
+            raise HTTPException(status_code=404, detail="Session not found")
+        audio = models.AudioAsset(session_id=session.id, file_path="", mime="text/plain", duration_s=0,
+                                  quality={}, consent_stored=False)
+        db.add(audio)
+        db.flush()
     manual_primary = {"text": text, "language": language, "provider": "manual-entry", "model_version": "user-typed-1"}
     uncertainty = uncertainty_service.summarize(manual_primary, {"verdict": "single"}, audio.quality)
     evidence = uncertainty_service.pack_evidence(
         {"evidence_package": {"providers": [manual_primary], "model_confidence": None,
                               "reliability_note": "Typed by the user — no speech recognition involved."},
          "comparison": {"verdict": "single"}, "secondary": None}, uncertainty, manual=True)
-    t = models.Transcript(audio_id=audio_id, text_original=text, language=language,
+    t = models.Transcript(audio_id=audio.id, text_original=text, language=language,
                           provider="manual-entry", model_version="user-typed-1", evidence=evidence)
     db.add(t)
     db.commit()
@@ -118,17 +152,59 @@ def transcribe_manual(audio_id: int, manual_transcript: str, language: str = "en
 
 
 @router.post("/transcription/file")
-async def transcribe_file(file: UploadFile, session_id: int, language_hint: str = "auto",
+async def transcribe_file(request: Request, session_id: int, language_hint: str = "auto",
+                          allow_external_processing: bool = False,
                           user: models.User = Depends(current_user), db: Session = Depends(get_db)):
-    data = await file.read()
-    s = db.query(models.CommSession).filter(models.CommSession.id == session_id, models.CommSession.user_id == user.id).first()
-    if s is None:
-        raise HTTPException(status_code=404, detail="Session not found")
-    path, duration = audio_service.save_audio(user.id, session_id, data, file.content_type or "audio/wav")
-    quality = audio_intelligence.analyze_upload(data, file.content_type or "audio/wav")
-    asset = models.AudioAsset(session_id=session_id, file_path=path, mime=file.content_type or "audio/wav", duration_s=duration,
-                              quality=quality)
-    db.add(asset)
-    db.commit()
-    db.refresh(asset)
-    return await _do_transcribe(schemas.TranscribeIn(audio_id=asset.id, language_hint=language_hint), user, db)
+    """Request-scoped audio processing; persist only the derived transcript, never recording bytes."""
+    form = None
+    try:
+        s = db.query(models.CommSession).filter(
+            models.CommSession.id == session_id, models.CommSession.user_id == user.id).first()
+        if s is None:
+            raise HTTPException(status_code=404, detail="Session not found")
+        try:
+            form = await request.form(max_files=1, max_fields=4)
+        except MultipartParseError as exc:
+            raise HTTPException(status_code=400, detail={"code": "MALFORMED_MULTIPART",
+                "message": "The audio upload was malformed. Please try again."}) from exc
+        if any(isinstance(value, str) and len(value.encode("utf-8")) > 64 * 1024
+               for _, value in form.items()):
+            raise HTTPException(status_code=413, detail={"code": "MULTIPART_FIELD_TOO_LARGE",
+                "message": "An upload field exceeds the size limit."})
+        file = form.get("file")
+        if not isinstance(file, UploadFile):
+            raise HTTPException(status_code=422, detail={"code": "AUDIO_FILE_REQUIRED",
+                "message": "Upload one audio file in the file field."})
+        data = await file.read(audio_service.MAX_BYTES + 1)
+        audio_service.validate_audio(file.filename or "", file.content_type or "", len(data))
+        mime = file.content_type or "audio/wav"
+        try:
+            normalized = audio_service.normalize_to_wav16k(data, mime)
+            quality = audio_intelligence.analyze_wav16k(normalized)
+        except ValueError as exc:
+            if "processing limit" in str(exc) or "decoding exceeded" in str(exc):
+                raise HTTPException(status_code=413, detail={"code": "AUDIO_DURATION_LIMIT",
+                    "message": "Audio must be no longer than 60 seconds."}) from exc
+            raise HTTPException(status_code=415, detail={"code": "INVALID_AUDIO",
+                "message": "This audio file could not be decoded."}) from exc
+        except Exception:
+            raise HTTPException(status_code=415, detail={"code": "INVALID_AUDIO",
+                "message": "This audio file could not be decoded."})
+        result_data = await _recognize(data, mime, quality, language_hint, [],
+                                       allow_external_processing, user, db)
+        asset = models.AudioAsset(session_id=session_id, file_path="", mime=mime, duration_s=quality["duration_s"],
+                                  quality=quality, consent_stored=False)
+        db.add(asset)
+        db.flush()
+        transcript = models.Transcript(audio_id=asset.id, **result_data["transcript"])
+        db.add(transcript)
+        db.commit()
+        db.refresh(transcript)
+        return {"transcript_id": transcript.id, **result_data["response"], "audio_quality": quality,
+                "rerecord_suggested": quality.get("rerecord_suggested", False), "audio_retained": False}
+    except BaseException:
+        db.rollback()
+        raise
+    finally:
+        if form is not None:
+            await form.close()

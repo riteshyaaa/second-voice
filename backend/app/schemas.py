@@ -33,6 +33,7 @@ class TranscribeIn(BaseModel):
     audio_id: int
     language_hint: str = Field(default="auto", max_length=16)
     keywords: list[str] = Field(default_factory=list, max_length=50)
+    allow_external_processing: bool = False
 
 
 class CompareIn(TranscribeIn):
@@ -42,6 +43,7 @@ class CompareIn(TranscribeIn):
 class ReconstructIn(BaseModel):
     transcript_id: int
     user_request: str = Field(default="", max_length=2000)
+    allow_external_processing: bool = False
 
 
 class AlternativesIn(BaseModel):
@@ -121,6 +123,7 @@ class SynthesizeIn(BaseModel):
     approved_message_id: int
     voice: str = Field(default="", max_length=120)
     speed: float = Field(default=1.0, ge=0.5, le=2.0)
+    allow_external_processing: bool = False
 
 
 class PreviewIn(BaseModel):
@@ -143,7 +146,7 @@ class PreferencesIn(BaseModel):
     learning_enabled: bool | None = None
     save_rejections: bool | None = None
     use_history: bool | None = None
-    audio_retention_days: int | None = None
+    audio_retention_days: int | None = Field(default=None, ge=1, le=365)
     font_scale: float | None = None
     reduced_motion: bool | None = None
     high_contrast: bool | None = None

@@ -1,4 +1,5 @@
 """Phase 6: scored retrieval, false-personalization tracking, rollback."""
+from test_audio_utils import valid_wav
 import os
 
 os.environ.setdefault("DATABASE_URL", "sqlite:///./test_adapt.db")
@@ -24,8 +25,8 @@ def _user(email):
 
 def _correct(h, original, corrected):
     s = client.post("/api/v1/audio/sessions", json={"title": "a"}, headers=h).json()
-    up = client.post(f"/api/v1/audio/sessions/{s['id']}/audio", content=b"RIFF....",
-                     headers={**h, "Content-Type": "audio/wav"}).json()
+    up = client.post(f"/api/v1/audio/sessions/{s['id']}/audio", content=valid_wav(),
+                     headers={**h, "Content-Type": "audio/wav", "X-Audio-Storage-Consent": "true"}).json()
     t = client.post("/api/v1/transcription/manual",
                     params={"audio_id": up["audio_id"], "manual_transcript": original, "language": "en"},
                     headers=h).json()
@@ -62,8 +63,8 @@ def test_retrieval_prioritizes_patterns_and_caps():
 def test_history_language_and_opt_out():
     h = _user("adapth@test.app")
     s = client.post("/api/v1/audio/sessions", json={"title": "h"}, headers=h).json()
-    up = client.post(f"/api/v1/audio/sessions/{s['id']}/audio", content=b"RIFF....",
-                     headers={**h, "Content-Type": "audio/wav"}).json()
+    up = client.post(f"/api/v1/audio/sessions/{s['id']}/audio", content=valid_wav(),
+                     headers={**h, "Content-Type": "audio/wav", "X-Audio-Storage-Consent": "true"}).json()
     for text, lang in (("I need water please", "en"), ("मुझे पानी चाहिए", "hi")):
         t = client.post("/api/v1/transcription/manual",
                         params={"audio_id": up["audio_id"], "manual_transcript": text, "language": lang},
@@ -93,8 +94,8 @@ def test_false_personalization_tracked():
     h = _user("adaptfp@test.app")
     client.post("/api/v1/vocabulary", json={"term": "Aarav", "language": "en", "category": "name"}, headers=h)
     s = client.post("/api/v1/audio/sessions", json={"title": "f"}, headers=h).json()
-    up = client.post(f"/api/v1/audio/sessions/{s['id']}/audio", content=b"RIFF....",
-                     headers={**h, "Content-Type": "audio/wav"}).json()
+    up = client.post(f"/api/v1/audio/sessions/{s['id']}/audio", content=valid_wav(),
+                     headers={**h, "Content-Type": "audio/wav", "X-Audio-Storage-Consent": "true"}).json()
     # first the user teaches the alias (no swap fires yet — nothing to revert)
     sg0 = _manual_reconstruct(h, up["audio_id"], "Arav is here")
     assert "Aarav" not in sg0["proposed_text"]

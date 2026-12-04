@@ -4,16 +4,20 @@ See [audit](repository-audit.md) for evidence and severity. This register is a h
 
 | Priority | Debt | Owner phase | Completion evidence |
 |---|---|---|---|
-| Critical, partially remediated | Browser fallback used mutable edit text after confirmation | 0 safety triage / 6 | Server-confirmed text response and focused tests now pass; real browser edit-after-confirm regression remains |
-| Critical | Audio persists with false storage-consent flag | 0 privacy triage / 14 | Explicit consent contract, tested retention/deletion behavior |
-| High | Account wipe leaves user and possibly residual dependent data | 14 | Residual DB/file/backup policy tests and revoked login/token |
-| High | Misleading calibration, adaptation, retention and landing claims | 10, 14, 20 | UI matches verified behavior and consent flow |
+| Critical, corrected for new requests | Browser fallback used mutable edit text after confirmation | 0 safety triage / 6 | Chromium synthetic-input edit/reject/confirm spy passed; physical device speech and manual accessibility remain |
+| Critical, active local data corrected | Audio persisted with false storage-consent flag | 0 privacy triage / 14 | New storage paths tested; owner-authorized 14-file remediation and independent row/file check passed. Backup/replica inventories and expiry remain |
+| High, corrected in Phase 0 | PostgreSQL startup could create tables and stamp head after migration failure | 0 prerequisite / 1 | Isolated invalid-revision startup exited 1; revision/table count unchanged; fresh/upgrade migrations passed |
+| High, active-storage fix verified | Account wipe left user and dependent data | 0 / 14 | Owner-scoped rows/files, cross-user isolation, partial failure retry and revoked token tests passed; backups/replicas remain |
+| High, partially corrected | Misleading calibration, adaptation, retention and landing claims | 0 / 10, 14, 20 | Inactive settings controls and false calibration completion removed; audit remaining voice/acoustic claims with users |
 | High | Insecure production defaults and long-lived localStorage token | 14, 18 | Fail-closed production config, session strategy and security checks |
-| High | Body/format validation trusts MIME and reads before limit | 2, 14 | Content validation, request bounds, malformed/oversized tests |
-| High | `npm audit` reports critical Next and high PostCSS package entries | 14, 18 | Advisory applicability review and compatible tested upgrade |
+| High, app-layer fix verified | Multipart admission and audio duration/decoder work were unbounded | 0 / 2, 14 | Pre-parser actual-body cap, count/duration/decode/concurrency/time limits and focused tests passed; proxy limits and Starlette patch remain |
+| Critical package findings corrected in development | Old Next/PostCSS and Starlette parser/FileResponse advisories | 0 Gate A / 14, 18 Gate C | Next 16.5.0, direct/nested PostCSS 8.5.34/8.5.23, FastAPI 0.165.1/Starlette 1.10.0; clean scans show zero production npm and zero Starlette findings; updated Linux images and authenticated Next 16 browser flow passed isolated smoke |
+| High, operational | Database-only remediation backup, external replicas/exports and account-deletion backups need expiry policy | 0 / 14, 16 | Current copy ACL restricted and restore startup fails closed; owner decision on proposed 2027-01-03 expiry, then exact-file deletion and external copy reconciliation |
+| High, research-only deployment blocker | Optional inference service pins Torch 2.7.0 with 16 scanner records; upstream model/weights compatibility and license unverified | 3–5, 14 | Default Compose omits inference via `research` profile; do not enable in staging/public until compatible patched Torch/torchaudio pair and model security/license checks pass |
+| Medium, security follow-up | `python-jose`/`ecdsa` findings and Vitest/Vite development-tool advisories remain | 14, 18 | Maintain HS256 symmetric-key restriction and loopback-only dev servers; assess maintained JWT replacement and upgrade/test dev tools before public release CI |
 | Medium | Language list exceeds measured support | 8 | Per-language evaluation and transparent unsupported response |
 | Medium | Single-process rate limits; no durable jobs/metrics | 13, 16 | Multi-replica/load and restart evidence |
 | Medium | Dated CLARIS vocoder availability assertion | 3, 4 | Current official checkpoint/license/compatibility review |
 | Low | Historical test counts and schema diagram drift | 0, 20 | Dated v3 links and updated public summary |
 
-Sequence: triage the two critical safety/privacy findings before adding dependent capabilities, then address account control and hostile uploads. No debt item is `VERIFIED` by a passing unrelated suite.
+Sequence: accepted ADR 0003 opens Phase 1 after verified Phase 0 **Gate A**. AI effectiveness evidence remains **Gate B** in Phases 3–6/8/17/19. Physical-device/provider/manual accessibility, backup decisions, deployment security and operational proof remain **Gate C** in Phases 7/9–10/13–14/16–20. The pending backup expiry was not approved or executed. No debt item is `VERIFIED` by a passing unrelated suite.

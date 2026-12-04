@@ -89,10 +89,10 @@ and whether clarification is needed.
 ```bash
 cp .env.example .env
 # Add META_API_KEY (https://dev.meta.ai → API Keys) for real models,
-# or leave empty to run with the labelled development fallback.
+# or leave empty to test the clear ASR-unavailable path and typing/board fallback.
 # Optional: GOOGLE_TTS_API_KEY for neural server voices (needs billing enabled).
 docker compose up --build -d
-docker compose ps   # db + backend healthy, inference healthy, frontend serving
+docker compose ps   # db + backend healthy, frontend serving; research inference is opt-in
 ```
 
 - App: <http://localhost:3000> — register, and you land in the workshop.
@@ -104,9 +104,10 @@ docker compose ps   # db + backend healthy, inference healthy, frontend serving
 docker compose exec backend python scripts/seed_demo.py
 ```
 
-Without `META_API_KEY`, everything runs end-to-end on the labelled fallback
-(rule-based, marked `provider="dev-fallback"` in `model_version`) — the
-confirmation gate, learning loop, and TTS path behave identically.
+Without `META_API_KEY`, cloud ASR is unavailable and returns a clear error.
+Typing and the communication board remain usable. Rule-based reconstruction
+is labelled `dev-fallback`; it is not live ASR or evidence of atypical-speech
+accuracy. Confirmation remains mandatory before speech.
 
 ## Configuration
 
@@ -127,21 +128,25 @@ The essentials:
 
 ## Local dev (without Docker)
 
-Backend (project `.venv` at repo root):
+Backend (use a clean backend-only environment; the old root `.venv` contains
+unrelated research packages):
 
-```bash
-.venv/Scripts/activate        # or source .venv/bin/activate
+```powershell
+py -3.13 -m venv backend/.venv
+.\backend\.venv\Scripts\python.exe -m pip install --upgrade pip==26.3
+.\backend\.venv\Scripts\python.exe -m pip install -r backend/requirements.txt
+.\backend\.venv\Scripts\python.exe -m pip check
 cd backend
-pip install -r requirements.txt
-alembic upgrade head           # migrations (head: 0015 calibration clips)
-uvicorn app.main:app --reload --port 8000
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8000
 ```
 
 Frontend:
 
+Use Node 24 LTS for this Next 16 workspace.
+
 ```bash
 cd frontend
-npm install
+npm ci
 npm run dev   # http://localhost:3000, NEXT_PUBLIC_API_URL=http://localhost:8000
 ```
 

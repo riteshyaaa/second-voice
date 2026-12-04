@@ -29,6 +29,7 @@ describe("resolveAudioUrl", () => {
   it("prefixes relative backend paths and keeps absolute URLs", () => {
     expect(resolveAudioUrl("/api/v1/speech/audio/3")).toContain("/api/v1/speech/audio/3");
     expect(resolveAudioUrl("https://cdn.example/a.mp3")).toBe("https://cdn.example/a.mp3");
+    expect(resolveAudioUrl("data:audio/wav;base64,UklGRg==")).toBe("data:audio/wav;base64,UklGRg==");
   });
 });
 

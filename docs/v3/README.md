@@ -17,3 +17,5 @@ Supporting plans: [AI research](ai-research-plan.md), [security threat model](se
 ## Evidence vocabulary
 
 `VERIFIED` means the named acceptance criteria were observed in the stated environment. `IMPLEMENTED` means code exists but required validation remains. `BLOCKED` names an external condition. Historical measurements remain dated and are not current guarantees. A plan or a passing mock is never evidence of real user effectiveness.
+
+Under accepted [ADR 0003](decisions/0003-readiness-gates-proposal.md), `VERIFIED FOR ENGINEERING DEVELOPMENT` means **Gate A only** and permits Phase 1 engineering. Gate B AI effectiveness and Gate C public-release criteria retain their own mandatory evidence. Read the [status tracker](implementation-status.md) for current gate results.

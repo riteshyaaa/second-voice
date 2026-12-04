@@ -3,6 +3,7 @@
 No frontend, no flow assumptions: each test forges the exact request an
 abusive or buggy client would send. The gate must hold at the API layer.
 """
+from test_audio_utils import valid_wav
 import os
 
 os.environ.setdefault("DATABASE_URL", "sqlite:///./test_safety.db")
@@ -27,8 +28,8 @@ def _user(email):
 
 def _setup(h):
     s = client.post("/api/v1/audio/sessions", json={"title": "s"}, headers=h).json()
-    up = client.post(f"/api/v1/audio/sessions/{s['id']}/audio", content=b"RIFF....",
-                     headers={**h, "Content-Type": "audio/wav"}).json()
+    up = client.post(f"/api/v1/audio/sessions/{s['id']}/audio", content=valid_wav(),
+                     headers={**h, "Content-Type": "audio/wav", "X-Audio-Storage-Consent": "true"}).json()
     t = client.post("/api/v1/transcription/manual",
                     params={"audio_id": up["audio_id"], "manual_transcript": "I need help", "language": "en"},
                     headers=h).json()
@@ -91,7 +92,7 @@ def test_audit_trail_complete_per_item():
         w.writeframes(struct.pack("<16000h", *([0] * 16000)))
     s = client.post("/api/v1/audio/sessions", json={"title": "s"}, headers=h).json()
     up = client.post(f"/api/v1/audio/sessions/{s['id']}/audio", content=buf.getvalue(),
-                     headers={**h, "Content-Type": "audio/wav"}).json()
+                     headers={**h, "Content-Type": "audio/wav", "X-Audio-Storage-Consent": "true"}).json()
     t = client.post("/api/v1/transcription/manual",
                     params={"audio_id": up["audio_id"], "manual_transcript": "I need help", "language": "en"},
                     headers=h).json()
@@ -113,4 +114,4 @@ def test_wipe_covers_revision_journal():
     client.patch(f"/api/v1/vocabulary/{v['id']}", json={"term": "Wipe2"}, headers=h)
     assert client.get(f"/api/v1/vocabulary/{v['id']}/revisions", headers=h).json() != []
     assert client.delete("/api/v1/account/data", headers=h).json() == {"deleted": True}
-    assert client.get("/api/v1/vocabulary", headers=h).json() == []
+    assert client.get("/api/v1/vocabulary", headers=h).status_code == 401

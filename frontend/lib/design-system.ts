@@ -48,7 +48,7 @@ export const SPACING = {
 export const LANG_DATA = {
   hinglish: {
     badge: "Code-Switched Hindi-English",
-    confidence: "Decoded: 96%",
+    confidence: "Illustrative text",
     raw: '"Mujhe... wa-ter... cha-hi-ye... bohot jaldi"',
     clean: '"मुझे पानी चाहिए, कृपया थोड़ा जल्दी दीजिए।"',
     translation: '"I need some water, please bring it quickly."',
@@ -57,7 +57,7 @@ export const LANG_DATA = {
   },
   hindi: {
     badge: "शुद्ध हिंदी (Standard Hindi)",
-    confidence: "Decoded: 98%",
+    confidence: "Illustrative text",
     raw: '"ह-म-को... चाई... दी-जी-ए... ग-रम"',
     clean: '"कृपया मुझे एक कप गर्म चाय दीजिए।"',
     translation: '"Please give me a cup of hot tea."',
@@ -66,7 +66,7 @@ export const LANG_DATA = {
   },
   english: {
     badge: "Standard Indian English",
-    confidence: "Decoded: 99%",
+    confidence: "Illustrative text",
     raw: '"Pl-ease... call... doc-tor... now"',
     clean: '"Please contact the attending physician immediately."',
     translation: '"Direct high-priority clinical assistance notice."',

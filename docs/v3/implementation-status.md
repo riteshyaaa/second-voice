@@ -1,39 +1,59 @@
 ﻿# Implementation status
 
-Updated: 2026-12-03. Status vocabulary: NOT STARTED, IN PROGRESS, IMPLEMENTED, VERIFIED, BLOCKED, DEFERRED. Existing v2/CLARIS code is historical implementation, not v3 phase verification. No Phase 1–20 work began in this task.
+Updated: 2026-12-04. Status vocabulary: NOT STARTED, IN PROGRESS, IMPLEMENTED, VERIFIED, VERIFIED FOR ENGINEERING DEVELOPMENT (Gate A only), BLOCKED, DEFERRED. **Phase 0: VERIFIED FOR ENGINEERING DEVELOPMENT. Phase 1: NOT STARTED; its Gate A prerequisite is satisfied. Gates B and C: NOT VERIFIED.** Existing v2/CLARIS code is historical implementation, not v3 phase verification.
+
+**Gate A decision, 2026-12-04:** The owner accepted [ADR 0003](decisions/0003-readiness-gates-proposal.md). Direct Playwright Core with headless Chromium bypassed the earlier browser-bridge `Buffer` transport error. The authenticated Next 16 workflow passed **9/9** focused browser checks against both the isolated Windows development stack and the newly built Linux images, with synthetic microphone audio and a speech invocation spy. The direct confirmation/privacy backend regressions passed **14/14**. Docker Linux engine 29.9.2 built frontend and backend images; isolated `svgatea` PostgreSQL was healthy, backend migrated to `f140e919def2`, container Python was 3.12.16, Node was 24.23.0, `pip check` passed, host HTTP and frontend-to-backend container HTTP returned 200. Compose default services omit inference. No prior fresh/predecessor migration or restore experiment was repeated. These new results and the previously verified privacy, safety, migration and clean-install results satisfy Gate A. Phase 1 may begin in a later task; no Phase 1 implementation is in this task. The restricted historical backup remains preserved pending owner retention decision.
+
+**Earlier Phase 0 dependency closure, 2026-12-04 (superseded where noted above):** Next 14.2.18/PostCSS and FastAPI/Starlette were upgraded to scanned patched releases. Separate clean backend and inference Python 3.13 installations pass `pip check`; the mixed root `.venv` conflicts are attributable to extra research packages rather than the declared backend install. The backend full regression is **162 passed, 1 skipped**; frontend **36 passed**, Next 16 production build passed, and production npm audit reports **0 findings**. A startup guard rejects legacy false-consent audio references, including those in the restricted historical database backup. The backup ACL is owner/SYSTEM/Administrators only; its proposed 30-day expiry still requires owner decision. The optional research inference sidecar remains security-unverified and opt-in via Compose `research` profile. At this earlier checkpoint the Linux engine pipe was absent; the later Gate A build and browser results above supersede that blocker. See [security triage](security-advisory-triage.md), [remediation](audio-consent-remediation.md), and [accepted Gate ADR](decisions/0003-readiness-gates-proposal.md).
+
+| Readiness question | Evidence-based disposition |
+|---|---|
+| Local architectural development baseline | **VERIFIED FOR ENGINEERING DEVELOPMENT (Gate A).** Active-storage/privacy and confirmation corrections, current browser workflows, clean installs, package triage, isolated Linux image smoke and safe PostgreSQL migrations have dated evidence. This permits Phase 1 engineering, not public use. |
+| Atypical-speech effectiveness claims | **Not ready.** Legitimate target-speaker datasets and Phase 3–6/8 benchmarks have not been completed. |
+| Public production release | **Blocked.** Live providers, physical device, full accessibility, backup/replica policy, deployment security, research Torch and user evidence remain open. |
 
 ## Current baseline
 
-- Backend 133/133 pytest; frontend 32/32 Vitest; TypeScript and Next build passed. Disposable local API health and OpenAPI passed (56 paths, 64 operations). Compose config and Alembic head metadata passed; Docker engine unavailable, so containers and PostgreSQL migrations remain pending.
+- Phase 0 corrective regression: backend 148/148 pytest and frontend 36/36 Vitest passed on 2026-12-03. TypeScript and final Next build results are in [baseline](baseline-evaluation.md). These are simulated/provider-free checks, not live AI validation.
+- Docker Desktop Linux engine 29.9.2 was available. Isolated Compose PostgreSQL 16.15 was healthy; fresh migration, upgrade from `06be52d7ad6f`, schema drift check, fail-closed invalid-revision probe, API health and a database copy/restore passed. See the dated [baseline](baseline-evaluation.md).
 - Archived FLEURS typical-speech ASR means: [baseline](baseline-evaluation.md). No atypical-speech or adaptation result.
-- Critical: browser fallback speech has a focused code/test correction but lacks real-browser verification; audio storage with a false consent flag remains open. See [audit](repository-audit.md).
+- Browser fallback and consent paths were exercised in Chromium with synthetic microphone audio and a speech invocation spy. The 2026-12-04 browser check also verified accessible names/focus and corrected a 375 px workspace overflow. No physical microphone, audible device output, current provider, target-speaker evaluation or manual screen-reader proof exists. The owner-authorized [historical remediation](audio-consent-remediation.md) removed all 14 identified false-consent files and cleared their paths, with zero failures and independent database comparison.
+
+| Evidence category | Current disposition |
+|---|---|
+| Implemented and verified | Identified 14-file active-storage remediation; owner-scoped account deletion and cross-user tests; app-layer upload bounds; current clean-install 162-pass backend and 36-pass frontend regressions; Next 16 production build and zero-finding production npm audit; prior isolated PostgreSQL migration baseline. |
+| Implemented but not independently verified in deployment | Reverse-proxy and multi-worker upload resource behavior, backup/replica removal, production dependency image, full WCAG conformance. |
+| Requires owner decision | Retention period/expiry and eventual deletion of the restricted database-only safety backup; remediation of any newly discovered copies in other environments. The 14 identified file deletions were already explicitly authorized and completed. |
+| Requires physical-device testing | Real microphone, audible speakers and manual screen-reader/switch checks. |
+| Requires external credentials | Current Meta ASR/reconstruction and cloud TTS calls; no key is configured in the backend runtime. |
+| Requires future research or real-user evaluation | Atypical-speaker accuracy, Hindi/Hinglish quality, motor-access usability, fatigue and clinical/assistive claims. |
 
 ## Phase tracker
 
 ### Phase 0 — Audit
 
-- **Priority:** M / critical. **Dependencies:** Existing repository. **Status:** IN PROGRESS.
-- **Completed tasks:** Initial architecture/source/docs audit, prioritized findings, archived benchmark aggregation, local backend/frontend/type/build checks, disposable local API health/OpenAPI, Compose configuration and Alembic head metadata, persistent framework, focused confirmation-path correction and regression tests.
-- **Remaining tasks:** Live browser edit-after-confirm/microphone/provider, Docker/migrations/backup/restore, accessibility and security checks; resolve audio-consent issue and verify data deletion; review residual security advisories.
-- **Files created or modified:** AGENTS.md and docs/v3/ documentation; `backend/app/api/speech.py`, `backend/tests/test_confirmation_gate.py`, `frontend/app/communicate/[sessionId]/page.tsx`, `frontend/lib/api.ts`, `frontend/lib/cards.ts`, `frontend/tests/cards.test.ts`, and `frontend/tests/speech.test.ts`. No schema change.
-- **Tests executed and actual results:** Initial pytest 133/133, Vitest 32/32, TypeScript and Next build passed; after the focused fix, confirmation tests 2/2, speech/card tests 17/17, TypeScript passed. Initial local API health 200, OpenAPI 56 paths/64 operations; Compose config passed; Alembic head `f140e919def2`. Docker failed (engine absent); pip check found two extra-venv conflicts; npm audit reported two vulnerable package entries. Full post-change regression and live browser check pending.
+- **Priority:** M / critical. **Dependencies:** Existing repository. **Status:** VERIFIED FOR ENGINEERING DEVELOPMENT (Gate A); Gate B/C observations remain tracked.
+- **Completed tasks:** Audio-lifecycle correction; 14-file authorized remediation and independent check; owner-scoped account deletion with cross-user tests; bounded raw/multipart upload and decode checks; targeted Python and frontend framework security updates; separate clean backend/inference installs; fail-closed restored-consent guard and restricted backup ACL; settings privacy/accessibility copy and mobile overflow fix; prior browser confirmation workflow and isolated Docker/PostgreSQL migration/restore checks. No schema change or Phase 1 work.
+- **Remaining mandatory work at later gates:** Gate B: licensed target-speaker data and AI/meaning/multilingual evaluation (Phases 3–6, 8, 17/19). Gate C: physical microphone/audible speech, live providers, comprehensive assistive-technology/accessibility, backup and replica expiry decision, JWT and optional Torch security review before any research deployment, reverse-proxy upload protection, recovery/monitoring and real-user evidence (Phases 7, 9–10, 13–14, 16–20). See [manual checklist](phase0-manual-verification.md), [security triage](security-advisory-triage.md) and [ADR 0003](decisions/0003-readiness-gates-proposal.md).
+- **Files created or modified:** See the dated [build log](build-log.md), [ADR 0002](decisions/0002-phase0-audio-lifecycle.md), and [remediation procedure](audio-consent-remediation.md). Backend API/service/test modules and frontend communication/API/copy/test modules changed; no migration or schema change.
+- **Tests executed and actual results:** Previous 148 backend/36 frontend passed. New focused upload/privacy/deletion/remediation run: **34 passed, 1 Windows symlink test skipped**; upload-limit module later passed **6/6** including processing deadline. After test fixture updates, affected older backend modules: **46 passed**. The previous full regression was **161 passed, 1 skipped**. After framework upgrades and one environment-dependent test correction, the clean-environment full backend rerun was **162 passed, 1 skipped**; frontend **36 passed**, TypeScript and Next 16 production build passed. Production npm audit **0 findings**; Python clean installs and `pip check` passed. Previous fresh/predecessor PostgreSQL verification is reused. Gate A focused backend confirmation/privacy **14 passed** and authenticated Next 16 browser **9 passed locally and 9 passed in isolated containers**. Physical device and live provider output remain untested. Exact evidence: [baseline](baseline-evaluation.md).
 - **Benchmark results:** Archived FLEURS typical speech only; no fresh inference. See baseline-evaluation.md.
-- **Known limitations:** No real user, microphone, current provider, container or migration validation this session.
-- **Blocking issues:** Docker daemon absent; provider access and atypical data not established; browser confirmation fix not live-verified; audio-consent conflict open.
-- **Next recommended action:** Resolve explicit audio storage consent and retention semantics, then run a real browser confirmation/fallback check and isolated Docker/PostgreSQL migration and deletion checks.
-- **Acceptance criteria status:** PARTIAL. See [phases/phase-00-audit.md](phases/phase-00-audit.md).
+- **Known limitations:** Browser audio/speech evidence uses simulation or control checks; nothing was heard through physical speakers. No configured live provider is available. Unknown backup/replica copies and manual assistive-technology experience remain unverified.
+- **Gate A blockers:** None identified from current evidence. Future critical safety or active-storage privacy defects reopen Gate A. Gate B/C work above remains mandatory and cannot be represented as verified.
+- **Next recommended action:** Phase 1 engineering may begin in a separate task under Gate A while Gate B/C obligations stay visible.
+- **Acceptance criteria status:** Gate A VERIFIED; full AI effectiveness and public-release criteria NOT VERIFIED. See [phases/phase-00-audit.md](phases/phase-00-audit.md).
 
 ### Phase 1 — Foundation
 
-- **Priority:** M / high. **Dependencies:** 0. **Status:** NOT STARTED.
+- **Priority:** M / high. **Dependencies:** Phase 0 Gate A (verified). **Status:** NOT STARTED.
 - **Completed tasks:** None in v3; prior v2/CLARIS code may be reusable.
 - **Remaining tasks:** All v3 requirements and phase acceptance checks.
 - **Files created or modified:** None for implementation; the phase plan exists.
 - **Tests executed and actual results:** None for this phase.
 - **Benchmark results:** None for this phase.
 - **Known limitations:** Acceptance not evaluated.
-- **Blocking issues:** Prerequisites and external needs in linked phase plan are not yet revalidated.
-- **Next recommended action:** Start only after Phase 0 direction and relevant safety gates are addressed.
+- **Blocking issues:** None under the accepted engineering Gate A. Physical-device, live-provider, assistive-technology, backup policy and release security evidence remain mandatory at Gate C; target-speaker evaluation remains mandatory at Gate B.
+- **Next recommended action:** Phase 1 may begin in a separate task; verify its own phase acceptance without treating Gate A as Gate B/C approval.
 - **Acceptance criteria status:** NOT EVALUATED. See [phases/phase-01-foundation.md](phases/phase-01-foundation.md).
 
 ### Phase 2 — Audio
@@ -287,7 +307,7 @@ Updated: 2026-12-03. Status vocabulary: NOT STARTED, IN PROGRESS, IMPLEMENTED, V
 
 | Feature | Present code | v3 evidence status |
 |---|---|---|
-| Server confirmation gate | Yes | IMPLEMENTED; direct 409 test and focused browser-text helper tests pass; live browser invariant still unverified |
+| Server confirmation gate | Yes | Gate A VERIFIED: direct `409 UNCONFIRMED` regression and authenticated Next 16 browser lock/confirmed-text spy passed; physical speech remains Gate C |
 | Audio quality and derivatives | Yes | IMPLEMENTED in v2; atypical-speech validation pending |
 | Meta ASR and conditional Whisper | Yes | IMPLEMENTED in v2; historical typical-speech live benchmarks only |
 | CLARIS speech-to-unit evidence | Yes | IMPLEMENTED as research; no waveform claim |

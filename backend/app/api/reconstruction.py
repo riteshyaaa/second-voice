@@ -4,6 +4,7 @@ from sqlalchemy.orm.attributes import flag_modified as attributes_flag_modified
 
 from .. import models, schemas
 from ..core.database import get_db
+from ..core.config import settings
 from ..core.deps import current_user
 from ..services import clarification_service, language_service, muse_wonder_service, personalization_service, reconstruction_service, uncertainty_service
 
@@ -38,6 +39,9 @@ def _owned_transcript(db: Session, user_id: int, transcript_id: int) -> models.T
 @router.post("/reconstruction")
 async def reconstruct(body: schemas.ReconstructIn, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
     t = _owned_transcript(db, user.id, body.transcript_id)
+    if settings.META_API_KEY and not body.allow_external_processing:
+        raise HTTPException(status_code=403, detail={"code": "EXTERNAL_PROCESSING_CONSENT_REQUIRED",
+            "message": "Cloud reconstruction requires separate permission for this request."})
     prefs = db.query(models.UserPreference).filter(models.UserPreference.user_id == user.id).first()
     ctx = personalization_service.retrieve_context(
         db, user.id, t.text_original, t.language,
@@ -144,7 +148,8 @@ def answer_question(suggestion_id: int, body: schemas.ClarifyAnswerIn,
 
 
 @router.post("/reconstruction/clarify/{suggestion_id}")
-async def clarify(suggestion_id: int, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
+async def clarify(suggestion_id: int, allow_external_processing: bool = False,
+                  user: models.User = Depends(current_user), db: Session = Depends(get_db)):
     s = (
         db.query(models.Suggestion)
         .join(models.Transcript, models.Suggestion.transcript_id == models.Transcript.id)
@@ -155,6 +160,9 @@ async def clarify(suggestion_id: int, user: models.User = Depends(current_user),
     )
     if s is None:
         raise HTTPException(status_code=404, detail="Suggestion not found")
+    if settings.META_API_KEY and not allow_external_processing:
+        raise HTTPException(status_code=403, detail={"code": "EXTERNAL_PROCESSING_CONSENT_REQUIRED",
+            "message": "Cloud clarification requires separate permission for this request."})
     history = personalization_service.recent_approved(db, user.id)
     try:
         raw, status = await muse_wonder_service.resolve(

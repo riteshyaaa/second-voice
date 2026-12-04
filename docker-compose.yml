@@ -37,6 +37,7 @@ services:
       retries: 10
 
   inference:
+    profiles: ["research"]
     build:
       context: .
       dockerfile: inference/Dockerfile

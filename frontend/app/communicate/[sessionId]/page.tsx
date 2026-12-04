@@ -50,6 +50,11 @@ export default function Workspace() {
   const approvalVersion = useRef(0);
   const [audioUrl, setAudioUrl] = useState("");
   const [recording, setRecording] = useState(false);
+  const [storeRecording, setStoreRecording] = useState(false);
+  const [allowCloudAsr, setAllowCloudAsr] = useState(false);
+  const [allowCloudReasoning, setAllowCloudReasoning] = useState(false);
+  const [allowCloudTts, setAllowCloudTts] = useState(false);
+  const [storedAudioIds, setStoredAudioIds] = useState<number[]>([]);
   const [accepted, setAccepted] = useState(false);
   const [toast, setToast] = useState("");
   const [rate, setRate] = useState(1.0);
@@ -106,16 +111,18 @@ export default function Workspace() {
     setBlockers([]);
     setReplayUrl("");
     try {
-      const s = (await api.reconstruct(transcriptId)) as Suggestion;
+      const s = (await api.reconstruct(transcriptId, "", allowCloudReasoning)) as Suggestion;
       setSug(s);
       setEdit(s.proposed_text);
       setLang(language);
       setStatus(s.abstained ? "The system is unsure — please check carefully." : "Review the suggestion. Nothing has been spoken.");
       if (s.needs_clarification) await loadQuestions(s.suggestion_id);
     } catch (e) {
-      setStatus(e instanceof Error ? e.message : "Could not reconstruct.");
+      setStatus(`Could not reconstruct: ${e instanceof Error ? e.message : "unknown error"}. Your original words remain available; you can type or use the board.`);
+    } finally {
+      setAllowCloudReasoning(false);
     }
-  }, []);
+  }, [allowCloudReasoning]);
 
   async function loadQuestions(suggestionId: number) {
     try {
@@ -155,14 +162,22 @@ export default function Workspace() {
         setDisplayName(me.display_name || me.email || "");
       } catch {}
       try {
+        const prefs = (await api.prefs()) as { tts_speed?: number };
+        if (typeof prefs.tts_speed === "number") setRate(prefs.tts_speed);
+      } catch {}
+      try {
         const v = (await api.vocab()) as unknown[];
         setVocabCount(Array.isArray(v) ? v.length : null);
       } catch {}
       try {
         setFavs(((await api.cards("", true)) as Card[]).slice(0, 4));
       } catch {}
+      try {
+        const detail = (await api.sessionDetail(Number(sessionId))) as { stored_audio?: { id: number }[] };
+        setStoredAudioIds((detail.stored_audio || []).map((a) => a.id));
+      } catch {}
     })();
-  }, []);
+  }, [sessionId]);
 
   useEffect(() => {
     (async () => {
@@ -227,6 +242,10 @@ export default function Workspace() {
         setStatus("Recording Active");
       } else {
         const blob = await rec.current.stop();
+        const retainThisRecording = storeRecording;
+        const cloudAsrForThisRecording = allowCloudAsr;
+        setStoreRecording(false);
+        setAllowCloudAsr(false);
         stopTimer();
         meterRef.current?.dispose();
         meterRef.current = null;
@@ -241,19 +260,31 @@ export default function Workspace() {
           return;
         }
         setStatus("Transcribing…");
-        const up = (await api.uploadAudio(Number(sessionId), wav)) as { audio_id: number };
+        let audioId: number | null = null;
+        if (retainThisRecording) {
+          const up = (await api.uploadAudio(Number(sessionId), wav, true)) as { audio_id: number };
+          audioId = up.audio_id;
+          setStoredAudioIds((ids) => [...ids, up.audio_id]);
+        }
         try {
-          const t = (await api.transcribe(up.audio_id, lang)) as { transcript_id: number; text_original: string; language: string };
+          const t = (audioId === null
+            ? await api.transcribeFile(Number(sessionId), wav, lang, cloudAsrForThisRecording)
+            : await api.transcribe(audioId, lang, cloudAsrForThisRecording)) as {
+              transcript_id: number; text_original: string; language: string;
+              provider: string; model_version: string; fallback: boolean; uncertainty: AsrInfo["uncertainty"];
+            };
           (window as unknown as { _tid?: number })._tid = t.transcript_id;
           setTranscript(t.text_original);
+          setAsr({ provider: t.provider, model_version: t.model_version,
+            fallback: t.fallback, uncertainty: t.uncertainty });
           await runPipeline(t.transcript_id, t.language);
         } catch (e) {
-          setStatus(`Transcription failed: ${e instanceof Error ? e.message : "unknown error"}. Your recording is saved — type the sentence below and press Understand.`);
-          (window as unknown as { _audioId?: number })._audioId = up.audio_id;
+          setStatus(`Transcription failed: ${e instanceof Error ? e.message : "unknown error"}. ${audioId === null ? "Your recording was not kept." : "Your recording was kept with consent."} Type the sentence below and press Understand.`);
+          (window as unknown as { _audioId?: number })._audioId = audioId ?? undefined;
         }
       }
-    } catch {
-      setStatus("Microphone unavailable — type your sentence below.");
+    } catch (e) {
+      setStatus(`${e instanceof Error ? e.message : "Microphone unavailable"} — type your sentence below.`);
     }
   }
 
@@ -266,13 +297,23 @@ export default function Workspace() {
       const t = (await api.transcribeManual(audioId, typed, lang)) as { transcript_id: number };
       transcriptId = t.transcript_id;
     } else {
-      const up = (await api.uploadAudio(Number(sessionId), new Blob(["x"], { type: "audio/wav" }))) as { audio_id: number };
-      const t = (await api.transcribeManual(up.audio_id, typed, lang)) as { transcript_id: number };
+      const t = (await api.transcribeManual(null, typed, lang, Number(sessionId))) as { transcript_id: number };
       transcriptId = t.transcript_id;
     }
     (window as unknown as { _tid?: number })._tid = transcriptId;
     setTranscript(typed);
     await runPipeline(transcriptId, lang);
+  }
+
+  async function revokeStoredAudio(audioId: number) {
+    try {
+      await api.revokeAudioStorage(Number(sessionId), audioId);
+      setStoredAudioIds((ids) => ids.filter((id) => id !== audioId));
+      setReplayUrl("");
+      showToast("Recording storage revoked. Transcript remains available.");
+    } catch (e) {
+      setStatus(e instanceof Error ? e.message : "Could not revoke recording storage.");
+    }
   }
 
   async function acceptBackend(kind: "accept" | "edit") {
@@ -319,10 +360,11 @@ export default function Workspace() {
     }
     const version = approvalVersion.current;
     try {
-      const r = (await api.synthesize(approvedId, voice, rate)) as ConfirmedSpeechResponse;
+      const r = (await api.synthesize(approvedId, voice, rate, allowCloudTts)) as ConfirmedSpeechResponse;
+      setAllowCloudTts(false);
       if (version !== approvalVersion.current) return;
       const confirmedText = confirmedSpeechText(r);
-      const url = resolveAudioUrl(r.audio_url);
+      const url = r.audio_url ? resolveAudioUrl(r.audio_url) : "";
       setAudioUrl(url);
       if (r.fallback) {
         const s = speakBrowser(confirmedText, r.confirmed_language);
@@ -379,7 +421,7 @@ export default function Workspace() {
             <span className="font-body-sm text-body-sm text-on-surface truncate">Loading a sample fills the type box so you can run the real pipeline on it.</span>
           </div>
         </div>
-        <div className="flex items-center gap-space-xs overflow-x-auto py-1" role="group" aria-label="Sample clips">
+        <div className="flex w-full min-w-0 max-w-full items-center gap-space-xs overflow-x-auto py-1 lg:w-auto" role="group" aria-label="Sample clips">
           <span className="font-label-sm text-label-sm text-on-surface-variant hidden lg:inline mr-space-xs">Load sample:</span>
           {(Object.keys(CLIP_DATA) as ClipKey[]).map((k) => (
             <button key={k} onClick={() => loadClip(k)} className={`min-h-[44px] px-space-md py-space-xs rounded-full text-label-sm font-label-sm ${clip === k ? "bg-surface text-on-surface" : "bg-surface-container text-on-surface-variant hover:text-on-surface"}`}>
@@ -455,11 +497,24 @@ export default function Workspace() {
                   ))}
                 </div>
                 <Waveform analyser={analyser} active={recording} label={recording ? "Live microphone level" : "Sound level display"} />
-                <div className="flex items-center justify-between gap-space-sm">
-                  <span className="text-on-surface-variant font-label-sm text-label-sm">Speech recognition is imperfect — your original words are always kept.</span>
-                  <div className="flex gap-2">
-                    <input aria-label="Type your sentence" className="text-sm bg-surface-container border border-surface-container-high rounded-lg px-3 py-2 text-on-surface" placeholder="Or type…" value={typed} onChange={(e) => setTyped(e.target.value)} />
-                    <button onClick={understandTyped} className="h-10 px-space-md rounded-lg bg-surface-container-high text-on-surface font-label-md text-label-md">Understand</button>
+                <div className="flex flex-col gap-2 text-sm text-on-surface-variant">
+                  <label className="flex items-start gap-2"><input type="checkbox" checked={storeRecording} onChange={(e) => setStoreRecording(e.target.checked)} />
+                    <span>Keep my next recording for replay and history (up to 30 days). I can revoke this later.</span></label>
+                  <label className="flex items-start gap-2"><input type="checkbox" checked={allowCloudAsr} onChange={(e) => setAllowCloudAsr(e.target.checked)} />
+                    <span>Allow this recording to be sent to the configured cloud speech provider for transcription. If unchecked, cloud transcription is unavailable; I can still type or use the board.</span></label>
+                  <label className="flex items-start gap-2"><input type="checkbox" checked={allowCloudReasoning} onChange={(e) => setAllowCloudReasoning(e.target.checked)} />
+                    <span>Allow my transcript and approved context to be sent to the configured cloud reconstruction provider for this message.</span></label>
+                  {!storeRecording && <p>Recording bytes are processed for this request only and are not kept for replay.</p>}
+                  {storedAudioIds.map((id) => <button key={id} type="button" onClick={() => revokeStoredAudio(id)}
+                    className="self-start min-h-[44px] px-3 rounded-lg bg-surface-container-high text-on-surface">
+                    Revoke storage for recording {id}
+                  </button>)}
+                </div>
+                <div className="flex min-w-0 flex-col gap-space-sm sm:flex-row sm:items-center sm:justify-between">
+                  <span className="text-on-surface-variant font-label-sm text-label-sm">Speech recognition is imperfect. Recording bytes are kept only with permission.</span>
+                  <div className="flex min-w-0 gap-2">
+                    <input aria-label="Type your sentence" className="min-w-0 flex-1 text-sm bg-surface-container border border-surface-container-high rounded-lg px-3 py-2 text-on-surface" placeholder="Or type…" value={typed} onChange={(e) => setTyped(e.target.value)} />
+                    <button onClick={understandTyped} className="h-10 shrink-0 px-space-md rounded-lg bg-surface-container-high text-on-surface font-label-md text-label-md">Understand</button>
                   </div>
                 </div>
               </div>
@@ -473,7 +528,7 @@ export default function Workspace() {
           <section aria-label="Speech Reconstruction Comparison" className="grid grid-cols-1 md:grid-cols-2 gap-gutter items-stretch">
             <article className="bg-surface-container rounded-xl p-space-lg flex flex-col gap-space-sm">
               <div className="flex items-center gap-space-xs"><span className="material-symbols-outlined text-on-surface-variant text-[20px]">hearing</span><h2 className="font-label-lg text-label-lg font-bold text-on-surface">What We Heard</h2></div>
-              <p className="font-body-sm text-body-sm text-on-surface-variant">Original un-altered capture. Never overwritten.</p>
+              <p className="font-body-sm text-body-sm text-on-surface-variant">Original transcript or typed text. Never overwritten by a suggestion.</p>
               <div className="bg-surface-container-lowest p-space-md rounded-lg min-h-[140px] font-body-xl text-body-xl text-on-surface">
                 {transcript ? (
                   <span key={transcript} className="fade-in block">{transcript}</span>
@@ -602,6 +657,8 @@ export default function Workspace() {
             <div className="bg-surface-container p-space-md rounded-lg">
               <label className="flex flex-col gap-1 font-label-sm text-label-sm text-on-surface-variant">Speaking speed <span className="text-primary font-bold">{rate.toFixed(2)}x</span><input type="range" min={0.5} max={1.5} step={0.05} value={rate} onChange={(e) => setRate(Number(e.target.value))} className="w-full accent-primary" aria-label="Speaking speed" /></label>
             </div>
+            <label className="flex items-start gap-2 text-sm text-on-surface-variant"><input type="checkbox" checked={allowCloudTts} onChange={(e) => setAllowCloudTts(e.target.checked)} />
+              <span>Allow this confirmed message to be sent to the configured cloud speech provider. Without permission, device speech is available when no cloud provider is configured.</span></label>
             <div className="flex flex-col sm:flex-row items-center gap-space-md">
               <button onClick={speak} disabled={!approvedId} className={`pressable w-full flex-1 min-h-[64px] px-space-xl rounded-xl font-label-lg text-label-lg font-bold flex items-center justify-center gap-3 ${approvedId ? "bg-primary text-on-primary" : "bg-surface-container-highest cursor-not-allowed"}`}>
                 <span className="material-symbols-outlined text-[28px]" aria-hidden>volume_up</span>{approvedId ? "Speak confirmed text" : "Speak (locked until confirmed)"}

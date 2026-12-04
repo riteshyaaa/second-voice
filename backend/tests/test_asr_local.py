@@ -96,8 +96,11 @@ def test_local_model_path_passes_through(stub):
 
 
 def test_health_unavailable_without_engine(monkeypatch):
-    # faster_whisper is not installed in the host env: the adapter must say so.
-    monkeypatch.delitem(sys.modules, "faster_whisper", raising=False)
+    # Simulate the missing optional engine even in a clean install that has it.
+    def missing_engine():
+        raise RuntimeError("faster-whisper not installed")
+
+    monkeypatch.setattr(LocalWhisperProvider, "_import", staticmethod(missing_engine))
     p = LocalWhisperProvider("x")
     h = asyncio_run(p.health_check())
     assert h["live"] is False and "not installed" in h["detail"]

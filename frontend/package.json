@@ -9,7 +9,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "next": "14.2.18",
+    "next": "16.5.0",
     "react": "18.3.1",
     "react-dom": "18.3.1"
   },
@@ -18,7 +18,7 @@
     "@types/react": "18.3.3",
     "@types/react-dom": "18.3.0",
     "autoprefixer": "10.4.20",
-    "postcss": "8.4.47",
+    "postcss": "8.5.34",
     "tailwindcss": "3.4.13",
     "typescript": "5.6.2",
     "vitest": "2.1.3"

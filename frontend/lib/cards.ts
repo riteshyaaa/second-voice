@@ -21,7 +21,7 @@ export function groupCards(cards: Card[]): { key: string; title: string; cards: 
 }
 
 export function resolveAudioUrl(audio_url: string): string {
-  return audio_url.startsWith("http") ? audio_url : `${API_URL}${audio_url}`;
+  return audio_url.startsWith("http") || audio_url.startsWith("data:audio/") ? audio_url : `${API_URL}${audio_url}`;
 }
 
 /** Tap-to-speak through the audited server path. Returns the audio URL to
