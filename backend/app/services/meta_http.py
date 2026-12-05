@@ -23,7 +23,7 @@ class MetaHTTPError(Exception):
     def __init__(self, status: int, text: str):
         self.status = status
         self.text = text or ""
-        super().__init__(f"Meta HTTP {status}: {self.text[:200]}")
+        super().__init__(f"Meta HTTP {status}")
 
 
 async def meta_post(url: str, *, label: str, model: str, headers: dict,
@@ -55,7 +55,8 @@ async def meta_post(url: str, *, label: str, model: str, headers: dict,
                         raise MetaHTTPError(resp.status_code, resp.text)
                     return resp
                 last = MetaHTTPError(resp.status_code, resp.text)
-            await asyncio.sleep(settings.META_RETRY_BACKOFF_S * attempt)
+            if attempt < tries:
+                await asyncio.sleep(min(10.0, settings.META_RETRY_BACKOFF_S * (2 ** (attempt - 1))))
     assert last is not None
     raise last
 

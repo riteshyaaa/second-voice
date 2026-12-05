@@ -96,12 +96,23 @@ async def stop_retention_worker():
 
 
 @app.get("/healthz")
-def healthz():
-    from .services import meta_asr_service
+async def healthz():
+    from .services import asr_orchestration, asr_providers
 
-    st = meta_asr_service.status()
-    return {"ok": True, "asr_provider": st.name, "asr_live": st.live,
-            "asr_configured": bool(cfg.META_API_KEY), "tts_provider": cfg.TTS_PROVIDER}
+    try:
+        provider = asr_providers.get_provider(cfg.PRIMARY_ASR_PROVIDER)
+        readiness = await provider.readiness()
+    except ValueError:
+        readiness = {"configured": False, "model_ready": False,
+                     "inference_verified": False, "detail": "invalid primary provider configuration"}
+    health = asr_orchestration.provider_health().get(cfg.PRIMARY_ASR_PROVIDER, {})
+    return {"ok": True, "asr_provider": cfg.PRIMARY_ASR_PROVIDER,
+            "asr_live": bool(readiness["model_ready"]),
+            "asr_configured": readiness["configured"],
+            "asr_model_ready": readiness["model_ready"],
+            "asr_inference_successes_since_start": health.get("inference_successes_since_start", 0),
+            "asr_circuit_open": health.get("circuit_open", False),
+            "asr_detail": readiness["detail"], "tts_provider": cfg.TTS_PROVIDER}
 
 
 @app.get("/readyz")

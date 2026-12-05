@@ -10,7 +10,9 @@ from app.services import uncertainty_service as u
 
 KNOWN_KINDS = {"no_confidence", "manual_entry", "single_engine", "empty_output",
                "very_short", "disagreement", "meaning_divergence",
-               "language_mismatch", "poor_audio", "audio_quality"}
+               "language_mismatch", "poor_audio", "audio_quality", "uncalibrated",
+               "provider_confidence", "log_probability", "number_disagreement",
+               "name_disagreement", "negation_disagreement"}
 
 
 def _primary(text="hello there friend", provider="meta-asr"):

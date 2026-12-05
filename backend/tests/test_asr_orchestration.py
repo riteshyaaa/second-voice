@@ -83,6 +83,10 @@ def test_should_run_secondary_matrix(no_key):
 class _StubProvider(ASRProvider):
     name = "stub-secondary"
 
+    def capabilities(self):
+        from app.services.asr_providers import ASRCapabilities
+        return ASRCapabilities(self.name, "stub-1", None, ("auto", "en"), ("audio/wav",), device="cpu")
+
     async def transcribe(self, data, mime, language_hint="auto", keywords=None):
         return {"text": "I need help please", "language": "en", "provider": "stub-secondary",
                 "model_version": "stub-1", "confidence": None, "timestamps": None, "fallback": False}

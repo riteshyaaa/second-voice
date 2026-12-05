@@ -531,7 +531,7 @@ export default function Workspace() {
                   <label className="flex items-start gap-2"><input type="checkbox" checked={storeRecording} onChange={(e) => setStoreRecording(e.target.checked)} />
                     <span>Keep my next recording for replay and history (up to 30 days). I can revoke this later.</span></label>
                   <label className="flex items-start gap-2"><input type="checkbox" checked={allowCloudAsr} onChange={(e) => setAllowCloudAsr(e.target.checked)} />
-                    <span>Allow this recording to be sent to the configured cloud speech provider for transcription. If unchecked, cloud transcription is unavailable; I can still type or use the board.</span></label>
+                    <span>Allow this recording to be sent to the configured cloud speech provider for transcription. If unchecked, local recognition may run when configured; I can also type or use the board.</span></label>
                   <label className="flex items-start gap-2"><input type="checkbox" checked={allowCloudReasoning} onChange={(e) => setAllowCloudReasoning(e.target.checked)} />
                     <span>Allow my transcript and approved context to be sent to the configured cloud reconstruction provider for this message.</span></label>
                   {!storeRecording && <p>Recording bytes are processed for this request only and are not kept for replay.</p>}
@@ -571,7 +571,7 @@ export default function Workspace() {
               {asr && (
                 <div className="flex flex-col gap-1" aria-label="Recognition evidence">
                   <p className="font-body-sm text-body-sm text-on-surface-variant">
-                    Heard by {asr.provider}{asr.fallback ? " (typed fallback — no speech recognition ran)" : ""}. No word-level confidence is claimed.
+                    Heard by {asr.provider}{asr.model_version ? ` (${asr.model_version})` : ""}{asr.fallback ? " (typed fallback — no speech recognition ran)" : ""}. No calibrated correctness score is claimed.
                   </p>
                   {(asr.uncertainty || []).filter((u) => u.severity !== "info").slice(0, 2).map((u, i) => (
                     <p key={i} className="inline-flex items-center gap-1 font-body-sm text-body-sm text-on-surface bg-surface-container-high rounded-lg px-2 py-1 self-start">

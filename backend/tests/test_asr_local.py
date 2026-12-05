@@ -26,10 +26,10 @@ def _stub_engine(transcript="namaste duniya", lang="hi"):
     fw = types.ModuleType("faster_whisper")
 
     class FakeModel:
-        def __init__(self, model_id, device=None, compute_type=None):
+        def __init__(self, model_id, device=None, compute_type=None, **kwargs):
             CALLS["model"] = (model_id, device, compute_type)
 
-        def transcribe(self, audio, language=None, initial_prompt=None, vad_filter=False):
+        def transcribe(self, audio, language=None, initial_prompt=None, vad_filter=False, **kwargs):
             import numpy as _np
 
             CALLS["args"] = {"language": language, "initial_prompt": initial_prompt}
@@ -47,6 +47,7 @@ def stub(monkeypatch):
     monkeypatch.setitem(sys.modules, "faster_whisper", _stub_engine())
     monkeypatch.setattr(settings, "LOCAL_ASR_DEVICE", "cpu")
     monkeypatch.setattr(settings, "LOCAL_ASR_COMPUTE", "int8")
+    monkeypatch.setattr(LocalWhisperProvider, "_artifact_error", lambda self: None)
     CALLS.clear()
     return CALLS
 
@@ -91,7 +92,7 @@ def test_local_model_path_passes_through(stub):
     p = LocalWhisperProvider("/models/whisper-small-hindi-ct2")
     out = asyncio.run(p.transcribe(_wav(), "audio/wav", "hi"))
     assert stub["model"][0] == "/models/whisper-small-hindi-ct2"
-    assert out["model_version"] == "/models/whisper-small-hindi-ct2"
+    assert out["model_version"] == "whisper-small-hindi-ct2"
     assert out["provider"] == "local-whisper"
 
 
@@ -101,6 +102,7 @@ def test_health_unavailable_without_engine(monkeypatch):
         raise RuntimeError("faster-whisper not installed")
 
     monkeypatch.setattr(LocalWhisperProvider, "_import", staticmethod(missing_engine))
+    monkeypatch.setattr(LocalWhisperProvider, "_artifact_error", lambda self: None)
     p = LocalWhisperProvider("x")
     h = asyncio_run(p.health_check())
     assert h["live"] is False and "not installed" in h["detail"]

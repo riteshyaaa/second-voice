@@ -24,6 +24,12 @@ class Settings(BaseSettings):
 
     SECOND_ASR_ENABLED: bool = False
     SECOND_ASR_PROVIDER: str = ""
+    PRIMARY_ASR_PROVIDER: str = "meta-asr"
+    LOCAL_FALLBACK_ENABLED: bool = False
+    ASR_TIMEOUT_S: float = Field(default=90.0, ge=1, le=300)
+    ASR_MAX_CONCURRENT: int = Field(default=1, ge=1, le=4)
+    ASR_CIRCUIT_FAILURES: int = Field(default=3, ge=1, le=10)
+    ASR_CIRCUIT_RESET_S: float = Field(default=30.0, ge=1, le=600)
 
     LOCAL_ASR_MODEL: str = ""  # e.g. Systran/faster-whisper-small; empty = unconfigured
     LOCAL_ASR_DEVICE: str = "cpu"

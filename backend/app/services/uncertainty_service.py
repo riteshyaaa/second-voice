@@ -1,10 +1,10 @@
 """Transparent uncertainty indicators (Phase 3).
 
 Every indicator derives from OBSERVABLE evidence only: provider outputs,
-their (dis)agreement, recording-quality metrics, transcript length. No
-phoneme probabilities, no word-level confidence, no acoustic likelihoods
-— no provider exposes them, so this module cannot report them. The
-"no_confidence" indicator exists precisely to say that out loud.
+their (dis)agreement, recording-quality metrics, transcript length. Raw
+segment log probabilities are explicitly uncalibrated; no word correctness
+probability is claimed. The "no_confidence" indicator states when no provider
+confidence was supplied.
 
 An LLM must never manufacture acoustic evidence; these indicators are the
 only uncertainty language the reconstruction layer may use.
@@ -18,12 +18,18 @@ def _ind(kind: str, severity: str, message: str) -> dict:
 
 def summarize(primary: dict, comparison: dict, quality: dict | None) -> list[dict]:
     """Pure function: provider result + comparison + quality → indicators."""
-    out = [ _ind("no_confidence", "info",
-                "No word-level confidence: no provider exposes it, so none is claimed.")]
+    out = [_ind("no_confidence", "info", "No provider confidence was supplied.")]
     text = (primary.get("text") or "").strip()
     if primary.get("provider") == "manual-entry":
         return [_ind("manual_entry", "info", "Typed by the user — no speech recognition involved."),
                 out[0]]
+    if primary.get("confidence") is not None:
+        out = [_ind("provider_confidence", "info", "Provider confidence is uncalibrated.")]
+    out.append(_ind("uncalibrated", "info",
+                    "Provider scores and audio quality are not calibrated probabilities of correctness."))
+    if primary.get("segment_avg_logprobs"):
+        out.append(_ind("log_probability", "info",
+                        "Local model supplied segment log probabilities; these are uncalibrated."))
     if comparison.get("verdict") == "single":
         out.append(_ind("single_engine", "info",
                         "One engine transcribed this; there is no second opinion to check it against."))
@@ -38,6 +44,12 @@ def summarize(primary: dict, comparison: dict, quality: dict | None) -> list[dic
     if verdict == "disagree":
         out.append(_ind("disagreement", "watch",
                         "Two engines heard different words; both readings are preserved below."))
+    if comparison.get("number_disagreement"):
+        out.append(_ind("number_disagreement", "risk", "Models disagree on a number; check the audio."))
+    if comparison.get("name_disagreement"):
+        out.append(_ind("name_disagreement", "watch", "Models differ on capitalized words; check names against audio."))
+    if comparison.get("negation_disagreement"):
+        out.append(_ind("negation_disagreement", "risk", "Models disagree on negation; clarify before use."))
     elif verdict == "both_empty":
         out.append(_ind("empty_output", "risk",
                         "Both engines returned nothing — abstain and re-record."))
@@ -63,11 +75,18 @@ def pack_evidence(multi: dict, uncertainty: list[dict], manual: bool = False) ->
     secondary = (multi or {}).get("secondary")
     ev = dict((multi or {}).get("evidence_package", {}))
     ev.update(comparison_verdict=(multi or {}).get("comparison", {}).get("verdict"),
+              comparison=(multi or {}).get("comparison"),
               uncertainty=uncertainty,
               secondary_text=(secondary or {}).get("text") if secondary else None)
     if manual:
         ev["secondary_trigger"] = "not-applicable-manual"
     return ev
+
+
+def calibration_status() -> dict:
+    """Gate B interface: no mapping exists without authorized held-out data."""
+    return {"calibrated": False, "method": None, "validation_samples": 0,
+            "test_samples": 0, "probability_of_correctness": None}
 
 
 def reliability_text(provider: str, model_version: str, language: str,

@@ -32,6 +32,8 @@ The **Phase 0 → Phase 1 edge is Gate A: engineering development readiness**, n
 
 The changed prerequisites and reasons are recorded in [ADR 0003](decisions/0003-readiness-gates-proposal.md). Later placement avoids requiring work that depends on Phase 1 before Phase 1 can begin; it does not waive any criterion or authorize public deployment.
 
+For Phase 4, the owner approved [ADR 0007](decisions/0007-phase4-asr-provider-routing-and-evidence.md): **4A** can verify provider engineering and a real typical-speech local baseline after Phase 2 audio and Phase 3 infrastructure under Gate A; **4B** retains the original measured routing, atypical/multilingual model comparison and held-out uncertainty calibration requirements. 4B depends on lawful target-speaker access and appropriate splits, and remains a Gate B requirement. Phase 5 adaptation remains separate and cannot infer effectiveness from 4A.
+
 | Phase | Class / priority | Prerequisites and dependencies | Existing components to reuse | Key delivery and test gate | Plan |
 |---|---|---|---|---|---|
 | 0 Audit | M / critical | Existing repository | All current code/docs/tests | Gate A engineering baseline; track Gate B/C findings without declaring them passed | [0](phases/phase-00-audit.md) |

@@ -11,6 +11,7 @@ from ..core.database import get_db
 from ..core.deps import current_user
 from ..core.ratelimit import rate_limit
 from ..services import audio_intelligence, audio_service, language_service, meta_asr_service, uncertainty_service
+from ..services.asr_providers import ASRFailure
 
 router = APIRouter(prefix="/api/v1", tags=["transcription"])
 
@@ -56,7 +57,8 @@ async def _do_transcribe(body: schemas.TranscribeIn, user: models.User, db: Sess
 async def _recognize(data: bytes, mime: str, quality: dict | None, language_hint: str,
                      keywords: list[str], allow_external_processing: bool,
                      user: models.User, db: Session) -> dict:
-    if settings.META_API_KEY and not allow_external_processing:
+    if (settings.PRIMARY_ASR_PROVIDER == "meta-asr" and settings.META_API_KEY
+            and not allow_external_processing and not settings.LOCAL_FALLBACK_ENABLED):
         raise HTTPException(status_code=403, detail={"code": "EXTERNAL_PROCESSING_CONSENT_REQUIRED",
             "message": "Cloud speech recognition requires separate permission for this request."})
     vocab_terms = [v.term for v in db.query(models.VocabularyEntry).filter(models.VocabularyEntry.user_id == user.id).all()]
@@ -66,7 +68,14 @@ async def _recognize(data: bytes, mime: str, quality: dict | None, language_hint
     # configured this makes the same single primary call as before.
     try:
         multi = await meta_asr_service.transcribe_multi(
-            data, mime, language_hint, vocab_terms + keywords, quality=quality)
+            data, mime, language_hint, vocab_terms + keywords, quality=quality,
+            allow_external_processing=allow_external_processing)
+    except ASRFailure as exc:
+        status = 403 if exc.code == "EXTERNAL_PROCESSING_CONSENT_REQUIRED" else (422 if exc.code == "ASR_UNSUPPORTED_LANGUAGE" else 503)
+        raise HTTPException(status_code=status, detail={"code": exc.code, "message": exc.message,
+                                                       "retryable": exc.retryable}) from exc
+    except HTTPException:
+        raise
     except Exception:
         raise HTTPException(status_code=502, detail={"code": "ASR_PROVIDER_UNAVAILABLE",
             "message": "Speech recognition is unavailable. Type your sentence or use the communication board."})
@@ -80,11 +89,16 @@ async def _recognize(data: bytes, mime: str, quality: dict | None, language_hint
             "message": "META_API_KEY is not configured, so live transcription is unavailable. Submit manual_transcript instead.",
             "provider": "dev-fallback",
         })
-    lang = result.get("language") or language_service.detect_language(text)["language"]
-    if language_hint not in ("auto",) and result.get("fallback"):
-        lang = language_hint
+    if not text:
+        raise HTTPException(status_code=409, detail={"code": "ASR_ABSTAINED",
+            "message": "Speech recognition returned no words. Try again, type your sentence, or use the communication board.",
+            "provider": result.get("provider")})
+    lang = language_hint if language_hint != "auto" else (result.get("language") or language_service.detect_language(text)["language"])
     evidence = uncertainty_service.pack_evidence(multi, uncertainty)
     detected = language_service.detect_language(text)
+    if language_hint != "auto" and result.get("language") not in (None, language_hint):
+        uncertainty.append({"kind": "language_mismatch", "severity": "watch",
+                            "message": "Model language detection differs from the selected language; review the text."})
     return {"transcript": {"text_original": text, "language": lang, "provider": result["provider"],
                            "model_version": result.get("model_version", ""), "confidence": result.get("confidence"),
                            "timestamps": result.get("timestamps"), "evidence": evidence},
@@ -101,7 +115,8 @@ async def transcribe_compare(body: schemas.CompareIn, request: Request, user: mo
     Never invents a second opinion — secondary appears only from a real engine.
     """
     rate_limit(request)
-    if settings.META_API_KEY and not body.allow_external_processing:
+    if (settings.PRIMARY_ASR_PROVIDER == "meta-asr" and settings.META_API_KEY
+            and not body.allow_external_processing and not settings.LOCAL_FALLBACK_ENABLED):
         raise HTTPException(status_code=403, detail={"code": "EXTERNAL_PROCESSING_CONSENT_REQUIRED",
             "message": "Cloud speech recognition requires separate permission for this request."})
     audio = _session_owned(db, user.id, body.audio_id)
@@ -115,9 +130,15 @@ async def transcribe_compare(body: schemas.CompareIn, request: Request, user: mo
     vocab_terms = [v.term for v in db.query(models.VocabularyEntry).filter(models.VocabularyEntry.user_id == user.id).all()]
     mime, quality = audio.mime, audio.quality
     db.rollback()
-    out = await meta_asr_service.transcribe_multi(
-        data, mime, body.language_hint, vocab_terms + body.keywords,
-        quality=quality, force_secondary=body.force_secondary)
+    try:
+        out = await meta_asr_service.transcribe_multi(
+            data, mime, body.language_hint, vocab_terms + body.keywords,
+            quality=quality, force_secondary=body.force_secondary,
+            allow_external_processing=body.allow_external_processing)
+    except ASRFailure as exc:
+        status = 403 if exc.code == "EXTERNAL_PROCESSING_CONSENT_REQUIRED" else (422 if exc.code == "ASR_UNSUPPORTED_LANGUAGE" else 503)
+        raise HTTPException(status_code=status, detail={"code": exc.code, "message": exc.message,
+                                                       "retryable": exc.retryable}) from exc
     out["uncertainty"] = uncertainty_service.summarize(out["primary"], out["comparison"], quality)
     return out
 

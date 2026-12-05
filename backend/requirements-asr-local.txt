@@ -1,0 +1,4 @@
+# Isolated local CPU ASR environment; model weights are supplied separately.
+-r requirements.txt
+faster-whisper==1.2.1
+ctranslate2==4.9.2
