@@ -66,6 +66,9 @@ def test_normalize_preserves_original_and_is_idempotent(user):
     assert d1["kind"] == "normalized" and d1["operation"] == "normalize_to_wav16k"
     assert d1["model_version"] and d1["status"] == "ready"
     assert d1["quality"] and d1["quality"].get("analyzed") is True
+    assert d1["source_audio_id"] == aid and d1["created_at"]
+    assert d1["processing_parameters"]["method"] == "channel_average_and_linear_resample"
+    assert d1["quality"]["source_comparison"]["intelligibility_improvement"] == "unmeasured"
 
     r2 = client.post(f"/api/v1/audio/sessions/{s}/audio/{aid}/normalize", headers=h)
     assert r2.json()["derivative_id"] == d1["derivative_id"]  # no duplicate work

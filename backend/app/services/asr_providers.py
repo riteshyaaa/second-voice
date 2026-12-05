@@ -71,11 +71,14 @@ class MetaASRProvider(ASRProvider):
                 "timestamps": None,
                 "note": "META_API_KEY not configured — record a transcript manually or set the key. Not a Meta response.",
                 "fallback": True,
+                "input_representation": "none",
             }
-        from .audio_service import normalize_to_wav16k
+        from .audio_service import normalize_async
 
         try:
-            wav = normalize_to_wav16k(data, mime)
+            wav = await normalize_async(data, mime)
+        except TimeoutError as exc:
+            raise HTTPException(status_code=504, detail={"code": "ASR_DECODE_TIMEOUT", "message": "Audio decoding timed out.", "retryable": True}) from exc
         except Exception as exc:
             raise HTTPException(status_code=415, detail={"code": "ASR_DECODE", "message": "Could not decode audio.", "retryable": False}) from exc
         url = settings.META_BASE_URL.rstrip("/") + "/asr/transcribe"
@@ -117,6 +120,7 @@ class MetaASRProvider(ASRProvider):
             "confidence": body.get("confidence"),
             "timestamps": body.get("words") or body.get("timestamps"),
             "fallback": False,
+            "input_representation": "normalized",
         }
 
     def supported_languages(self) -> list[str]:
@@ -195,9 +199,14 @@ class LocalWhisperProvider(ASRProvider):
         import io
 
         fw = self._import()
-        from .audio_service import normalize_to_wav16k
+        from .audio_service import normalize_async
 
-        wav = normalize_to_wav16k(data, mime)
+        try:
+            wav = await normalize_async(data, mime)
+        except TimeoutError as exc:
+            raise HTTPException(status_code=504, detail={"code": "ASR_DECODE_TIMEOUT", "message": "Audio decoding timed out.", "retryable": True}) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=415, detail={"code": "ASR_DECODE", "message": "Could not decode audio.", "retryable": False}) from exc
         language = {"auto": None, "en": "en", "hi": "hi"}.get(language_hint, None)
         prompt = " ".join(keywords[:20]) if keywords else None
 
@@ -229,6 +238,7 @@ class LocalWhisperProvider(ASRProvider):
             "confidence": None,
             "timestamps": None,
             "fallback": False,
+            "input_representation": "normalized",
         }
 
 

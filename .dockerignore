@@ -1,0 +1,14 @@
+datasets/
+private-datasets/
+research-artifacts/
+models/
+data/
+backups/
+.firecrawl/
+*.db
+*.dump
+.venv/
+node_modules/
+.next/
+.env*
+backend/phase*_browser_audio_*/

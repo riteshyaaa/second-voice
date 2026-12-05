@@ -52,6 +52,13 @@ async function main() {
     await page.getByRole('heading', { name: 'Say it your way' }).waitFor();
   });
   const sessionId = Number(page.url().match(/communicate\/(\d+)/)[1]);
+  await check('recording cancel leaves no upload', async () => {
+    const before = responses.length;
+    await page.getByRole('button', { name: 'Start recording' }).click();
+    await page.getByRole('button', { name: 'Cancel recording' }).click();
+    await page.getByText(/Recording cancelled/).waitFor();
+    assert.equal(responses.length, before);
+  });
   await check('unconsented simulated recording and labelled ASR failure', async () => {
     assert.equal(await page.getByLabel(/Keep my next recording/).isChecked(), false);
     await page.getByRole('button', { name: 'Start recording' }).click();
@@ -99,7 +106,7 @@ async function main() {
     await page.waitForTimeout(850);
     await page.getByRole('button', { name: 'Stop recording' }).click();
     await page.getByText(/Your recording was kept with consent/).waitFor({ timeout: 30000 });
-    assert.ok(responses.some(r => /\/audio$/.test(r.url) && r.status === 200));
+    assert.ok(responses.some(r => /\/audio(?:\?|$)/.test(r.url) && r.status === 200));
     const detail = await (await api(page, `/api/v1/sessions/${sessionId}`)).json();
     assert.equal(detail.stored_audio.length, 1);
     await page.getByRole('button', { name: /Revoke storage for recording/ }).click();

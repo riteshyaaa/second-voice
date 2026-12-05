@@ -18,7 +18,7 @@ whether research inference is configured. Neither endpoint proves live inference
 
 ## Sessions & audio
 - `POST /api/v1/audio/sessions {title, language}` → session
-- `POST /api/v1/audio/sessions/{id}/audio` (raw audio bytes, `Content-Type: audio/*`, ≤15 MB) → `{audio_id, duration_s, mime, audio_quality, rerecord_suggested}`
+- `POST /api/v1/audio/sessions/{id}/audio?pause_tolerance_s=4` (raw supported audio bytes, `X-Audio-Storage-Consent: true`, ≤15 MB) → `{audio_id, duration_s, mime, audio_quality, rerecord_suggested}`
 - `GET /api/v1/audio/sessions/{sid}/audio/{aid}` (Phase 8: replay the original recording; ownership + retention checked)
 
 ## Communication cards (Phase 9)
@@ -28,17 +28,16 @@ whether research inference is configured. Neither endpoint proves live inference
 - `GET /api/v1/sessions` · `GET /api/v1/sessions/{id}` (full audit trail; items carry `audio_quality`)
 
 ## Audio quality (Phase 1, see `phase-1-audio-intelligence.md`)
-Every upload is assessed on the normalized PCM sent to ASR. `audio_quality`
-is `{analyzed, quality: good|usable|poor|unknown, issues[], advice[],
-rerecord_suggested, duration_s, peak, rms, snr_db, silence_fraction,
-clipping_fraction, longest_silence_s, longest_speech_s}`. Advisory only —
-transcription always proceeds.
+Phase 2 accepts signature-matched, decodable WAV PCM, MP3, Ogg Vorbis and FLAC at 8–96 kHz, mono/stereo, ≤60 seconds. Raw WebM/Opus and MP4/AAC are unsupported by the server; the browser converts its recordings to WAV. Filename and MIME alone never establish format. A mismatched/corrupt container returns 415, excessive size/duration returns 413, and processing timeout returns 504. Upload bounds also apply before multipart parsing. Storage consent remains separate from request-only processing.
+
+Every upload is assessed on decoded mono PCM. `audio_quality` retains legacy keys and adds `source_characteristics` (container, codec, source rate/channels, estimated duration and any container warning), `representation`, `dc_offset`, `background_floor_rms_estimate`, `speech_activity_fraction_estimate`, `discontinuity_count_estimate`, `measurement_basis`, and `speech_activity` with padded `regions_s`, `uncertain`, `audio_discarded:false`, method and parameters. A WAV with a four-byte RIFF length undercount and complete chunk data is repaired only in the decoding copy. Peak, RMS, clipping, duration and DC offset are measurements; SNR, floor, activity and discontinuity are estimates. `snr_db` can be null when no meaningful quiet/active contrast exists. The regions never crop submitted audio or stop recording. `pause_tolerance_s` accepts 0.2–10 seconds, defaults to 2 and only changes activity grouping. Quality advice is optional; quiet or brief speech does not require a rerecord.
 
 ## Transcription (Muse Voice Transcribe)
 - `POST /api/v1/transcription {audio_id, language_hint, keywords[]}` → `{transcript_id, text_original, language, provider, detection, audio_quality, rerecord_suggested, uncertainty[]}` (evidence package persisted on the transcript row)
   - 409 `ASR_FALLBACK_NO_KEY` when no `META_API_KEY` — use manual entry.
 - `POST /api/v1/transcription/manual?audio_id=&manual_transcript=&language=` (labelled `manual-entry`; stores a `manual_entry` evidence package)
-- `POST /api/v1/transcription/file?session_id=&language_hint=` (multipart upload + transcribe, also returns `audio_quality`)
+- `POST /api/v1/transcription/file?session_id=&language_hint=&pause_tolerance_s=` (multipart request-only upload + transcribe, also returns `audio_quality`; closes the upload spool)
+- Stored ASR evidence includes `audio_representation` with original source, the provider-declared input representation and normalization version where known, plus explicit false segmentation/enhancement/restored-audio flags. Provider entries also label their input representation; unknown provider inputs remain `unknown`.
 - `POST /api/v1/transcription/compare {audio_id, language_hint, keywords[], force_secondary?}` (Phase 2) → `{primary, secondary|null, comparison{verdict: single|agree|disagree|both_empty, word_diffs[], meaning_divergence[], language_match}, evidence_package, uncertainty[]}` (Phase 3; analysis-only, not stored)
 
 ## Reconstruction (Muse Spark, evidence-first)
@@ -77,3 +76,6 @@ transcription always proceeds.
 - `POST /api/v1/evaluation/pipeline-demo {transcript}` (4-pipeline comparison)
 - `POST /api/v1/evaluation/study {speakers: {name: {train[], test[]}}}` (Phase 11 offline speaker-separated personalization study; per-speaker + overall intent WER, corruption counts, cross-speaker leakage check)
 - `GET /api/v1/evaluation/interaction` (Phase 11 UX metrics from own audit trail: edits/sentence, clarification rate, median confirm seconds, TTS success rate)
+# Phase 3 research dataset tools
+
+Phase 3 adds no HTTP endpoint or schema migration. Dataset registry, private manifest validation, split/leakage checks and ASR benchmarking run offline through `backend/scripts/phase3_dataset.py` and `backend/scripts/phase3_benchmark.py`. Research corpus audio and reference transcripts are not uploaded to the application API by these tools. See [dataset registry](v3/dataset-registry.md) and [evaluation method](v3/evaluation-methodology.md).

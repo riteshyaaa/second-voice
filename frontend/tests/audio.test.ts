@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { encodeWavPCM, TARGET_RATE } from "../lib/audio";
+import { describe, expect, it, vi } from "vitest";
+import { encodeWavPCM, mixToMono, Recorder, TARGET_RATE } from "../lib/audio";
 
 async function bytes(b: Blob): Promise<DataView> {
   return new DataView(await b.arrayBuffer());
@@ -34,5 +34,31 @@ describe("encodeWavPCM", () => {
     const b = encodeWavPCM(new Float32Array(16000));
     expect(b.type).toBe("audio/wav");
     expect(b.size).toBe(44 + 16000 * 2);
+  });
+});
+
+describe("mixToMono", () => {
+  it("keeps a channel when opposite phase would erase speech", () => {
+    const mono = mixToMono([new Float32Array([0.1, -0.1]), new Float32Array([-0.1, 0.1])]);
+    expect(Array.from(mono)).toEqual(Array.from(new Float32Array([0.1, -0.1])));
+  });
+});
+
+describe("Recorder cancellation", () => {
+  it("stops a microphone stream granted after cancellation", async () => {
+    let grant!: (stream: MediaStream) => void;
+    const stop = vi.fn();
+    vi.stubGlobal("navigator", { mediaDevices: { getUserMedia: () => new Promise<MediaStream>((resolve) => { grant = resolve; }) } });
+    try {
+      const recorder = new Recorder();
+      const starting = recorder.start();
+      recorder.cancel();
+      grant({ getTracks: () => [{ stop }] } as unknown as MediaStream);
+      await expect(starting).rejects.toMatchObject({ name: "AbortError" });
+      expect(stop).toHaveBeenCalledOnce();
+      expect(recorder.state).toBe("idle");
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

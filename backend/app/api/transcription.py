@@ -1,4 +1,6 @@
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Query
+from typing import Annotated
+import asyncio
 from starlette.datastructures import UploadFile
 from python_multipart.exceptions import MultipartParseError
 from sqlalchemy.orm import Session
@@ -159,6 +161,7 @@ def transcribe_manual(manual_transcript: str, audio_id: int | None = None, sessi
 @router.post("/transcription/file")
 async def transcribe_file(request: Request, session_id: int, language_hint: str = "auto",
                           allow_external_processing: bool = False,
+                          pause_tolerance_s: Annotated[float, Query(ge=0.2, le=10.0)] = 2.0,
                           user: models.User = Depends(current_user), db: Session = Depends(get_db)):
     """Request-scoped audio processing; persist only the derived transcript, never recording bytes."""
     form = None
@@ -184,8 +187,14 @@ async def transcribe_file(request: Request, session_id: int, language_hint: str 
         audio_service.validate_audio(file.filename or "", file.content_type or "", len(data))
         mime = file.content_type or "audio/wav"
         try:
-            normalized = audio_service.normalize_to_wav16k(data, mime)
-            quality = audio_intelligence.analyze_wav16k(normalized)
+            source_info = audio_service.probe_audio(data, mime)
+            normalized = await audio_service.normalize_async(data, mime)
+            quality = audio_intelligence.analyze_recording(normalized, source_info["container"],
+                                                           pause_tolerance_s=pause_tolerance_s)
+            quality["source_characteristics"] = source_info
+        except asyncio.TimeoutError as exc:
+            raise HTTPException(status_code=504, detail={"code": "AUDIO_PROCESSING_TIMEOUT",
+                "message": "Audio processing took too long. Please try again."}) from exc
         except ValueError as exc:
             if "processing limit" in str(exc) or "decoding exceeded" in str(exc):
                 raise HTTPException(status_code=413, detail={"code": "AUDIO_DURATION_LIMIT",

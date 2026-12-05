@@ -1,5 +1,7 @@
 # Phase 1 — Audio Intelligence Engine (done 2026-11-01)
 
+**v3 Phase 2 update, 2026-12-04:** This file records historical thresholds and advice. Current behavior uses relative activity thresholds, labels SNR and activity as estimates, omits noise-only inference from continuous audio, and does not suggest rerecording solely for quiet or brief speech. See [current Phase 2 plan](v3/phases/phase-02-audio.md), [ADR 0005](v3/decisions/0005-phase2-conservative-audio-processing.md), and [evaluation](v3/audio-evaluation-phase2.md).
+
 ## What was built and why
 
 The recognizer could fail (empty transcript on loud speech, dropped

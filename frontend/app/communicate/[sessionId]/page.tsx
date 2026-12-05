@@ -50,6 +50,8 @@ export default function Workspace() {
   const approvalVersion = useRef(0);
   const [audioUrl, setAudioUrl] = useState("");
   const [recording, setRecording] = useState(false);
+  const [pauseTolerance, setPauseTolerance] = useState(4);
+  const [qualityAdvice, setQualityAdvice] = useState("");
   const [storeRecording, setStoreRecording] = useState(false);
   const [allowCloudAsr, setAllowCloudAsr] = useState(false);
   const [allowCloudReasoning, setAllowCloudReasoning] = useState(false);
@@ -91,6 +93,7 @@ export default function Workspace() {
 
   // Never leave the mic meter or timer running after unmount.
   useEffect(() => () => {
+    rec.current.cancel();
     stopTimer();
     meterRef.current?.dispose();
     meterRef.current = null;
@@ -231,6 +234,7 @@ export default function Workspace() {
   async function record() {
     try {
       if (!recording) {
+        setQualityAdvice("");
         await rec.current.start();
         meterRef.current = rec.current.attachMeter();
         setAnalyser(meterRef.current?.analyser ?? null);
@@ -262,17 +266,20 @@ export default function Workspace() {
         setStatus("Transcribing…");
         let audioId: number | null = null;
         if (retainThisRecording) {
-          const up = (await api.uploadAudio(Number(sessionId), wav, true)) as { audio_id: number };
+          const up = (await api.uploadAudio(Number(sessionId), wav, true, pauseTolerance)) as { audio_id: number; audio_quality?: { advice?: string[] } };
           audioId = up.audio_id;
+          setQualityAdvice(up.audio_quality?.advice?.[0] || "Recording received. You can continue with the available audio.");
           setStoredAudioIds((ids) => [...ids, up.audio_id]);
         }
         try {
           const t = (audioId === null
-            ? await api.transcribeFile(Number(sessionId), wav, lang, cloudAsrForThisRecording)
+            ? await api.transcribeFile(Number(sessionId), wav, lang, cloudAsrForThisRecording, pauseTolerance)
             : await api.transcribe(audioId, lang, cloudAsrForThisRecording)) as {
               transcript_id: number; text_original: string; language: string;
               provider: string; model_version: string; fallback: boolean; uncertainty: AsrInfo["uncertainty"];
+              audio_quality?: { advice?: string[] };
             };
+          if (audioId === null) setQualityAdvice(t.audio_quality?.advice?.[0] || "Recording received. You can continue with the available audio.");
           (window as unknown as { _tid?: number })._tid = t.transcript_id;
           setTranscript(t.text_original);
           setAsr({ provider: t.provider, model_version: t.model_version,
@@ -284,8 +291,22 @@ export default function Workspace() {
         }
       }
     } catch (e) {
-      setStatus(`${e instanceof Error ? e.message : "Microphone unavailable"} — type your sentence below.`);
+      const message = e instanceof Error && e.name === "NotAllowedError" ? "Microphone permission was denied. You can enable it in browser settings"
+        : e instanceof Error && e.name === "NotFoundError" ? "No microphone was found"
+          : e instanceof Error ? e.message : "Microphone unavailable";
+      setStatus(`${message} — or type your sentence below.`);
     }
+  }
+
+  function cancelRecording() {
+    rec.current.cancel();
+    stopTimer();
+    meterRef.current?.dispose();
+    meterRef.current = null;
+    setAnalyser(null);
+    setRecording(false);
+    setElapsed(0);
+    setStatus("Recording cancelled. You can record again, type, or use the board.");
   }
 
   async function understandTyped() {
@@ -483,6 +504,7 @@ export default function Workspace() {
                     <span className="material-symbols-outlined text-[44px]" aria-hidden>mic</span><span className="font-label-sm text-label-sm font-bold mt-1">{recording ? "STOP" : "HOLD / TAP"}</span>
                   </button>
                 </div>
+                {recording && <button type="button" onClick={cancelRecording} className="min-h-[48px] px-4 rounded-xl bg-surface-container-high text-on-surface font-semibold">Cancel recording</button>}
                 <span className="font-label-sm text-label-sm text-on-surface-variant">{recording ? `Recording ${formatElapsed(elapsed)} — tap STOP when done` : "Dwell or Spacebar"}</span>
               </div>
               <div className="w-full flex-1 flex flex-col gap-space-xs">
@@ -497,6 +519,14 @@ export default function Workspace() {
                   ))}
                 </div>
                 <Waveform analyser={analyser} active={recording} label={recording ? "Live microphone level" : "Sound level display"} />
+                <label className="flex items-center gap-2 text-sm text-on-surface-variant">Pause tolerance for activity notes
+                  <select value={pauseTolerance} onChange={(event) => setPauseTolerance(Number(event.target.value))} className="min-h-[48px] rounded-lg bg-surface-container-high px-3 text-on-surface">
+                    <option value={2}>2 seconds</option><option value={4}>4 seconds</option><option value={8}>8 seconds</option>
+                  </select>
+                </label>
+                <p className="text-sm text-on-surface-variant">Recording ends only when you choose Stop. Quiet speech and pauses stay in the recording.</p>
+                {recording && elapsed >= 50 && <p role="status" className="text-sm text-on-surface-variant">This service accepts up to 60 seconds per recording. You can finish this message, then start another recording or type more.</p>}
+                {qualityAdvice && <p role="status" className="text-sm text-on-surface-variant">{qualityAdvice}</p>}
                 <div className="flex flex-col gap-2 text-sm text-on-surface-variant">
                   <label className="flex items-start gap-2"><input type="checkbox" checked={storeRecording} onChange={(e) => setStoreRecording(e.target.checked)} />
                     <span>Keep my next recording for replay and history (up to 30 days). I can revoke this later.</span></label>

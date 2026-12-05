@@ -111,10 +111,14 @@ async def test_secondary_path_with_stub(monkeypatch, no_key):
     assert run is True and reason == "quality-too_noisy"
     run, reason = orch.should_run_secondary("hello", {"issues": []})
     assert run is False and reason == "no-trigger"
+    run, reason = orch.should_run_secondary("", {"issues": ["too_short"]})
+    assert run is True and reason == "primary-empty"
     out = await orch.orchestrate(b"RIFF....", "audio/wav", "en", quality={"issues": ["too_noisy"]})
     assert out["secondary"]["provider"] == "stub-secondary"
     assert out["comparison"]["verdict"] == "disagree"
     assert len(out["evidence_package"]["providers"]) == 2
+    assert out["evidence_package"]["audio_representation"]["source"] == "original"
+    assert out["evidence_package"]["audio_representation"]["restored_audio_used"] is False
     with pytest.raises(ValueError):
         get_provider("no-such-engine")
     assert primary_provider().name == "meta-asr"

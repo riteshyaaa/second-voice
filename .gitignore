@@ -14,3 +14,8 @@ dist/
 /data/audio/*
 /backups/
 *.dump
+/datasets/
+/private-datasets/
+/research-artifacts/
+/.firecrawl/
+backend/**/*.partial

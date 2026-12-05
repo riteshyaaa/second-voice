@@ -14,11 +14,25 @@ Cost/latency rules (never call every engine every time):
   silently replaced. Provider + model versions go in the evidence package.
 """
 from . import asr_providers
+from .audio_service import NORMALIZE_VERSION
 from .reconstruction_service import diff_words, violates_guards
+from typing import Literal, TypedDict
+
+
+RepresentationKind = Literal["original", "normalized", "enhanced", "segmented", "restored"]
+
+
+class ASRRepresentation(TypedDict):
+    source: RepresentationKind
+    provider_input: Literal["normalized", "none", "unknown"]
+    processing_version: str | None
+    segmentation_applied: bool
+    enhancement_applied: bool
+    restored_audio_used: bool
 
 # Quality issues that mean "nothing worth re-recognizing" — a second engine
 # on silence or a 0.1 s clip wastes cost for zero information.
-_UNUSABLE_QUALITY = {"mostly_silence", "too_short"}
+_UNUSABLE_QUALITY = {"mostly_silence"}  # a brief utterance can be complete
 
 
 def should_run_secondary(primary_text: str, quality: dict | None, force: bool = False) -> tuple[bool, str]:
@@ -77,12 +91,21 @@ def evidence_package(primary: dict, secondary: dict | None, quality: dict | None
     explicitly None: no provider exposes it, and the key exists so nobody
     invents it later."""
     providers = [{"name": primary.get("provider"), "model_version": primary.get("model_version"),
-                  "live": not primary.get("fallback", False)}]
+                  "live": not primary.get("fallback", False),
+                  "input_representation": primary.get("input_representation", "unknown")}]
     if secondary is not None:
         providers.append({"name": secondary.get("provider"), "model_version": secondary.get("model_version"),
-                          "live": not secondary.get("fallback", False)})
+                          "live": not secondary.get("fallback", False),
+                          "input_representation": secondary.get("input_representation", "unknown")})
+    provider_input = primary.get("input_representation", "unknown")
+    if provider_input not in ("none", "normalized", "unknown"):
+        provider_input = "unknown"
     return {
         "audio_quality": quality,
+        "audio_representation": ASRRepresentation(
+            source="original", provider_input=provider_input,
+            processing_version=NORMALIZE_VERSION if provider_input == "normalized" else None,
+            segmentation_applied=False, enhancement_applied=False, restored_audio_used=False),
         "providers": providers,
         "secondary_trigger": trigger,
         "model_confidence": None,

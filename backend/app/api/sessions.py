@@ -1,4 +1,6 @@
-from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, Query
+from typing import Annotated
+import asyncio
 from sqlalchemy.orm import Session
 
 from .. import models, schemas
@@ -44,7 +46,8 @@ def download_audio(session_id: int, audio_id: int, user: models.User = Depends(c
 
 @router.post("/audio/sessions/{session_id}/audio")
 async def upload_audio(session_id: int, request: Request, user: models.User = Depends(current_user), db: Session = Depends(get_db),
-                       storage_consent: str | None = Header(default=None, alias="X-Audio-Storage-Consent")):
+                       storage_consent: str | None = Header(default=None, alias="X-Audio-Storage-Consent"),
+                       pause_tolerance_s: Annotated[float, Query(ge=0.2, le=10.0)] = 2.0):
     from ..services import audio_service
 
     s = db.query(models.CommSession).filter(models.CommSession.id == session_id, models.CommSession.user_id == user.id).first()
@@ -60,7 +63,11 @@ async def upload_audio(session_id: int, request: Request, user: models.User = De
             raise HTTPException(status_code=413, detail="Audio too large. Max 15 MB.")
     mime = (request.headers.get("content-type") or "audio/wav").split(";")[0].strip()
     try:
-        normalized = audio_service.normalize_to_wav16k(bytes(body), mime)
+        source_info = audio_service.probe_audio(bytes(body), mime)
+        normalized = await audio_service.normalize_async(bytes(body), mime)
+    except asyncio.TimeoutError as exc:
+        raise HTTPException(status_code=504, detail={"code": "AUDIO_PROCESSING_TIMEOUT",
+            "message": "Audio processing took too long. Please try again."}) from exc
     except ValueError as exc:
         if "processing limit" in str(exc) or "decoding exceeded" in str(exc):
             raise HTTPException(status_code=413, detail={"code": "AUDIO_DURATION_LIMIT",
@@ -70,9 +77,12 @@ async def upload_audio(session_id: int, request: Request, user: models.User = De
     except Exception as exc:
         raise HTTPException(status_code=415, detail={"code": "INVALID_AUDIO",
             "message": "This audio file could not be decoded."}) from exc
-    path, duration = audio_service.save_audio(user.id, session_id, bytes(body), mime)
+    path, _ = audio_service.save_audio(user.id, session_id, bytes(body), mime)
     try:
-        quality = audio_intelligence.analyze_wav16k(normalized)
+        quality = audio_intelligence.analyze_recording(normalized, source_info["container"],
+                                                       pause_tolerance_s=pause_tolerance_s)
+        quality["source_characteristics"] = source_info
+        duration = quality["duration_s"]
         asset = models.AudioAsset(session_id=session_id, file_path=path, mime=mime, duration_s=duration,
                                   quality=quality, consent_stored=True)
         db.add(asset)
@@ -141,7 +151,8 @@ def normalize_audio(session_id: int, audio_id: int, user: models.User = Depends(
     except ValueError as exc:
         raise HTTPException(status_code=415, detail="Could not decode audio.") from exc
     return {"derivative_id": d.id, "kind": d.kind, "operation": d.operation, "model_version": d.model_version,
-            "duration_s": d.duration_s, "quality": d.quality, "status": d.status}
+            "duration_s": d.duration_s, "quality": d.quality, "status": d.status,
+            "source_audio_id": d.parent_asset_id, "processing_parameters": d.config, "created_at": d.created_at}
 
 
 @router.get("/audio/sessions/{session_id}/audio/{audio_id}/derivatives/{derivative_id}")

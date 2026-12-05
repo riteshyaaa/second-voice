@@ -169,3 +169,45 @@ def test_wav_duration_limit():
         assert "processing limit" in str(exc)
     else:
         raise AssertionError("61-second audio was accepted")
+
+
+def test_normalization_timeout_leaves_no_stored_audio(tmp_path, monkeypatch):
+    import time
+    from app.core.config import settings
+    from app.services import audio_service
+
+    monkeypatch.setattr(settings, "STORAGE_DIR", str(tmp_path))
+    monkeypatch.setattr(audio_service, "NORMALIZE_TIMEOUT_S", 0.001)
+    original = audio_service.normalize_to_wav16k
+
+    def slow(data, mime):
+        time.sleep(0.05)
+        return original(data, mime)
+
+    monkeypatch.setattr(audio_service, "normalize_to_wav16k", slow)
+    init_db()
+    client = TestClient(app)
+    auth = client.post("/api/v1/auth/register", json={"email": f"audio-timeout-{uuid4().hex}@test.app",
+                                                       "password": "password123"}).json()
+    headers = {"Authorization": f"Bearer {auth['access_token']}"}
+    session = client.post("/api/v1/audio/sessions", json={"title": "timeout"}, headers=headers).json()["id"]
+    response = client.post(f"/api/v1/audio/sessions/{session}/audio", content=_wav(),
+                           headers={**headers, "Content-Type": "audio/wav", "X-Audio-Storage-Consent": "true"})
+    assert response.status_code == 504
+    assert response.json()["error"]["code"] == "AUDIO_PROCESSING_TIMEOUT"
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_mime_signature_mismatch_is_rejected_without_storage(tmp_path, monkeypatch):
+    from app.core.config import settings
+    monkeypatch.setattr(settings, "STORAGE_DIR", str(tmp_path))
+    init_db()
+    client = TestClient(app)
+    auth = client.post("/api/v1/auth/register", json={"email": f"audio-mismatch-{uuid4().hex}@test.app",
+                                                       "password": "password123"}).json()
+    headers = {"Authorization": f"Bearer {auth['access_token']}"}
+    session = client.post("/api/v1/audio/sessions", json={"title": "mismatch"}, headers=headers).json()["id"]
+    response = client.post(f"/api/v1/audio/sessions/{session}/audio", content=_wav(),
+                           headers={**headers, "Content-Type": "audio/mpeg", "X-Audio-Storage-Consent": "true"})
+    assert response.status_code == 415
+    assert list(tmp_path.iterdir()) == []

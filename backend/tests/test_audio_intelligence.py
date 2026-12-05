@@ -46,7 +46,7 @@ def test_quiet_flags_too_quiet():
     q = ai.analyze_wav16k(_wav(_sine(1.0, 800)))
     assert q["quality"] in ("usable", "poor")
     assert "too_quiet" in q["issues"]
-    assert q["rerecord_suggested"] is True
+    assert q["rerecord_suggested"] is False
 
 
 def test_clipped_flags_clipping():
@@ -78,21 +78,40 @@ def test_loud_continuous_is_not_bad_audio():
     assert q["rerecord_suggested"] is False
 
 
-def test_noisy_flags_too_noisy():
+def test_continuous_mixed_signal_does_not_invent_noise_only_frames():
     import random
     rng = random.Random(7)
     speech = _sine(1.0, 1200)
     noisy = [max(-32768, min(32767, s + rng.randint(-1000, 1000))) for s in speech]
     q = ai.analyze_wav16k(_wav(noisy))
-    assert q["snr_db"] is not None and q["snr_db"] < 10, q
-    assert "too_noisy" in q["issues"], q
-    assert q["rerecord_suggested"] is True
+    assert q["snr_db"] is None, q
+    assert "too_noisy" not in q["issues"], q
+    assert q["rerecord_suggested"] is False
 
 
 def test_too_short():
     q = ai.analyze_wav16k(_wav(_sine(0.1, 8000)))
     assert "too_short" in q["issues"]
-    assert q["rerecord_suggested"] is True
+    assert q["rerecord_suggested"] is False
+
+
+def test_quiet_speech_and_long_pause_remain_available():
+    wav = _wav(_sine(0.3, 80) + [0] * (RATE * 3) + _sine(0.3, 80))
+    quality = ai.analyze_recording(wav, "wav", pause_tolerance_s=4.0)
+    activity = quality["speech_activity"]
+    assert quality["rerecord_suggested"] is False
+    assert activity["regions_s"] and activity["regions_s"][0][0] == 0
+    assert activity["regions_s"][0][1] >= 3.5
+    assert activity["audio_discarded"] is False
+    assert quality["measurement_basis"].find("heuristic") >= 0
+
+
+def test_activity_options_bound_and_short_utterance_retained():
+    import pytest
+    wav = _wav(_sine(0.08, 100))
+    assert ai.speech_regions(wav)["regions_s"]
+    with pytest.raises(ValueError):
+        ai.speech_regions(wav, pause_tolerance_s=60)
 
 
 def test_analyze_upload_never_raises():

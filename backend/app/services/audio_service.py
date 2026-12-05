@@ -4,15 +4,104 @@ import time
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 import wave
+import struct
+from typing import Literal, TypedDict
 
 from fastapi import HTTPException
 
 from ..core.config import settings
 
-ALLOWED_MIME = {"audio/wav", "audio/x-wav", "audio/mpeg", "audio/mp3", "audio/webm", "audio/ogg", "audio/mp4", "audio/aac"}
+FORMAT_MIMES = {
+    "wav": {"audio/wav", "audio/x-wav", "audio/vnd.wave"},
+    "mp3": {"audio/mpeg", "audio/mp3"},
+    "ogg": {"audio/ogg"},
+    "flac": {"audio/flac", "audio/x-flac"},
+}
+ALLOWED_MIME = set().union(*FORMAT_MIMES.values())
 MAX_BYTES = 15 * 1024 * 1024
 MAX_DURATION_S = 60
 MAX_DECODE_S = 15
+NORMALIZE_TIMEOUT_S = 20
+MAX_DECODED_BYTES = MAX_DURATION_S * 16000 * 2
+
+
+class AudioSourceInfo(TypedDict):
+    container: Literal["wav", "mp3", "ogg", "flac"]
+    codec: str
+    source_sample_rate: int
+    source_channels: int
+    source_duration_s_estimate: float
+    container_warning: str | None
+
+
+def audio_format(data: bytes, mime: str) -> str:
+    """Check the container signature and claimed type before decoding."""
+    mt = (mime or "").split(";")[0].strip().lower()
+    if data.startswith(b"RIFF") and data[8:12] == b"WAVE":
+        kind = "wav"
+    elif data.startswith(b"OggS"):
+        kind = "ogg"
+    elif data.startswith(b"fLaC"):
+        kind = "flac"
+    elif data.startswith(b"ID3") or (len(data) >= 2 and data[0] == 0xff and data[1] & 0xe0 == 0xe0):
+        kind = "mp3"
+    else:
+        raise ValueError("unsupported audio container")
+    if mt and mt not in FORMAT_MIMES[kind]:
+        raise ValueError("audio container does not match declared type")
+    return kind
+
+
+def _check_wav_container(data: bytes) -> bool:
+    """Reject missing chunks; tolerate a four-byte RIFF undercount only.
+
+    Some otherwise complete Lingua Libre WAVs understate RIFF size by four
+    bytes. The returned flag requests an in-memory header repair for decoding.
+    """
+    if len(data) < 44 or struct.unpack_from("<I", data, 4)[0] + 8 > len(data):
+        raise ValueError("truncated WAV container")
+    end = struct.unpack_from("<I", data, 4)[0] + 8
+    allowed_end = end + 4 if len(data) - end == 4 else end
+    pos = 12
+    found_format = found_audio = False
+    repair_header = False
+    while pos + 8 <= end:
+        chunk_size = struct.unpack_from("<I", data, pos + 4)[0]
+        next_pos = pos + 8 + chunk_size + (chunk_size & 1)
+        if next_pos > allowed_end or pos + 8 + chunk_size > len(data):
+            raise ValueError("truncated WAV chunk")
+        repair_header |= next_pos > end
+        found_format |= data[pos:pos + 4] == b"fmt "
+        found_audio |= data[pos:pos + 4] == b"data" and chunk_size > 0
+        pos = next_pos
+    if not (found_format and found_audio):
+        raise ValueError("WAV format or audio data missing")
+    return repair_header
+
+
+def probe_audio(data: bytes, mime: str) -> AudioSourceInfo:
+    """Read container metadata without trusting extension or MIME as evidence."""
+    import miniaudio
+
+    kind = audio_format(data, mime)
+    repair_header = _check_wav_container(data) if kind == "wav" else False
+    readers = {"wav": miniaudio.wav_get_info, "mp3": miniaudio.mp3_get_info,
+               "ogg": miniaudio.vorbis_get_info, "flac": miniaudio.flac_get_info}
+    try:
+        info = readers[kind](data)
+    except Exception as exc:
+        raise ValueError("unsupported or malformed audio codec") from exc
+    if not (8000 <= info.sample_rate <= 96000 and info.nchannels in (1, 2)):
+        raise ValueError("unsupported sample rate or channel count")
+    if info.duration <= 0:
+        raise ValueError("empty audio")
+    if info.duration > MAX_DURATION_S:
+        raise ValueError("audio exceeds 60-second processing limit")
+    codec = "vorbis" if kind == "ogg" else f"wav_{info.sample_format.name.lower()}" if kind == "wav" else kind
+    return {"container": kind, "codec": codec,
+            "source_sample_rate": info.sample_rate, "source_channels": info.nchannels,
+            "source_duration_s_estimate": round(info.duration, 3),
+            "container_warning": "RIFF length understated by four bytes; repaired for decoding" if repair_header else None}
 
 
 def storage_dir() -> str:
@@ -25,20 +114,23 @@ def validate_audio(filename: str, mime: str, size: int) -> None:
     if size > MAX_BYTES:
         raise HTTPException(status_code=413, detail=f"Audio too large ({size} bytes). Max 15 MB.")
     mt = (mime or "").split(";")[0].strip().lower()
-    if mt and mt not in ALLOWED_MIME and not mt.startswith("audio/"):
+    if mt and mt not in ALLOWED_MIME:
         raise HTTPException(status_code=415, detail="Unsupported audio type.")
 
 
 def save_audio(user_id: int, session_id: int, data: bytes, mime: str) -> tuple[str, float]:
     validate_audio("", mime, len(data))
-    ext = {"audio/wav": ".wav", "audio/x-wav": ".wav", "audio/mpeg": ".mp3", "audio/mp3": ".mp3", "audio/webm": ".webm", "audio/ogg": ".ogg"}.get(
-        mime.split(";")[0].strip().lower(), ".bin"
-    )
+    kind = audio_format(data, mime)
+    ext = "." + kind
     path = os.path.join(storage_dir(), f"u{user_id}_s{session_id}_{uuid4().hex}{ext}")
-    with open(path, "xb") as f:
-        f.write(data)
-    duration = _probe_duration(path, mime)
-    return path, duration
+    try:
+        with open(path, "xb") as f:
+            f.write(data)
+        duration = _probe_duration(path, mime)
+        return path, duration
+    except BaseException:
+        revoke_audio(path)
+        raise
 
 
 def _probe_duration(path: str, mime: str) -> float:
@@ -154,11 +246,14 @@ def derive_normalized(db, asset, quality: dict | None = None):
     from .. import models
     from . import audio_intelligence
 
+    if not asset.consent_stored or not asset.file_path:
+        raise ValueError("stored original with consent required")
+
     existing = db.query(models.AudioDerivative).filter(
         models.AudioDerivative.parent_asset_id == asset.id,
         models.AudioDerivative.operation == "normalize_to_wav16k",
         models.AudioDerivative.model_version == NORMALIZE_VERSION).first()
-    if existing is not None:
+    if existing is not None and existing.status == "ready" and existing.file_path and os.path.isfile(existing.file_path):
         return existing
     with open(asset.file_path, "rb") as f:
         original = f.read()
@@ -170,13 +265,25 @@ def derive_normalized(db, asset, quality: dict | None = None):
         with open(path, "xb") as f:
             f.write(wav)
         qa = quality if quality is not None else audio_intelligence.analyze_wav16k(wav)
+        qa["source_comparison"] = {
+            "original_duration_s": asset.duration_s,
+            "derived_duration_s": qa["duration_s"],
+            "duration_delta_s": round(qa["duration_s"] - asset.duration_s, 3),
+            "source_measurement_basis": "normalized view at original upload",
+            "source_clipping_fraction": (asset.quality or {}).get("clipping_fraction"),
+            "derived_clipping_fraction": qa.get("clipping_fraction"),
+            "source_rms": (asset.quality or {}).get("rms"),
+            "derived_rms": qa.get("rms"),
+            "intelligibility_improvement": "unmeasured",
+        }
         import wave as _wave
 
         with _wave.open(path, "rb") as w:
             duration = w.getnframes() / max(w.getframerate(), 1)
         row = models.AudioDerivative(
             parent_asset_id=asset.id, kind="normalized", operation="normalize_to_wav16k",
-            model_version=NORMALIZE_VERSION, config={"source_bytes": before, "output": "mono s16le 16kHz WAV"},
+            model_version=NORMALIZE_VERSION, config={"source_bytes": before, "output": "mono s16le 16kHz WAV",
+                "method": "channel_average_and_linear_resample", "warnings": ["Downmix and resampling can alter acoustic detail; original retained."]},
             file_path=path, mime="audio/wav", duration_s=duration, quality=qa, status="ready")
         db.add(row)
         db.commit()
@@ -194,22 +301,16 @@ def _mono16(pcm: bytes, channels: int) -> bytes:
     import array
 
     a = array.array("h", pcm)
-    mono = array.array("h", (int((a[i] + a[i + 1]) / 2) for i in range(0, len(a) - 1, 2)))
-    return mono.tobytes()
-
-
-def _float_to_s16(pcm: bytes, channels: int) -> bytes:
-    """Convert float32 mono/stereo frames to int16 mono."""
-    import array
-
-    n = len(pcm) // (4 * channels)
-    a = array.array("f", pcm[:n * 4 * channels])
-    if channels == 1:
-        vals = a
+    left_energy = sum(a[i] * a[i] for i in range(0, len(a), 2))
+    right_energy = sum(a[i] * a[i] for i in range(1, len(a), 2))
+    mixed_energy = sum(((a[i] + a[i + 1]) / 2) ** 2 for i in range(0, len(a) - 1, 2))
+    # Out-of-phase stereo can cancel quiet speech. Keep the stronger channel
+    # for the ASR representation when averaging destroys most energy.
+    if mixed_energy < max(left_energy, right_energy) * 0.25:
+        mono = array.array("h", a[0::2] if left_energy >= right_energy else a[1::2])
     else:
-        vals = array.array("f", (sum(a[i * channels:(i + 1) * channels]) / channels for i in range(n)))
-    out = array.array("h", (max(-32768, min(32767, int(round(v * 32767)))) for v in vals))
-    return out.tobytes()
+        mono = array.array("h", (int((a[i] + a[i + 1]) / 2) for i in range(0, len(a) - 1, 2)))
+    return mono.tobytes()
 
 
 def resample_linear(pcm: bytes, src_rate: int, dst_rate: int = 16000) -> bytes:
@@ -231,6 +332,14 @@ def resample_linear(pcm: bytes, src_rate: int, dst_rate: int = 16000) -> bytes:
     return out.tobytes()
 
 
+async def normalize_async(data: bytes, mime: str) -> bytes:
+    """Run bounded normalization without blocking the API event loop."""
+    import asyncio
+
+    return await asyncio.wait_for(asyncio.to_thread(normalize_to_wav16k, data, mime),
+                                  timeout=NORMALIZE_TIMEOUT_S)
+
+
 def normalize_to_wav16k(data: bytes, mime: str) -> bytes:
     """Decode any supported container → mono s16le WAV at 16 kHz.
 
@@ -242,10 +351,20 @@ def normalize_to_wav16k(data: bytes, mime: str) -> bytes:
     import wave
     import time as _time
 
+    if len(data) > MAX_BYTES:
+        raise ValueError("audio exceeds byte processing limit")
+    source_info = probe_audio(data, mime)
+    kind = source_info["container"]
+    decode_data = data
+    if source_info["container_warning"]:
+        repaired = bytearray(data)
+        struct.pack_into("<I", repaired, 4, len(data) - 8)
+        decode_data = bytes(repaired)
+
     def decode_bounded() -> bytes:
         import miniaudio
 
-        stream = miniaudio.stream_memory(data, output_format=miniaudio.SampleFormat.SIGNED16,
+        stream = miniaudio.stream_memory(decode_data, output_format=miniaudio.SampleFormat.SIGNED16,
                                          nchannels=1, sample_rate=16000, frames_to_read=4096)
         chunks = []
         total = 0
@@ -253,7 +372,7 @@ def normalize_to_wav16k(data: bytes, mime: str) -> bytes:
         try:
             for chunk in stream:
                 total += len(chunk)
-                if total > MAX_DURATION_S * 16000:
+                if total * 2 > MAX_DECODED_BYTES:
                     raise ValueError("audio exceeds 60-second processing limit")
                 if _time.monotonic() - started > MAX_DECODE_S:
                     raise ValueError("audio decoding exceeded 15-second limit")
@@ -262,10 +381,9 @@ def normalize_to_wav16k(data: bytes, mime: str) -> bytes:
             stream.close()
         return b"".join(chunks)
 
-    mt = (mime or "").split(";")[0].strip().lower()
-    if mt in ("audio/wav", "audio/x-wav", "audio/vnd.wave"):
+    if kind == "wav":
         try:
-            w = wave.open(io.BytesIO(data), "rb")
+            w = wave.open(io.BytesIO(decode_data), "rb")
         except wave.Error:
             w = None
         if w is None:
@@ -275,21 +393,35 @@ def normalize_to_wav16k(data: bytes, mime: str) -> bytes:
         else:
             with w:
                 n, rate, ch, sw = w.getnframes(), w.getframerate(), w.getnchannels(), w.getsampwidth()
-                if rate <= 0 or n / rate > MAX_DURATION_S:
+                if rate < 8000 or rate > 96000 or ch not in (1, 2) or n == 0:
+                    raise ValueError("unsupported WAV recording characteristics")
+                if n / rate > MAX_DURATION_S:
                     raise ValueError("audio exceeds 60-second processing limit")
-                if ch == 1 and sw == 2 and rate in (16000, 24000):
+                canonical_pcm = (ch == 1 and sw == 2 and rate == 16000
+                                 and len(data) == 44 + n * 2 and not source_info["container_warning"]
+                                 and data[12:16] == b"fmt " and data[36:40] == b"data"
+                                 and struct.unpack_from("<I", data, 16)[0] == 16)
+                if canonical_pcm:
                     return data  # already compliant; don't touch a sample
                 raw = w.readframes(n)
+                if len(raw) != n * ch * sw:
+                    raise ValueError("truncated WAV audio data")
                 if sw == 4:
-                    pcm = _float_to_s16(raw, ch)
+                    pcm = decode_bounded()
+                    rate = 16000
                 elif sw == 2:
                     pcm = _mono16(raw, ch)
                 else:
-                    raise ValueError(f"unsupported WAV sample width: {sw * 8}-bit")
+                    pcm = decode_bounded()
+                    rate = 16000
     else:
         pcm = decode_bounded()
         rate = 16000
+    if not pcm:
+        raise ValueError("empty decoded audio")
     pcm = resample_linear(pcm, rate, 16000)
+    if len(pcm) > MAX_DECODED_BYTES:
+        raise ValueError("audio exceeds 60-second processing limit")
     buf = io.BytesIO()
     with wave.open(buf, "wb") as w:
         w.setnchannels(1)

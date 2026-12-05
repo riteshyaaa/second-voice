@@ -1,6 +1,6 @@
 ﻿# Implementation status
 
-Updated: 2026-12-04. Status vocabulary: NOT STARTED, IN PROGRESS, IMPLEMENTED, VERIFIED, VERIFIED FOR ENGINEERING DEVELOPMENT (Gate A only), BLOCKED, DEFERRED. **Phase 0: VERIFIED FOR ENGINEERING DEVELOPMENT. Phase 1: VERIFIED for its engineering acceptance under Gate A. Gates B and C: NOT VERIFIED.** Existing v2/CLARIS code is historical implementation, not v3 phase verification.
+Updated: 2026-12-05. Status vocabulary: NOT STARTED, IN PROGRESS, IMPLEMENTED, VERIFIED, VERIFIED FOR ENGINEERING DEVELOPMENT (Gate A only), BLOCKED, DEFERRED. **Phase 0: VERIFIED FOR ENGINEERING DEVELOPMENT. Phase 1: VERIFIED for its engineering acceptance under Gate A. Phase 2: VERIFIED for local engineering acceptance under Gate A. Phase 3: engineering infrastructure VERIFIED under Gate A; actual atypical-speech evaluation BLOCKED. Gates B and C: NOT VERIFIED.** Existing v2/CLARIS code is historical implementation, not v3 phase verification.
 
 **Gate A decision, 2026-12-04:** The owner accepted [ADR 0003](decisions/0003-readiness-gates-proposal.md). Direct Playwright Core with headless Chromium bypassed the earlier browser-bridge `Buffer` transport error. The authenticated Next 16 workflow passed **9/9** focused browser checks against both the isolated Windows development stack and the newly built Linux images, with synthetic microphone audio and a speech invocation spy. The direct confirmation/privacy backend regressions passed **14/14**. Docker Linux engine 29.9.2 built frontend and backend images; isolated `svgatea` PostgreSQL was healthy, backend migrated to `f140e919def2`, container Python was 3.12.16, Node was 24.23.0, `pip check` passed, host HTTP and frontend-to-backend container HTTP returned 200. Compose default services omit inference. No prior fresh/predecessor migration or restore experiment was repeated. These new results and the previously verified privacy, safety, migration and clean-install results satisfy Gate A. Phase 1 may begin in a later task; no Phase 1 implementation is in this task. The restricted historical backup remains preserved pending owner retention decision.
 
@@ -58,29 +58,29 @@ Updated: 2026-12-04. Status vocabulary: NOT STARTED, IN PROGRESS, IMPLEMENTED, V
 
 ### Phase 2 — Audio
 
-- **Priority:** M / high. **Dependencies:** 0–1. **Status:** NOT STARTED.
-- **Completed tasks:** None in v3; prior v2/CLARIS code may be reusable.
-- **Remaining tasks:** All v3 requirements and phase acceptance checks.
-- **Files created or modified:** None for implementation; the phase plan exists.
-- **Tests executed and actual results:** None for this phase.
-- **Benchmark results:** None for this phase.
-- **Known limitations:** Acceptance not evaluated.
-- **Blocking issues:** Prerequisites and external needs in linked phase plan are not yet revalidated.
-- **Next recommended action:** Start only after Phase 0 direction and relevant safety gates are addressed.
-- **Acceptance criteria status:** NOT EVALUATED. See [phases/phase-02-audio.md](phases/phase-02-audio.md).
+- **Priority:** M / high. **Dependencies:** 0–1. **Status:** VERIFIED for local Phase 2 engineering acceptance under Gate A, 2026-12-04.
+- **Completed tasks:** Reused recorder/upload middleware, normalizer, quality analysis, consented derivatives and ASR boundaries. Added signature/codec/container and truncated-WAV checks with controlled four-byte RIFF undercount repair, source metadata, 16 kHz correction, antiphase-safe channel choice, measurable/estimated quality separation, conservative pause-aware activity metadata, typed representation evidence, browser cancellation/guidance, and source/derivative comparison. Full audio remains available to ASR; no research enhancement was enabled. See [ADR 0005](decisions/0005-phase2-conservative-audio-processing.md).
+- **Remaining tasks:** Licensed atypical-speaker region and recognition comparison at Gate B; physical microphone and manual assistive-technology validation, reverse-proxy/resource deployment proof and native decoder isolation review at Gate C or when load evidence requires it.
+- **Files created or modified:** Audio API/services/tests, browser recorder/API/workspace/tests, Phase 2 benchmark script/report, API/v3 docs. No migration, schema or dependency change.
+- **Tests executed and actual results:** Final focused backend audio/privacy/orchestration/local ASR **57 passed**; final full backend **179 passed, 1 skipped**; frontend **40 passed**, TypeScript and production build passed; authenticated Chromium **10/10** simulated checks including cancel and consent/revocation.
+- **Benchmark results:** One CC BY-SA typical English pronunciation plus synthetic PCM/compressed formats: **13 decoded, 4 rejected** (corrupt, raw WebM, raw MP4, simulated deadline). The 3.8-second pause remained; clipping fraction 0.5375 in the clipped case. Dated per-case latency and Python allocation values are in [audio evaluation](audio-evaluation-phase2.md) and [JSON](audio-benchmark-phase2.json). No WER or intelligibility measurement.
+- **Known limitations:** Only one ordinary typical-speech word, no dysarthric speech; SNR/activity are heuristic; linear resampling can alter high-frequency details; worker thread cancellation cannot forcibly stop one native decoder call. The browser check uses synthetic input and speech invocation, not physical output. Existing development hydration warning remains.
+- **Blocking issues:** None for local engineering acceptance. Gate B/C evidence remains open.
+- **Next recommended action:** Phase 3 licensed dataset evaluation can begin under Gate A; preserve Phase 2 audio evidence and avoid effectiveness claims until Gate B.
+- **Acceptance criteria status:** VERIFIED for local engineering; AI effectiveness and public release NOT VERIFIED. See [phases/phase-02-audio.md](phases/phase-02-audio.md).
 
 ### Phase 3 — Data
 
-- **Priority:** M/R / high. **Dependencies:** 0, 2; dataset permission. **Status:** NOT STARTED.
-- **Completed tasks:** None in v3; prior v2/CLARIS code may be reusable.
-- **Remaining tasks:** All v3 requirements and phase acceptance checks.
-- **Files created or modified:** None for implementation; the phase plan exists.
-- **Tests executed and actual results:** None for this phase.
-- **Benchmark results:** None for this phase.
-- **Known limitations:** Acceptance not evaluated.
-- **Blocking issues:** Prerequisites and external needs in linked phase plan are not yet revalidated.
-- **Next recommended action:** Start only after Phase 0 direction and relevant safety gates are addressed.
-- **Acceptance criteria status:** NOT EVALUATED. See [phases/phase-03-data.md](phases/phase-03-data.md).
+- **Priority:** M/R / high. **Dependencies:** Gate A, Phase 2; dataset permission for target evaluation. **Status:** engineering infrastructure VERIFIED under Gate A, 2026-12-05; actual atypical-speech target evaluation BLOCKED; Gate B NOT VERIFIED.
+- **Completed tasks:** Official-source licensing/access inventory for eight candidates; fail-closed JSON registry; private JSONL manifest and Phase 2 decodability validation; immutable source/derived provenance; seeded generalization and personalization splits with speaker/session/utterance/hash leakage checks; strict and normalized WER/CER, S/D/I, failure and latency accounting; sequential provider-independent runner, public redaction and paired comparison; private CLI and documentation.
+- **Remaining tasks:** Owner-approved eligible atypical-speech corpus and executed terms; locked speaker-disjoint manifest; actual local ASR baseline and paired original/normalized results; language and speaker error analysis; independent personalization and meaning safety in later phases; target-speaker validation for Gate B.
+- **Files created or modified:** `backend/app/research/phase3.py`, `backend/scripts/phase3_dataset.py`, `backend/scripts/phase3_benchmark.py`, `backend/tests/test_phase3_research.py`, registry/evaluation/licensing/baseline/ADR/docs, `.gitignore`, root `.dockerignore`. No API/schema/dependency change.
+- **Tests executed and actual results:** Phase 3 focused suite and full backend regression results in [build log](build-log.md). No live model or frontend path changed.
+- **Benchmark results:** Zero new human-speech ASR runs. Archived FLEURS means are typical speech only; synthetic fake-provider test is infrastructure evidence only. See [Phase 3 baseline](phase3-baseline-results.md).
+- **Known limitations:** No native RSS/GPU measure, validated atypical transcript policy or clinical/user evidence; small corpora can lack trustworthy held-out sets.
+- **Blocking issues:** UA-Speech/SAP/HDSD/DAU-KDAH applications, TORGO academic non-profit eligibility, EasyCall non-commercial terms; active virtualenv lacks faster-whisper despite existing local Hindi artifacts. No corpus request, agreement or third-party transmission was made.
+- **Next recommended action:** Review suitable institutional access paths and agreement terms; only then run a small locked local baseline. Phase 4 implementation remains separate and requires this evidence for effectiveness claims.
+- **Acceptance criteria status:** Infrastructure VERIFIED for engineering under Gate A. The original target-speaker evaluation deliverable is BLOCKED, not waived; Gate B is NOT VERIFIED. See [phase plan](phases/phase-03-data.md), [ADR 0003](decisions/0003-readiness-gates-proposal.md) and [ADR 0006](decisions/0006-phase3-private-dataset-evaluation.md).
 
 ### Phase 4 — ASR
 

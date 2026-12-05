@@ -61,10 +61,10 @@ export const api = {
   me: () => req("/api/v1/auth/me"),
   createSession: (title: string, language = "en") =>
     req("/api/v1/audio/sessions", { method: "POST", body: JSON.stringify({ title, language }) }),
-  uploadAudio: async (sessionId: number, blob: Blob, storageConsent: boolean) => {
+  uploadAudio: async (sessionId: number, blob: Blob, storageConsent: boolean, pauseToleranceS = 2) => {
     if (!storageConsent) throw new Error("Recording storage requires your permission.");
     const t = token();
-    const res = await fetch(`${API_URL}/api/v1/audio/sessions/${sessionId}/audio`, {
+    const res = await fetch(`${API_URL}/api/v1/audio/sessions/${sessionId}/audio?pause_tolerance_s=${pauseToleranceS}`, {
       method: "POST",
       headers: { ...(t ? { Authorization: `Bearer ${t}` } : {}), "Content-Type": blob.type || "audio/wav",
         "X-Audio-Storage-Consent": "true" },
@@ -77,10 +77,10 @@ export const api = {
     }
     return res.json();
   },
-  transcribeFile: (sessionId: number, blob: Blob, languageHint = "auto", allowExternalProcessing = false) => {
+  transcribeFile: (sessionId: number, blob: Blob, languageHint = "auto", allowExternalProcessing = false, pauseToleranceS = 2) => {
     const form = new FormData();
     form.append("file", blob, "recording.wav");
-    return req(`/api/v1/transcription/file?session_id=${sessionId}&language_hint=${encodeURIComponent(languageHint)}&allow_external_processing=${allowExternalProcessing}`, {
+    return req(`/api/v1/transcription/file?session_id=${sessionId}&language_hint=${encodeURIComponent(languageHint)}&allow_external_processing=${allowExternalProcessing}&pause_tolerance_s=${pauseToleranceS}`, {
       method: "POST", body: form,
     });
   },

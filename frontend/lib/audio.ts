@@ -2,6 +2,24 @@ export type RecState = "idle" | "recording" | "paused";
 
 export const TARGET_RATE = 16000;
 
+export function mixToMono(channels: Float32Array[]): Float32Array {
+  if (!channels.length) return new Float32Array();
+  if (channels.length === 1) return channels[0];
+  const mono = new Float32Array(channels[0].length);
+  const energy = channels.map(() => 0);
+  let mixedEnergy = 0;
+  for (let i = 0; i < mono.length; i++) {
+    for (let c = 0; c < channels.length; c++) {
+      const sample = channels[c][i];
+      energy[c] += sample * sample;
+      mono[i] += sample / channels.length;
+    }
+    mixedEnergy += mono[i] * mono[i];
+  }
+  const strongest = energy.indexOf(Math.max(...energy));
+  return mixedEnergy < energy[strongest] * 0.25 ? channels[strongest] : mono;
+}
+
 /** Encode mono float samples as 16-bit PCM WAV. Pure — unit-tested. */
 export function encodeWavPCM(samples: Float32Array, sampleRate = TARGET_RATE): Blob {
   const n = samples.length;
@@ -45,18 +63,7 @@ export async function toWav16kBlob(blob: Blob): Promise<Blob> {
   } finally {
     await ctx.close().catch(() => {});
   }
-  const src = decoded.getChannelData(0);
-  const channels = decoded.numberOfChannels;
-  let mono: Float32Array;
-  if (channels > 1) {
-    mono = new Float32Array(src.length);
-    for (let c = 0; c < channels; c++) {
-      const d = decoded.getChannelData(c);
-      for (let i = 0; i < src.length; i++) mono[i] += d[i] / channels;
-    }
-  } else {
-    mono = src;
-  }
+  const mono = mixToMono(Array.from({ length: decoded.numberOfChannels }, (_, c) => decoded.getChannelData(c)));
   if (decoded.sampleRate === TARGET_RATE) return encodeWavPCM(mono);
   const off = new OfflineAudioContext(1, Math.ceil(mono.length * (TARGET_RATE / decoded.sampleRate)), TARGET_RATE);
   const srcNode = off.createBufferSource();
@@ -77,18 +84,32 @@ export class Recorder {
   private chunks: Blob[] = [];
   private stream: MediaStream | null = null;
   private meterCtx: AudioContext | null = null;
+  private generation = 0;
   state: RecState = "idle";
 
   async start(): Promise<void> {
-    this.stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    const mime = MediaRecorder.isTypeSupported("audio/webm") ? "audio/webm" : "";
-    this.mr = mime ? new MediaRecorder(this.stream, { mimeType: mime }) : new MediaRecorder(this.stream);
-    this.chunks = [];
-    this.mr.ondataavailable = (e) => {
-      if (e.data.size > 0) this.chunks.push(e.data);
-    };
-    this.mr.start(250);
-    this.state = "recording";
+    const generation = ++this.generation;
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    if (generation !== this.generation) {
+      stream.getTracks().forEach((track) => track.stop());
+      throw new DOMException("Recording cancelled", "AbortError");
+    }
+    this.stream = stream;
+    try {
+      const mime = MediaRecorder.isTypeSupported("audio/webm") ? "audio/webm" : "";
+      this.mr = mime ? new MediaRecorder(this.stream, { mimeType: mime }) : new MediaRecorder(this.stream);
+      this.chunks = [];
+      this.mr.ondataavailable = (e) => {
+        if (e.data.size > 0) this.chunks.push(e.data);
+      };
+      this.mr.start(250);
+      this.state = "recording";
+    } catch (error) {
+      this.stream.getTracks().forEach((track) => track.stop());
+      this.stream = null;
+      this.mr = null;
+      throw error;
+    }
   }
 
   pause() {
@@ -116,6 +137,21 @@ export class Recorder {
       };
       this.mr.stop();
     });
+  }
+
+  cancel(): void {
+    this.generation += 1;
+    if (this.mr && this.state !== "idle") {
+      this.mr.ondataavailable = null;
+      this.mr.onstop = null;
+      if (this.mr.state !== "inactive") this.mr.stop();
+    }
+    this.stream?.getTracks().forEach((track) => track.stop());
+    this.disposeMeter();
+    this.chunks = [];
+    this.mr = null;
+    this.stream = null;
+    this.state = "idle";
   }
 
   /**
