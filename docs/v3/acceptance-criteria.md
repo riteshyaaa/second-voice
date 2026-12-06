@@ -1,5 +1,9 @@
 # Acceptance criteria and release gates
 
+**Phase 6 engineering observation, 2026-12-06:** Deterministic synthetic discrepancy and adversarial-output checks exercise the existing reconstruction/confirmation boundaries; [method and limits](phase6-semantic-evaluation.md). They do not satisfy the original Phase 6 meaning/entity preservation effectiveness criterion or Gate B. Phase 5C remains blocked; Gate C remains unverified. No original target below is waived.
+
+**Hardening observation, 2026-12-06:** Mock/local tests now cover provider response streaming caps, cooperative cancellation, stale proposal rejection and exact confirmed speech text. These are Phase 6A engineering observations only. [ADR 0011](decisions/0011-phase7-engineering-dependency-proposal.md) proposes a Phase 7 dependency split for owner review; all Phase 6/7 effectiveness, latency, capacity, real-device and accessibility thresholds below remain mandatory. Phase 7 is NOT STARTED.
+
 Criteria below are required evidence, not implementation status. Phase-specific details are in [master specification](master-prompt.md) and [phase plans](phases/). Check each against dated results in [status](implementation-status.md).
 
 ## Readiness gate and phase assignment (ADR 0003)

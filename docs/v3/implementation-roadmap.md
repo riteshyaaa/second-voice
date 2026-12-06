@@ -31,6 +31,8 @@ flowchart LR
 
 Safety and privacy checks are continuous; do not postpone a discovered critical issue until Phase 14. Phase 3 data access and Phase 5 acoustic adaptation may remain `BLOCKED` while safe base communication progresses. Phase 7 streaming depends on verified provider capability or a truthful final-only path. Phase 19 needs real voluntary participants; no proxy data may be relabelled. Phase 18 production deployment and paid resources require authorization.
 
+**Pending owner decision, 2026-12-06:** [ADR 0011](decisions/0011-phase7-engineering-dependency-proposal.md) proposes splitting Phase 6A/6B and Phase 7A/7B for scheduling. The accepted `P6 → P7` dependency and every original acceptance criterion remain unchanged unless the owner approves it. No Phase 7 work has started.
+
 ## Adopted readiness gates (ADR 0003)
 
 The **Phase 0 → Phase 1 edge is Gate A: engineering development readiness**, not completion of every later-phase audit observation. Phase 0 may be `VERIFIED FOR ENGINEERING DEVELOPMENT` while Gate B and Gate C remain open. Gate A requires corrected active-storage privacy, confirmed-only speech in direct API and browser checks, usable core/failure workflows in available environments, reproducible dependencies, safe fresh and supported PostgreSQL migration, triaged dependency risk, and honest limitations. A new critical safety or privacy defect closes Gate A until corrected.

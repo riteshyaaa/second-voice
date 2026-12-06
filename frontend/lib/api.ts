@@ -91,9 +91,9 @@ export const api = {
     req(`/api/v1/transcription/manual?${audioId === null ? `session_id=${sessionId}` : `audio_id=${audioId}`}&manual_transcript=${encodeURIComponent(manualTranscript)}&language=${language}`, { method: "POST" }),
   revokeAudioStorage: (sessionId: number, audioId: number) =>
     req(`/api/v1/audio/sessions/${sessionId}/audio/${audioId}/storage`, { method: "DELETE" }),
-  reconstruct: (transcript_id: number, user_request = "", allowExternalProcessing = false) =>
+  reconstruct: (transcript_id: number, user_request = "", allowExternalProcessing = false, signal?: AbortSignal) =>
     req("/api/v1/reconstruction", { method: "POST", body: JSON.stringify({ transcript_id, user_request,
-      allow_external_processing: allowExternalProcessing }) }),
+      allow_external_processing: allowExternalProcessing }), signal }),
   alternatives: (transcript_id: number) =>
     req("/api/v1/reconstruction/alternatives", { method: "POST", body: JSON.stringify({ transcript_id }) }),
   clarify: (suggestion_id: number) => req(`/api/v1/reconstruction/clarify/${suggestion_id}`, { method: "POST" }),

@@ -45,11 +45,14 @@ Phase 4 configuration may select `PRIMARY_ASR_PROVIDER=local-whisper` with a com
 - `POST /api/v1/transcription/compare {audio_id, language_hint, keywords[], force_secondary?}` (Phase 2) → `{primary, secondary|null, comparison{verdict: single|agree|disagree|both_empty, word_diffs[], meaning_divergence[], language_match}, evidence_package, uncertainty[]}` (Phase 3; analysis-only, not stored)
 
 ## Reconstruction (Muse Spark, evidence-first)
+- Phase 6 engineering: `candidates[]` carry source labels and guard messages for review; guarded provider proposals abstain and preserve `original_text`. Lexical flags cover question form, names, pronoun/direction/refusal changes, medication context and content changes. Flags are review prompts, not correctness scores. Guard-passing alternatives and labelled deterministic fallback remain available. The Spark JSON request is capped at 32 KiB; its HTTP response is capped at 32 KiB while streaming, before JSON parsing. Output structure and completion tokens are bounded.
+- `POST /reconstruction` creates a nonconfirmable `processing` suggestion row before provider work. A client disconnect cancels the in-process provider task and marks the row `cancelled`; a newer request for the same owner/transcript cancels earlier work in that server process. An older result is rejected with 409 `STALE_RECONSTRUCTION` and recorded as `superseded`. Cross-process provider cancellation and remote compute/billing termination are not proven. The browser aborts and ignores late results. Pending/cancelled/failed/superseded rows cannot be confirmed.
 - `POST /api/v1/reconstruction {transcript_id, user_request}` → suggestion with `original_text, proposed_text, explanation, changed_words[], alternatives[], needs_clarification, clarification_question, abstained, meaning_risk, provider` + `context_used[]` (Phase 6) + `evidence_for[], evidence_missing[], uncertainty_reasons[]` (Phase 7; persisted on the suggestion row and shown in session history)
 - `POST /api/v1/reconstruction/alternatives {transcript_id, count}`
 - `POST /api/v1/reconstruction/clarify/{suggestion_id}` (Muse Wonder when routed, labelled fallback otherwise)
 
 ## Confirmation & feedback (user authority)
+- Confirming an explicitly rejected `suggestion_id` returns 409 `SUGGESTION_REJECTED`; stale or otherwise nonpending suggestions return 409. Confirmation uses a conditional pending-to-accepted/edited transition, so duplicate or racing requests cannot authorize a second revision. The server derives the stored `source` from the exact final text, ignoring a client-supplied provenance label. The owner may confirm the original through `transcript_id`. The browser requires the edit-specific action when visible text differs from the proposal. Speech uses the stored exact `ApprovedMessage.final_text` and still requires the server confirmation event. No schema or migration changed.
 - `POST /api/v1/confirmation {suggestion_id?, transcript_id?, final_text, language, source, save_as_learning?, force?}` → `{approved_message_id}` (Phase 8: 409 `CLARIFICATION_PENDING` while blockers stand; `force: true` overrides with audited `forced_over`)
 - `GET /api/v1/reconstruction/questions/{suggestion_id}` → `{questions[{id, target, question, options[{id, label, source}], allows, severity, reason}], answers, unresolved_blockers[], audio_url}` · `POST .../answer {question_id, kind: select|type|saved_phrase|skip, value?}`
 - `POST /api/v1/feedback {suggestion_id?, final_text, kind: edit|reject|accept, save?}`
@@ -76,6 +79,7 @@ Phase 4 configuration may select `PRIMARY_ASR_PROVIDER=local-whisper` with a com
 - `POST /api/v1/account/data` (export) · `DELETE /api/v1/account/data` (full wipe)
 
 ## Evaluation
+- The legacy eight-category preservation report includes `additional_discrepancies[]` and a note that its `rate` is neither meaning correctness nor a calibrated probability. `guards.passed` on `/evaluation/compare` covers all current deterministic guard messages. These outputs use text fixtures, not target-speaker evaluation.
 - `GET /api/v1/evaluation/compare?reference=&hypothesis=` (WER/CER + guard report)
 - `POST /api/v1/evaluation/pipeline-demo {transcript}` (4-pipeline comparison)
 - `POST /api/v1/evaluation/study {speakers: {name: {train[], test[]}}}` (Phase 11 offline speaker-separated personalization study; per-speaker + overall intent WER, corruption counts, cross-speaker leakage check)

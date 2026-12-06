@@ -42,12 +42,17 @@ def preservation_report(reference: str, proposed: str) -> dict:
     proposed). Use alongside guard_report(original, proposed), which
     measures corruption of the transcript — the two answer different
     questions and both are reported."""
-    from .reconstruction_service import GUARD_CATEGORIES, guard_scores
+    from .reconstruction_service import GUARD_CATEGORIES, _guard_checks, guard_scores
 
     scores = guard_scores(reference, proposed)
     kept = sum(1 for c in GUARD_CATEGORIES if scores[c])
+    extra = [{"category": category, "message": message}
+             for category, message in _guard_checks(reference, proposed)
+             if category not in GUARD_CATEGORIES]
     return {"scores": scores, "preserved": kept, "of": len(GUARD_CATEGORIES),
-            "rate": round(kept / len(GUARD_CATEGORIES), 3)}
+            "rate": round(kept / len(GUARD_CATEGORIES), 3),
+            "additional_discrepancies": extra,
+            "note": "Eight legacy lexical categories only; rate is not meaning correctness or a calibrated probability."}
 
 
 def empty_rate(texts: list[str]) -> dict:

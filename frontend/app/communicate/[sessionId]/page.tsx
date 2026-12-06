@@ -48,6 +48,8 @@ export default function Workspace() {
   const [status, setStatus] = useState("Listening");
   const [approvedId, setApprovedId] = useState<number | null>(null);
   const approvalVersion = useRef(0);
+  const reconstructionAbort = useRef<AbortController | null>(null);
+  const [reconstructing, setReconstructing] = useState(false);
   const [audioUrl, setAudioUrl] = useState("");
   const [recording, setRecording] = useState(false);
   const [pauseTolerance, setPauseTolerance] = useState(4);
@@ -94,6 +96,7 @@ export default function Workspace() {
   // Never leave the mic meter or timer running after unmount.
   useEffect(() => () => {
     rec.current.cancel();
+    reconstructionAbort.current?.abort();
     stopTimer();
     meterRef.current?.dispose();
     meterRef.current = null;
@@ -105,8 +108,14 @@ export default function Workspace() {
   }
 
   const runPipeline = useCallback(async (transcriptId: number, language: string) => {
-    approvalVersion.current += 1;
+    reconstructionAbort.current?.abort();
+    const controller = new AbortController();
+    reconstructionAbort.current = controller;
+    const version = ++approvalVersion.current;
     setStatus("Understanding…");
+    setReconstructing(true);
+    setSug(null);
+    setEdit("");
     setAccepted(false);
     setApprovedId(null);
     setQuestions([]);
@@ -114,18 +123,34 @@ export default function Workspace() {
     setBlockers([]);
     setReplayUrl("");
     try {
-      const s = (await api.reconstruct(transcriptId, "", allowCloudReasoning)) as Suggestion;
+      const s = (await api.reconstruct(transcriptId, "", allowCloudReasoning, controller.signal)) as Suggestion;
+      if (version !== approvalVersion.current || controller.signal.aborted) return;
       setSug(s);
       setEdit(s.proposed_text);
       setLang(language);
       setStatus(s.abstained ? "The system is unsure — please check carefully." : "Review the suggestion. Nothing has been spoken.");
       if (s.needs_clarification) await loadQuestions(s.suggestion_id);
     } catch (e) {
-      setStatus(`Could not reconstruct: ${e instanceof Error ? e.message : "unknown error"}. Your original words remain available; you can type or use the board.`);
+      if (version === approvalVersion.current && !controller.signal.aborted)
+        setStatus(`Could not reconstruct: ${e instanceof Error ? e.message : "unknown error"}. Your original words remain available; you can type or use the board.`);
     } finally {
-      setAllowCloudReasoning(false);
+      if (version === approvalVersion.current) {
+        setReconstructing(false);
+        reconstructionAbort.current = null;
+        setAllowCloudReasoning(false);
+      }
     }
   }, [allowCloudReasoning]);
+
+  function cancelReconstruction() {
+    approvalVersion.current += 1;
+    reconstructionAbort.current?.abort();
+    reconstructionAbort.current = null;
+    setReconstructing(false);
+    setSug(null);
+    setApprovedId(null);
+    setStatus("Stopped waiting for reconstruction. Your original words, typing and board remain available.");
+  }
 
   async function loadQuestions(suggestionId: number) {
     try {
@@ -346,6 +371,11 @@ export default function Workspace() {
       showToast(`Answer the ${blockers.length} open clarification question${blockers.length > 1 ? "s" : ""} first — speech is blocked until then.`);
       return;
     }
+    if (kind === "accept" && edit.trim() !== sug.proposed_text.trim()) {
+      showToast("Your edit differs from the suggestion. Use Confirm my edit to approve the exact words shown.");
+      editRef.current?.focus();
+      return;
+    }
     const version = ++approvalVersion.current;
     setApprovedId(null);
     try {
@@ -496,6 +526,7 @@ export default function Workspace() {
                 <span className={`font-label-md text-label-md font-bold uppercase tracking-wider ${tone === "recording" || tone === "error" ? "text-error" : "text-primary"}`} role="status">{status}</span>
               </div>
             </div>
+            {reconstructing && <button type="button" onClick={cancelReconstruction} className="min-h-[48px] px-4 rounded-xl bg-surface-container-high text-on-surface font-semibold self-start">Cancel reconstruction</button>}
             <div className="flex flex-col lg:flex-row items-center gap-space-lg bg-surface-container-lowest p-space-lg rounded-xl">
               <div className="flex flex-col items-center gap-space-sm">
                 <div className="relative">
@@ -597,6 +628,11 @@ export default function Workspace() {
                 )}
               </div>
               {sug && <p className="font-body-sm text-body-sm text-on-surface-variant"><strong className="text-on-surface">Why this change:</strong> {sug.explanation}</p>}
+              {sug && sug.candidates?.some((c) => c.guards?.length) && (
+                <p className="font-body-sm text-body-sm text-on-surface-variant" role="status">
+                  Some alternative readings may change important words. Review their warnings and your original transcript before confirming.
+                </p>
+              )}
               {sug && (
                 <label className="block"> <span className="text-sm font-semibold">Edit before confirming</span>
                   <textarea ref={editRef} aria-label="Edit suggestion" rows={2} className="mt-1 w-full text-base bg-surface-container-lowest border border-surface-container-high rounded-lg px-3 py-2 text-on-surface" value={edit} onChange={(e) => { approvalVersion.current += 1; setEdit(e.target.value); setApprovedId(null); setAccepted(false); }} />

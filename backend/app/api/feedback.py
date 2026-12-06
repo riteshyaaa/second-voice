@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
+from sqlalchemy import update
 
 from .. import models, schemas
 from ..core.database import get_db
@@ -30,9 +31,19 @@ def confirm(body: schemas.ConfirmIn, user: models.User = Depends(current_user), 
     session_id, transcript_id, suggestion_id = None, body.transcript_id, body.suggestion_id
     if suggestion_id is not None:
         s = _owned_suggestion(db, user.id, suggestion_id)
+        if s.status != "pending":
+            raise HTTPException(status_code=409, detail={
+                "code": "SUGGESTION_REJECTED" if s.status == "rejected" else "SUGGESTION_NOT_PENDING",
+                "message": "This proposal is no longer available for confirmation."})
+        newest_id = (db.query(models.Suggestion.id).filter(
+            models.Suggestion.transcript_id == s.transcript_id)
+            .order_by(models.Suggestion.id.desc()).limit(1).scalar())
+        if newest_id != s.id:
+            raise HTTPException(status_code=409, detail={"code": "STALE_SUGGESTION",
+                "message": "Review the latest proposal or confirm the original transcript."})
         transcript_id = s.transcript_id
         session_id = s.transcript.audio.session_id
-        s.status = "accepted" if body.final_text.strip() == s.proposed_text.strip() else "edited"
+        next_status = "accepted" if body.final_text.strip() == s.proposed_text.strip() else "edited"
     elif transcript_id is not None:
         t = (
             db.query(models.Transcript)
@@ -44,6 +55,7 @@ def confirm(body: schemas.ConfirmIn, user: models.User = Depends(current_user), 
         if t is None:
             raise HTTPException(status_code=404, detail="Transcript not found")
         session_id = t.audio.session_id
+        next_status = "original" if body.final_text.strip() == t.text_original.strip() else "edited"
     else:
         raise HTTPException(status_code=422, detail="Provide suggestion_id or transcript_id")
     # Phase 8: high-impact blockers must be answered or explicitly skipped
@@ -67,9 +79,17 @@ def confirm(body: schemas.ConfirmIn, user: models.User = Depends(current_user), 
             "message": "High-impact ambiguity is unresolved. Answer or skip each blocker, or confirm with force=true.",
             "blockers": blockers,
         })
+    if suggestion_id is not None:
+        changed = db.execute(update(models.Suggestion).where(
+            models.Suggestion.id == suggestion_id, models.Suggestion.status == "pending"
+        ).values(status=next_status)).rowcount
+        if changed != 1:
+            db.rollback()
+            raise HTTPException(status_code=409, detail={"code": "SUGGESTION_NOT_PENDING",
+                "message": "This proposal changed while you were reviewing it."})
     msg = models.ApprovedMessage(user_id=user.id, session_id=session_id, suggestion_id=suggestion_id,
                                  transcript_id=transcript_id, final_text=body.final_text.strip(),
-                                 language=body.language, source=body.source)
+                                 language=body.language, source=next_status)
     db.add(msg)
     db.flush()
     db.add(models.ConfirmationEvent(approved_message_id=msg.id, language=body.language))
@@ -124,7 +144,17 @@ def feedback(body: schemas.FeedbackIn, user: models.User = Depends(current_user)
         raise HTTPException(status_code=422, detail="Text must not be blank")
     if body.suggestion_id is not None:
         s = _owned_suggestion(db, user.id, body.suggestion_id)
-        s.status = "rejected" if body.kind == "reject" else "edited"
+        permitted = ("pending", "edited") if body.kind == "edit" else ("pending",)
+        if s.status not in permitted:
+            raise HTTPException(status_code=409, detail={"code": "SUGGESTION_NOT_PENDING"})
+        next_status = "rejected" if body.kind == "reject" else "edited"
+        changed = db.execute(update(models.Suggestion).where(
+            models.Suggestion.id == s.id, models.Suggestion.status.in_(permitted)
+        ).values(status=next_status)).rowcount
+        if changed != 1:
+            db.rollback()
+            raise HTTPException(status_code=409, detail={"code": "SUGGESTION_NOT_PENDING"})
+        s.status = next_status
         prefs = db.query(models.UserPreference).filter(models.UserPreference.user_id == user.id).first()
         if body.kind == "reject":
             if prefs and prefs.save_rejections:

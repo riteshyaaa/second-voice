@@ -108,16 +108,12 @@ Updated: 2026-12-05. Status vocabulary: NOT STARTED, IN PROGRESS, IMPLEMENTED, V
 
 ### Phase 6 — Safety
 
-- **Priority:** M / critical. **Dependencies:** 0–1, 4 evidence as available. **Status:** NOT STARTED.
-- **Completed tasks:** None in v3; prior v2/CLARIS code may be reusable.
-- **Remaining tasks:** All v3 requirements and phase acceptance checks.
-- **Files created or modified:** None for implementation; the phase plan exists.
-- **Tests executed and actual results:** None for this phase.
-- **Benchmark results:** None for this phase.
-- **Known limitations:** Acceptance not evaluated.
-- **Blocking issues:** Prerequisites and external needs in linked phase plan are not yet revalidated.
-- **Next recommended action:** Start only after Phase 0 direction and relevant safety gates are addressed.
-- **Acceptance criteria status:** NOT EVALUATED. See [phases/phase-06-safety.md](phases/phase-06-safety.md).
+- **Priority:** M / critical. **Dependencies:** Gate A, Phase 1 and Phase 4 evidence as available; Phase 5C is not a prerequisite in the accepted roadmap. **Status:** tested Phase 6 engineering subset VERIFIED under Gate A; overall Phase 6 IN PROGRESS pending Gate B semantic effectiveness.
+- **Completed engineering:** Reused reconstruction, ASR evidence, approved context, clarification, confirmation/TTS and typing/board routes. Extended lexical discrepancy review for question form, added names, pronouns, directions, refusal/consent and unsupported content changes; guarded alternatives; bounded and validated model output; generic labelled fallback; rejected-suggestion confirmation block; exact-edit browser action; client request abort and stale-response suppression. The legacy evaluation report now discloses additional categories and labels its eight-category rate. [ADR 0010](decisions/0010-phase6-semantic-discrepancy-engineering.md) records the design.
+- **Remaining tasks:** Real-source and held-out intended-message evaluation for English/Hindi/Hinglish, false-flag and miss rates, clarification burden, live-provider adversarial checks, physical-device and manual accessibility evidence. Original Phase 6 and Gate B criteria remain mandatory.
+- **Files/schema/dependencies:** Backend reconstruction/Spark/prompt/evaluation/feedback, frontend API/communication page, browser harness, synthetic tests and affected docs. No schema migration or product dependency. Temporary Playwright Core outside the checkout was used for browser verification.
+- **Tests executed:** Initial subset: focused Phase 6 **20 passed**, full backend **257 passed, 1 skipped**, frontend **40 passed**, TypeScript/build passed and direct Chromium **11 passed** with synthetic microphone/speech spy. Hardening: focused Phase 6 **25 passed**, final sequential full backend **263 passed, 1 skipped** after the medication guard change; frontend **40 passed**, TypeScript/build passed; direct authenticated Chromium observed original visibility, locked speech before confirmation, unlocked speech after confirmation and board access using a demo text sample. An intermediate full backend run had one Phase 5A compatibility failure (**261 passed, 1 skipped, 1 failed**); it was fixed and the final full run passed. Earlier Phase 5B worker failure under concurrent build remains unexplained; focused worker concurrency and sequential full runs passed. See [build log](build-log.md).
+- **Benchmark/effectiveness:** None. Synthetic guard cases are engineering fixtures, not target-speaker effectiveness. **Acceptance:** implemented engineering subset verified by synthetic and browser checks; Phase 6 overall IN PROGRESS. Gates B/C remain NOT VERIFIED and Phase 5C BLOCKED. See [plan](phases/phase-06-safety.md) and [evaluation method](phase6-semantic-evaluation.md).
 
 ### Phase 7 — Streaming
 

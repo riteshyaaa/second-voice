@@ -52,6 +52,20 @@ async function main() {
     await page.getByRole('heading', { name: 'Say it your way' }).waitFor();
   });
   const sessionId = Number(page.url().match(/communicate\/(\d+)/)[1]);
+  await check('cancel reconstruction keeps original and ignores late result', async () => {
+    const delayed = async route => {
+      await new Promise(resolve => setTimeout(resolve, 1200));
+      try { await route.continue(); } catch { /* cancelled browser request */ }
+    };
+    await page.route('**/api/v1/reconstruction', delayed);
+    await page.getByRole('textbox', { name: 'Type your sentence' }).fill('I need water');
+    await page.getByRole('button', { name: 'Understand' }).click();
+    await page.getByRole('button', { name: 'Cancel reconstruction' }).click();
+    await page.getByText(/Stopped waiting for reconstruction/).waitFor();
+    await page.waitForTimeout(1500);
+    assert.equal(await page.getByRole('button', { name: 'Speak (locked until confirmed)' }).isDisabled(), true);
+    await page.unroute('**/api/v1/reconstruction', delayed);
+  });
   await check('recording cancel leaves no upload', async () => {
     const before = responses.length;
     await page.getByRole('button', { name: 'Start recording' }).click();
@@ -87,6 +101,9 @@ async function main() {
     await page.getByRole('textbox', { name: 'Type your sentence' }).fill('Please bring water');
     await page.getByRole('button', { name: 'Understand' }).click();
     await page.getByRole('textbox', { name: 'Edit suggestion' }).fill('Please bring a glass of water');
+    await page.getByRole('button', { name: 'Accept suggestion' }).click();
+    await page.getByText(/Use Confirm my edit to approve the exact words shown/).waitFor();
+    assert.equal(await page.getByRole('button', { name: 'Speak (locked until confirmed)' }).isDisabled(), true);
     await page.getByRole('button', { name: 'Confirm my edit' }).click();
     await page.getByText(/Confirmed\. Only this text can now be spoken/).waitFor();
     await page.getByRole('button', { name: 'Speak confirmed text' }).click();

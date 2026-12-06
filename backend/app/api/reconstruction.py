@@ -1,4 +1,6 @@
-from fastapi import APIRouter, Depends, HTTPException
+import asyncio
+
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified as attributes_flag_modified
 
@@ -9,6 +11,7 @@ from ..core.deps import current_user
 from ..services import clarification_service, language_service, muse_wonder_service, personalization_service, reconstruction_service, uncertainty_service
 
 router = APIRouter(prefix="/api/v1", tags=["reconstruction"])
+_active_reconstructions: dict[tuple[int, int], asyncio.Task] = {}
 
 
 def _questions_for(db: Session, user_id: int, s: models.Suggestion) -> list[dict]:
@@ -37,7 +40,8 @@ def _owned_transcript(db: Session, user_id: int, transcript_id: int) -> models.T
 
 
 @router.post("/reconstruction")
-async def reconstruct(body: schemas.ReconstructIn, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
+async def reconstruct(body: schemas.ReconstructIn, request: Request,
+                      user: models.User = Depends(current_user), db: Session = Depends(get_db)):
     t = _owned_transcript(db, user.id, body.transcript_id)
     if settings.META_API_KEY and not body.allow_external_processing:
         raise HTTPException(status_code=403, detail={"code": "EXTERNAL_PROCESSING_CONSENT_REQUIRED",
@@ -63,20 +67,78 @@ async def reconstruct(body: schemas.ReconstructIn, user: models.User = Depends(c
             {"verdict": "single"}, None)
     reliability = uncertainty_service.reliability_text(t.provider, t.model_version, t.language, indicators, t.confidence)
     transcript_id, original_text, language = t.id, t.text_original, t.language
-    db.rollback()  # context is materialized; do not hold a read transaction during inference
-    out, status = await reconstruction_service.suggest(
-        original_text, vocab, history, language, body.user_request, reliability, context=ctx)
-    row = models.Suggestion(
-        transcript_id=transcript_id, proposed_text=out["proposed_text"], explanation=out["explanation"],
-        changed_words=out["changed_words"], alternatives=out["alternatives"],
-        needs_clarification=out["needs_clarification"], clarification_question=out["clarification_question"],
-        abstained=out["abstained"], evidence_for=out.get("evidence_for", []),
-        evidence_missing=out.get("evidence_missing", []),
-        candidates=out.get("candidates", []),
-        provider=out.get("provider", status.name),
-        model_version=out.get("model_version", status.model_version),
-    )
+    # The row is a durable ordering token. Pending work is never confirmable.
+    row = models.Suggestion(transcript_id=transcript_id, proposed_text="", status="processing")
     db.add(row)
+    db.commit()
+    request_row_id = row.id
+
+    async def disconnected() -> None:
+        while True:
+            if await request.is_disconnected():
+                return
+            await asyncio.sleep(0.1)
+
+    provider = asyncio.create_task(reconstruction_service.suggest(
+        original_text, vocab, history, language, body.user_request, reliability, context=ctx))
+    key = (user.id, transcript_id)
+    older = _active_reconstructions.get(key)
+    if older is not None and not older.done():
+        older.cancel()  # includes work queued on the provider semaphore
+    _active_reconstructions[key] = provider
+    watcher = asyncio.create_task(disconnected())
+    try:
+        done, _ = await asyncio.wait({provider, watcher}, return_when=asyncio.FIRST_COMPLETED)
+        if watcher in done:
+            provider.cancel()
+            await asyncio.gather(provider, return_exceptions=True)
+            row.status = "cancelled"
+            db.commit()
+            raise HTTPException(status_code=499, detail={"code": "CLIENT_DISCONNECTED"})
+        if provider.cancelled():
+            row.status = "superseded"
+            db.commit()
+            raise HTTPException(status_code=409, detail={"code": "STALE_RECONSTRUCTION"})
+        out, status = provider.result()
+    except asyncio.CancelledError:
+        provider.cancel()
+        await asyncio.gather(provider, return_exceptions=True)
+        row.status = "cancelled"
+        db.commit()
+        raise
+    except Exception:
+        if row.status == "processing":
+            row.status = "failed"
+            db.commit()
+        raise
+    finally:
+        watcher.cancel()
+        if _active_reconstructions.get(key) is provider:
+            _active_reconstructions.pop(key, None)
+
+    db.refresh(row)
+    newest_id = (db.query(models.Suggestion.id)
+                 .filter(models.Suggestion.transcript_id == transcript_id)
+                 .order_by(models.Suggestion.id.desc()).limit(1).scalar())
+    if newest_id != request_row_id or row.status != "processing":
+        if row.status == "processing":
+            row.status = "superseded"
+            db.commit()
+        raise HTTPException(status_code=409, detail={"code": "STALE_RECONSTRUCTION",
+            "message": "A newer reconstruction or cancellation replaced this request."})
+    row.proposed_text = out["proposed_text"]
+    row.explanation = out["explanation"]
+    row.changed_words = out["changed_words"]
+    row.alternatives = out["alternatives"]
+    row.needs_clarification = out["needs_clarification"]
+    row.clarification_question = out["clarification_question"]
+    row.abstained = out["abstained"]
+    row.evidence_for = out.get("evidence_for", [])
+    row.evidence_missing = out.get("evidence_missing", [])
+    row.candidates = out.get("candidates", [])
+    row.provider = out.get("provider", status.name)
+    row.model_version = out.get("model_version", status.model_version)
+    row.status = "pending"
     db.commit()
     db.refresh(row)
     return {"suggestion_id": row.id, **out, "provider": row.provider, "model_version": row.model_version,

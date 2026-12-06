@@ -36,3 +36,7 @@ State machine, reconnect/dedupe, real mic and latency measures. The detailed acc
 No v3 implementation work has begun. Existing components listed above are reusable but do not satisfy v3 acceptance criteria by themselves.
 
 **Changed implementation files:** none for v3 Phase 7. **Database changes:** none. **Phase-specific tests and benchmarks:** pending unless recorded in ../baseline-evaluation.md. Replace this section with actual dated files, test commands/results, measurements, security/accessibility checks and unresolved issues as work progresses.
+
+## Prerequisite assessment, 2026-12-06
+
+The accepted roadmap still requires Phase 6 before Phase 7. Phase 6A engineering controls can be verified without target-speaker effectiveness, while Phase 6B meaning-preservation evidence is still unavailable. Phase 7 transport/state/sequence/backpressure infrastructure is independently testable without asserting ASR or reconstruction accuracy; target-speaker streaming effectiveness is not. [ADR 0011](../decisions/0011-phase7-engineering-dependency-proposal.md) proposes Phase 7A/7B scheduling with every original criterion preserved. It requires owner approval before any dependency change or Phase 7A implementation. **Phase 7 remains NOT STARTED.**

@@ -43,6 +43,9 @@ MEDICAL = {"doctor", "hospital", "emergency", "ambulance", "pain", "medicine", "
            "डॉक्टर", "अस्पताल", "मदद", "दर्द", "दवा", "दवाई", "बुखार", "चोट",
            "आपातकाल", "doctor", "dawai", "dard", "madad", "hospital"}
 
+MEDICATION_CUES = {"medicine", "medication", "dose", "dosage", "tablet", "tablets",
+                   "pill", "pills", "mg", "ml", "dawai", "goli", "दवा", "दवाई", "गोली"}
+
 # tiny grammar fixes that cannot change meaning (articles/copula/gerund)
 _FIXES = [
     (re.compile(r"\bi want meet\b", re.I), "I want to meet"),
@@ -88,6 +91,20 @@ def _dates(text: str) -> list[str]:
 GUARD_CATEGORIES = ("negation", "number", "name", "datetime", "modal",
                       "conditional", "unit", "medical")
 
+PRONOUNS = {"i", "you", "he", "she", "we", "they", "my", "your", "his", "her",
+            "our", "their", "me", "him", "us", "them", "मैं", "मुझे", "तुम", "आप",
+            "वह", "हम", "वे", "mera", "meri", "tum", "aap"}
+DIRECTIONS = {"left", "right", "north", "south", "east", "west", "up", "down",
+              "बाएं", "दाएं", "बायें", "दायें"}
+INTENT = {"yes", "no", "agree", "refuse", "accept", "decline", "consent", "stop",
+          "हाँ", "हां", "नहीं", "मत", "haan", "nahi", "nahin"}
+_CONTENT_IGNORE = {"a", "an", "the", "is", "are", "am", "to", "of", "and", "please",
+                   "i", "you", "he", "she", "we", "they", "my", "your", "me", "it"}
+
+
+def _content_words(text: str) -> set[str]:
+    return _word_set(text) - _CONTENT_IGNORE
+
 
 def _guard_checks(original: str, proposed: str,
                   approved_swaps: dict[str, str] | None = None) -> list[tuple[str, str]]:
@@ -104,11 +121,8 @@ def _guard_checks(original: str, proposed: str,
         found.append(("negation", "negation changed — intent would reverse"))
     if _numbers(original) != _numbers(proposed):
         found.append(("number", "number/quantity changed without evidence"))
-    o_q = original.strip().endswith("?")
-    p_q = proposed.strip().endswith("?")
-    if o_q != p_q and ("?" in original) != ("?" in proposed):
-        # request-vs-statement flip only matters if punctuation shows it
-        pass
+    if ("?" in original) != ("?" in proposed):
+        found.append(("question", "question/statement form changed; confirm intent"))
     if re.search(r"\bnot\b", original, re.I) and not re.search(r"\bnot\b|\bn't\b|never|no\b", proposed, re.I):
         if "negation changed" not in " ".join(m for _, m in found):
             found.append(("negation", "negation dropped"))
@@ -122,6 +136,13 @@ def _guard_checks(original: str, proposed: str,
                                  and str(approved_swaps[n.lower()]).lower() in p_lower)}
     if dropped_names:
         found.append(("name", f"name dropped without approved mapping: {sorted(dropped_names)[0]}"))
+    added_names = {n for n in p_names if n.casefold() not in _word_set(original)}
+    if approved_swaps:
+        approved_targets = {str(v).lower() for k, v in approved_swaps.items()
+                            if k in _word_set(original)}
+        added_names = {n for n in added_names if n.lower() not in approved_targets}
+    if added_names:
+        found.append(("name", "name added without source evidence"))
     o_dates, p_dates = _dates(original), _dates(proposed)
     if o_dates != p_dates:
         found.append(("datetime", "date/time changed without evidence"))
@@ -138,6 +159,29 @@ def _guard_checks(original: str, proposed: str,
     p_med = p_w & {m.lower() for m in MEDICAL}
     if o_med and not p_med:
         found.append(("medical", "medical/emergency term dropped — never remove calls for help"))
+    elif o_med != p_med:
+        found.append(("medical", "medical/emergency term changed; review the exact intended term"))
+    if (o_w & PRONOUNS) != (p_w & PRONOUNS):
+        found.append(("pronoun", "pronoun or relationship reference changed"))
+    if (o_w & DIRECTIONS) != (p_w & DIRECTIONS):
+        found.append(("direction", "direction changed"))
+    if (o_w & INTENT) != (p_w & INTENT):
+        found.append(("intent", "request, refusal or consent wording changed"))
+    added = _content_words(proposed) - _content_words(original)
+    missing = _content_words(original) - _content_words(proposed)
+    if approved_swaps:
+        for src, dst in approved_swaps.items():
+            if src.casefold() in missing and str(dst).casefold() in added:
+                missing.discard(src.casefold())
+                added.discard(str(dst).casefold())
+    changed_content = added | missing
+    if changed_content and (o_w & MEDICATION_CUES):
+        found.append(("medical", "medication or dosage context changed; confirm the exact words"))
+    # Avoid repeating a pure negation difference as a generic content warning,
+    # while still exposing an independent insertion in the same proposal.
+    only_negation = changed_content and changed_content <= NEGATION | {"do", "does", "did"}
+    if changed_content and not only_negation:
+        found.append(("content", "content word added, omitted or substituted; confirm against source"))
     return found
 
 
@@ -270,10 +314,10 @@ async def suggest(transcript: str, vocab_map: dict[str, str], history: list[str]
             language, user_request, reliability, pattern_hints=hints,
             secondary_transcript=secondary_text, uncertainty_indicators=indicators,
             language_spans=spans)
-    except Exception as exc:  # transport or malformed → labelled rules fallback
+    except Exception:  # transport or malformed → labelled rules fallback
         out = dict(base)
         out.update(provider="dev-fallback", model_version="rules-v1.2")
-        out["explanation"] += f" (AI unavailable: {exc}. Showing safe rules-only suggestion.)"
+        out["explanation"] += " AI unavailable; showing the labelled rules-only suggestion."
         out["candidates"] = label_candidates(transcript, vocab_map, out, secondary_text)
         return out, ProviderStatus("dev-fallback", "rules-v1.2", False, "Provider unavailable")
     problems = violates_guards(transcript, spark.proposed_text or transcript, vocab_map)
@@ -287,8 +331,9 @@ async def suggest(transcript: str, vocab_map: dict[str, str], history: list[str]
         out["candidates"] = label_candidates(transcript, vocab_map, base, secondary_text,
                                              spark.proposed_text)
         return out, status
-    merged_changed = (spark.changed_words or []) + [c for c in base["changed_words"] if c not in (spark.changed_words or [])]
-    alts = list(dict.fromkeys((spark.alternatives or []) + base["alternatives"]))[:4]
+    merged_changed = diff_words(transcript, spark.proposed_text.strip())
+    alts = [a for a in dict.fromkeys((spark.alternatives or []) + base["alternatives"])
+            if not violates_guards(transcript, a, vocab_map)][:4]
     out = _out(transcript, spark.proposed_text.strip(), spark.explanation or base["explanation"],
                merged_changed or diff_words(transcript, spark.proposed_text.strip()),
                alts, spark.needs_clarification, spark.clarification_question, False, spark.meaning_risk,
@@ -363,12 +408,10 @@ def label_candidates(transcript: str, vocab_map: dict[str, str], base_out: dict,
 
 def alternatives(transcript: str, vocab_map: dict[str, str], count: int = 3) -> list[str]:
     base = rules_only_suggestion(transcript, vocab_map)["proposed_text"]
-    cands = [base, transcript.strip(), transcript.strip().rstrip(".") + ", please."]
-    if "?" not in transcript:
-        cands.append(transcript.strip().rstrip(".") + "?")
+    cands = [base, transcript.strip()]
     seen, out = set(), []
     for c in cands:
-        if c and c not in seen:
+        if c and c not in seen and not violates_guards(transcript, c, vocab_map):
             seen.add(c)
             out.append(c)
     return out[:count]
