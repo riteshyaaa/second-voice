@@ -1,6 +1,6 @@
 ﻿# Phase 8 — Multilingual/code-switch communication
 
-**Priority/class:** M / high. **Prerequisites/dependencies:** 3–4, 6. **Status:** NOT STARTED.
+**Priority/class:** M / high. **Prerequisites/dependencies:** 3–4 and 6; verified Phase 7 engineering transport/privacy/confirmation subset may be reused for independently testable language controls per accepted [ADR 0014](../decisions/0014-phase8-engineering-entry.md). **Status:** IN PROGRESS, engineering subset only.
 
 ## Objective and technical requirements
 
@@ -33,6 +33,8 @@ Separate en/hi/hinglish measures and critical-entity retention. The detailed acc
 
 ## Actual implementation findings
 
-No v3 implementation work has begun. Existing components listed above are reusable but do not satisfy v3 acceptance criteria by themselves.
+**Engineering subset implemented, 2026-12-06:** The communication workspace now offers explicit English, Hindi and Hinglish selection, saves the selected preference, and prevents switching language while a recording or reconstruction is active. The selection remains separate from the ASR-reported language; recognition no longer silently overwrites the user's selected language. Batch and streaming paths receive the selected hint. Hinglish is routed to automatic ASR language detection because the existing local Whisper contract has no native Hinglish language ID. Translation remains explicit and separately confirmed; no automatic translation was added. The helper presents an unknown provider language as unsupported instead of relabelling it as English. The existing transcript, reconstruction and exact confirmation flow remain in place.
 
-**Changed implementation files:** none for v3 Phase 8. **Database changes:** none. **Phase-specific tests and benchmarks:** pending unless recorded in ../baseline-evaluation.md. Replace this section with actual dated files, test commands/results, measurements, security/accessibility checks and unresolved issues as work progresses.
+**Files changed:** `frontend/app/communicate/[sessionId]/page.tsx`, new `frontend/lib/language.ts`, new `frontend/tests/language.test.ts`, and this plan. **Database/API:** none; the existing preferences API stores the selection. **Phase-specific test:** the helper tests verify the three offered routes, Hinglish auto routing and transparent unknown-language labelling. Full frontend tests, TypeScript and production build results are recorded in the build log.
+
+This is interface/routing engineering, not a language-quality evaluation. No new local inference, model, translation engine, transliteration or pronunciation feature was added. English, Hindi and Hinglish accuracy, code-switch detection quality, mixed-script handling, names/entity preservation, meaning preservation, communication effort and TTS pronunciation remain unverified. No other Indian language is claimed. Phase 8 overall remains IN PROGRESS; empirical effectiveness requires authorized, held-out evidence and Gate B where applicable.

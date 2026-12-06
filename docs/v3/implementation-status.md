@@ -1,6 +1,10 @@
 ﻿# Implementation status
 
-Updated: 2026-12-05. Status vocabulary: NOT STARTED, IN PROGRESS, IMPLEMENTED, VERIFIED, VERIFIED FOR ENGINEERING DEVELOPMENT (Gate A only), BLOCKED, DEFERRED. **Phase 0: VERIFIED FOR ENGINEERING DEVELOPMENT. Phase 1: VERIFIED for its engineering acceptance under Gate A. Phase 2: VERIFIED for local engineering acceptance under Gate A. Phase 3: engineering infrastructure VERIFIED under Gate A; actual atypical-speech evaluation BLOCKED. Phase 4A: engineering implementation and real local baseline VERIFIED under Gate A after final regression; Phase 4B target-speaker effectiveness BLOCKED. Gates B and C: NOT VERIFIED.** Existing v2/CLARIS code is historical implementation, not v3 phase verification.
+Updated: 2026-12-06. Status vocabulary: NOT STARTED, IN PROGRESS, IMPLEMENTED, VERIFIED, VERIFIED FOR ENGINEERING DEVELOPMENT (Gate A only), BLOCKED, DEFERRED. **Phase 0: VERIFIED FOR ENGINEERING DEVELOPMENT. Phase 1: VERIFIED for its engineering acceptance under Gate A. Phase 2: VERIFIED for local engineering acceptance under Gate A. Phase 3: engineering infrastructure VERIFIED under Gate A; actual atypical-speech evaluation BLOCKED. Phase 4A: engineering implementation and real local baseline VERIFIED under Gate A; Phase 4B target-speaker effectiveness BLOCKED. Phase 5A: engineering VERIFIED; Phase 5B: synthetic infrastructure VERIFIED under Gate A; Phase 5C: BLOCKED. Phase 6A: engineering subset VERIFIED; Phase 6B: BLOCKED pending Gate B evidence. Phase 7A: IN PROGRESS, actual Linux CPU inference and browser final review verified but physical-device checks and original capacity/latency requirements outstanding; Phase 7B: BLOCKED. Phase 8: IN PROGRESS for explicit language-selection/routing engineering only; effectiveness unverified. Gates B and C: NOT VERIFIED.** Existing v2/CLARIS code is historical implementation, not v3 phase verification.
+
+**Phase 7A and capacity decisions, 2026-12-06:** Docker Linux is documented as supported local ASR runtime. Stage and contention measurements and exact owner physical-device steps are in [runtime results](phase7a-runtime-results.md). Physical-microphone latency, extended-pause behavior, cancellation timing, audible speech, and the original 50-session target remain outstanding; the four-session cap remains. Owner accepted [ADR 0013](decisions/0013-phase7-capacity-verification-proposal.md): Phase 13 owns distributed coordination/scalability implementation and Phase 17 verifies the unchanged capacity target after those controls. Gate C remains blocked until all applicable original requirements pass. Phase 7A remains IN PROGRESS; Phase 7B and Phase 6B remain outstanding; Phase 5C blocked; Gate B/C unverified.
+
+**Phase 8 engineering subset, 2026-12-06:** Owner accepted [ADR 0014](decisions/0014-phase8-engineering-entry.md), allowing independently testable Phase 8 work to reuse verified Phase 7 transport/privacy/confirmation components while Phase 7A empirical requirements remain outstanding. Communication UI adds persistent English/Hindi/Hinglish selection, routes Hinglish as ASR auto detection, and shows ASR-reported language separately from user selection. Frontend tests, TypeScript and production build are recorded in the build log. Phase 8 remains IN PROGRESS; recognition quality, mixed-language meaning/entity preservation and user effectiveness are unverified. Phase 8 does not begin Phase 9, and Gate B/C remain open.
 
 **Gate A decision, 2026-12-04:** The owner accepted [ADR 0003](decisions/0003-readiness-gates-proposal.md). Direct Playwright Core with headless Chromium bypassed the earlier browser-bridge `Buffer` transport error. The authenticated Next 16 workflow passed **9/9** focused browser checks against both the isolated Windows development stack and the newly built Linux images, with synthetic microphone audio and a speech invocation spy. The direct confirmation/privacy backend regressions passed **14/14**. Docker Linux engine 29.9.2 built frontend and backend images; isolated `svgatea` PostgreSQL was healthy, backend migrated to `f140e919def2`, container Python was 3.12.16, Node was 24.23.0, `pip check` passed, host HTTP and frontend-to-backend container HTTP returned 200. Compose default services omit inference. No prior fresh/predecessor migration or restore experiment was repeated. These new results and the previously verified privacy, safety, migration and clean-install results satisfy Gate A. Phase 1 may begin in a later task; no Phase 1 implementation is in this task. The restricted historical backup remains preserved pending owner retention decision.
 
@@ -98,13 +102,15 @@ Updated: 2026-12-05. Status vocabulary: NOT STARTED, IN PROGRESS, IMPLEMENTED, V
 ### Phase 5 - Adaptation
 
 - **Priority:** M/R / high. **Dependencies:** owner-approved ADR 0008: Gate A, Phases 1-2, Phase 3 infrastructure, Phase 4A and applicable consent/privacy/security for 5A/5B. Original 3-4 evidence and real-training prerequisites remain mandatory for 5C.
-- **Status:** 5A implemented and verified for Gate A engineering on 2026-12-06; 5B NOT STARTED (outside this task); 5C BLOCKED. Acoustic activation is prohibited without evidence; Gate B/C remain unverified.
+- **Status:** 5A VERIFIED for Gate A engineering; 5B VERIFIED for Gate A engineering of its labelled synthetic infrastructure, with evidence in [Phase 5B results](phase5b-results.md); 5C BLOCKED. Acoustic activation is prohibited; Gate B/C remain unverified.
 - **Completed:** cloud-safe JSON legacy demo; bounded approved-only ASR/reconstruction context; separate context-use/learning/history/cloud-context settings; versioned contextual review; correction creation/edit/forget; vocabulary/memory snapshot deletion; optional recording/pause/resume/cancel/playback and confirmed calibration references; separate revocable training consent; retention/account deletion integration; honest UI and safe baseline without personalization.
-- **Files/schema:** existing APIs/services/screens reused; new calibration API/page, migration `0016_phase5a`, explicit SQLite upgrade tool, correction/profile controls, regression tests and [results](phase5a-results.md). No dependency added, model downloaded or trainer/registry implemented.
+- **5B completed:** consent-aware private dataset manifests, typed configuration/checkpoint metadata, fixed subprocess test worker, guarded jobs, owner-scoped synthetic artifact registry, evaluation decision contract, revocation/deletion integration and baseline fallback. See [ADR 0009](decisions/0009-phase5b-test-lifecycle.md) and [lifecycle](phase5b-lifecycle.md). No neural trainer, model download, new product dependency or real ASR integration.
+- **Files/schema:** Phase 5A migration `0016_phase5a`; Phase 5B migration `0017_phase5b` adds dataset/job/model tables and a one-running-job partial unique index. Existing SQLite has a separate explicit upgrade tool. The v3 code/API/docs and targeted tests are listed in the Phase 5B report.
 - **Verification:** final full backend 217 passed, 1 skipped; after the narrow cloud-clarification privacy fix, affected backend 35 passed. Frontend 40 passed, TypeScript and production build passed. PostgreSQL 17 upgrade/consent/downgrade/re-upgrade passed with zero schema drift; SQLite migration fixture passed. Browser 16 passed. Exact scope and limits are in [Phase 5A results](phase5a-results.md).
-- **Evaluation:** zero new target recordings evaluated, zero trained models, no measured contextual ASR benefit. Prior Phase 4 real typical-speech results unchanged. Synthetic fixtures establish mechanics only.
-- **Limits:** saved completed references resume; unsaved audio does not persist. Stored reference correction requires removal/re-recording. No full training grant ledger/locking, speaker split preparation, training jobs, acoustic model registry or activation. Physical-device/screen-reader and backup/replica deletion proof remain Gate C work.
-- **Next:** 5B may proceed as a separately scoped Gate A engineering task using labelled test trainers only; it has not begun. 5C needs authorized target recordings, verified trainable checkpoint, appropriate compute, separate validation/final data and original evidence requirements. No Phase 6, push or deployment.
+- **5B verification:** focused backend/SQLite 20 passed; final full backend 238 passed, 1 skipped, including the final Phase 5A privacy fix; PostgreSQL 17 upgrade/check/downgrade/re-upgrade passed; direct Chromium 16 synthetic checks passed after a Windows path guard fix. No frontend source change or real acoustic benchmark. See [Phase 5B results](phase5b-results.md).
+- **Evaluation:** zero new target recordings evaluated, zero neural models trained, no measured contextual or acoustic ASR benefit. Synthetic fixtures test lifecycle and fail-closed decisions only. Prior Phase 4 real typical-speech results are unchanged.
+- **Limits:** 5B jobs use one local test process and no durable distributed queue or hard OS memory cap. There is no trusted real evaluator, trainable checkpoint validation run, acoustic export, active personalized provider or real promotion. Active storage cleanup is retryable; backup/replica deletion and physical-device/screen-reader proof remain Gate C work.
+- **Next for Phase 5C:** Obtain the exact [Phase 5C prerequisites](phase5c-prerequisites.md) before any real trainer or model activation. Phase 6 engineering proceeded independently under the accepted roadmap; no push or deployment.
 
 ### Phase 6 — Safety
 
@@ -117,29 +123,25 @@ Updated: 2026-12-05. Status vocabulary: NOT STARTED, IN PROGRESS, IMPLEMENTED, V
 
 ### Phase 7 — Streaming
 
-- **Priority:** M / medium. **Dependencies:** 1, 4, 6; provider streaming proof. **Status:** NOT STARTED.
-- **Completed tasks:** None in v3; prior v2/CLARIS code may be reusable.
-- **Remaining tasks:** All v3 requirements and phase acceptance checks.
-- **Files created or modified:** None for implementation; the phase plan exists.
-- **Tests executed and actual results:** None for this phase.
-- **Benchmark results:** None for this phase.
-- **Known limitations:** Acceptance not evaluated.
-- **Blocking issues:** Prerequisites and external needs in linked phase plan are not yet revalidated.
-- **Next recommended action:** Start only after Phase 0 direction and relevant safety gates are addressed.
-- **Acceptance criteria status:** NOT EVALUATED. See [phases/phase-07-streaming.md](phases/phase-07-streaming.md).
+- **Priority:** M / medium. **Dependencies:** 7A follows verified 6A and Phase 1/4 engineering under accepted ADR 0011; 7B requires 6B and authorized target-speaker evidence. **Status:** 7A IN PROGRESS; 7B BLOCKED.
+- **Implemented:** Purpose-scoped WebSocket tickets and owner/origin checks; versioned PCM chunk protocol; AudioWorklet capture; request-only bounded buffer; local overlapping-window provisional inference; manual pause/finalize/cancel; final transcript through existing ASR and reconstruction; batch/typing/board fallback. [ADR 0012](decisions/0012-phase7-streaming-transport.md) records the decision.
+- **Evidence:** Focused synthetic WebSocket suite **8 passed**; final sequential backend **271 passed, 1 skipped**; frontend **40 passed**; TypeScript and Next production build passed. Authenticated Chromium with synthetic microphone observed connection, recording, pause/resume, cancellation, batch-button restoration, failed finalization fallback and locked speech. A separate demo typed-message path spoke only after explicit confirmation, observed through a browser speech spy. No successful live final or partial was observed. The two-clip actual CPU probe attempted five incremental windows and two finals; all failed before inference with Windows Application Control WinError 4551 loading CTranslate2. No latency/WER/CER is available from this run. See [phase plan](phases/phase-07-streaming.md) and [build log](build-log.md).
+- **Known limits:** Native inference interruption, cross-worker admission and ticket replay, upstream WebSocket frame limit, missing-audio reconnection, provider/model availability and actual target-speaker behavior remain unverified. No audio is durably stored by this route.
+- **Runtime recovery, 2026-12-06:** Windows Code Integrity events 3033/3077 identify an enterprise-signing block on the unsigned `ctranslate2.dll`; the model checksum matches Phase 4. A pinned Docker Linux CPU INT8 environment loaded the same model and completed actual provisional windows and final recognition on two archived typical-speech clips. An authenticated Chromium synthetic-media workflow observed provisional ASR, pause/resume, final review, confirmation and exact confirmed browser speech; no physical microphone or audible playback was used. A finalization race was fixed by waiting for active native provisional work before final inference, with a bounded timeout. Ticket replay bookkeeping now expires entries without clearing unexpired tickets. Focused streaming tests **11 passed**; full backend **274 passed, 1 skipped**. See [runtime results](phase7a-runtime-results.md).
+- **Acceptance:** Phase 7A is **not fully verified**: physical-microphone latency, extended-pause behavior, cancellation timing, audible speech, original 50-session capacity, and stated live first-partial/final latency targets remain outstanding despite actual local inference and fixture browser final review. The four-connection per-process cap remains protective. Per accepted ADR 0013, distributed implementation is assigned to Phase 13 and the unchanged 50-session requirement to Phase 17 verification; reassignment satisfies no criterion. Phase 7B and all original target-speaker effectiveness criteria remain outstanding. Gate B/C remain NOT VERIFIED; Phase 5C remains BLOCKED. Phase 8 engineering subset is in progress; Phase 9 has not begun.
 
 ### Phase 8 — Languages
 
-- **Priority:** M / high. **Dependencies:** 3–4, 6. **Status:** NOT STARTED.
-- **Completed tasks:** None in v3; prior v2/CLARIS code may be reusable.
-- **Remaining tasks:** All v3 requirements and phase acceptance checks.
-- **Files created or modified:** None for implementation; the phase plan exists.
-- **Tests executed and actual results:** None for this phase.
-- **Benchmark results:** None for this phase.
-- **Known limitations:** Acceptance not evaluated.
-- **Blocking issues:** Prerequisites and external needs in linked phase plan are not yet revalidated.
-- **Next recommended action:** Start only after Phase 0 direction and relevant safety gates are addressed.
-- **Acceptance criteria status:** NOT EVALUATED. See [phases/phase-08-languages.md](phases/phase-08-languages.md).
+- **Priority:** M / high. **Dependencies:** 3–4 and 6; accepted ADR 0014 allows independently testable engineering to reuse the verified Phase 7 transport/privacy/confirmation subset. **Status:** IN PROGRESS, engineering subset only.
+- **Completed tasks:** Persistent English/Hindi/Hinglish preference in the communication page; Hinglish routes through ASR automatic detection; selection remains distinct from ASR-reported language; controls lock while recording/reconstruction is active; unknown language labels remain explicit.
+- **Remaining tasks:** Empirical English/Hindi/Hinglish recognition and meaning measures, code-switch and mixed-script quality, entity preservation, reconstruction safeguards, communication effort, correction burden, and TTS pronunciation evidence under authorized evaluation. No effectiveness claim or Gate B status follows from UI/routing work.
+- **Files created or modified:** `frontend/app/communicate/[sessionId]/page.tsx`, `frontend/lib/language.ts`, `frontend/tests/language.test.ts`, phase plan and related decision/criteria documentation. No database or new backend API change.
+- **Tests executed and actual results:** See Phase 8 build log; no user effectiveness test.
+- **Benchmark results:** None; no language-quality benchmark was run.
+- **Known limitations:** Hinglish auto detection is not a quality guarantee. Additional Indian languages remain unsupported by this communication selector absent suitable provider and evidence.
+- **Blocking issues:** Authorized held-out language and intended-message evidence for effectiveness acceptance.
+- **Next recommended action:** Continue only independently testable language engineering; plan empirical evaluation when suitable evidence is authorized and available.
+- **Acceptance criteria status:** Engineering subset implemented; Phase 8 overall and all effectiveness criteria NOT VERIFIED. See [phases/phase-08-languages.md](phases/phase-08-languages.md).
 
 ### Phase 9 — Speech
 
@@ -195,15 +197,15 @@ Updated: 2026-12-05. Status vocabulary: NOT STARTED, IN PROGRESS, IMPLEMENTED, V
 
 ### Phase 13 — Backend scale
 
-- **Priority:** M where measured / medium. **Dependencies:** 1, 7, 14, load evidence. **Status:** NOT STARTED.
+- **Priority:** M / critical for distributed streaming; medium for other scale work. **Dependencies:** 1, functional Phase 7A streaming, 14. **Status:** NOT STARTED.
 - **Completed tasks:** None in v3; prior v2/CLARIS code may be reusable.
-- **Remaining tasks:** All v3 requirements and phase acceptance checks.
+- **Remaining tasks:** Under accepted ADR 0013, distributed session coordination, global admission limits, cross-worker replay protection and cancellation coordination, horizontal scaling, plus remaining original Phase 13 requirements.
 - **Files created or modified:** None for implementation; the phase plan exists.
 - **Tests executed and actual results:** None for this phase.
 - **Benchmark results:** None for this phase.
 - **Known limitations:** Acceptance not evaluated.
-- **Blocking issues:** Prerequisites and external needs in linked phase plan are not yet revalidated.
-- **Next recommended action:** Start only after Phase 0 direction and relevant safety gates are addressed.
+- **Blocking issues:** Distributed coordination is not implemented; current supported boundary remains single-process with four connections.
+- **Next recommended action:** Implement bounded distributed coordination after prerequisites and applicable security/privacy review.
 - **Acceptance criteria status:** NOT EVALUATED. See [phases/phase-13-backend.md](phases/phase-13-backend.md).
 
 ### Phase 14 — Security
@@ -247,15 +249,15 @@ Updated: 2026-12-05. Status vocabulary: NOT STARTED, IN PROGRESS, IMPLEMENTED, V
 
 ### Phase 17 — QA
 
-- **Priority:** M / critical. **Dependencies:** Critical paths from all prior phases. **Status:** NOT STARTED.
+- **Priority:** M / critical. **Dependencies:** Critical paths from all prior phases; Phase 13 controls before distributed capacity verification. **Status:** NOT STARTED.
 - **Completed tasks:** None in v3; prior v2/CLARIS code may be reusable.
-- **Remaining tasks:** All v3 requirements and phase acceptance checks.
+- **Remaining tasks:** All v3 requirements and phase acceptance checks, including verification of the unchanged original 50 concurrent streaming sessions target and associated latency/reliability conditions after Phase 13.
 - **Files created or modified:** None for implementation; the phase plan exists.
 - **Tests executed and actual results:** None for this phase.
 - **Benchmark results:** None for this phase.
 - **Known limitations:** Acceptance not evaluated.
-- **Blocking issues:** Prerequisites and external needs in linked phase plan are not yet revalidated.
-- **Next recommended action:** Start only after Phase 0 direction and relevant safety gates are addressed.
+- **Blocking issues:** Phase 13 scale controls and a suitable load environment/workload are not yet available.
+- **Next recommended action:** Define representative active load and failure criteria, then verify after Phase 13 controls.
 - **Acceptance criteria status:** NOT EVALUATED. See [phases/phase-17-qa.md](phases/phase-17-qa.md).
 
 ### Phase 18 — CI/staging

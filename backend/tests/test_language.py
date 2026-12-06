@@ -1,5 +1,6 @@
 """Language detect: en/hi/hinglish + preservation (no auto-translate)."""
 from app.services import language_service as ls
+from app.services.asr_providers import _provider_language_hint
 
 
 def test_hindi_devanagari():
@@ -13,6 +14,12 @@ def test_hinglish_code_switch():
 
 def test_english():
     assert ls.detect_language("I need some water please")["language"] == "en"
+
+
+def test_hinglish_provider_hint_uses_auto_detection():
+    assert _provider_language_hint("hinglish") == "auto"
+    assert _provider_language_hint("hi") == "hi"
+    assert _provider_language_hint("en") == "en"
 
 
 def test_unsupported_latin_defaults_english():

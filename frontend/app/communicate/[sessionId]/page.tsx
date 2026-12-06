@@ -15,6 +15,7 @@ import { resolveAudioUrl, tapToSpeak, type Card } from "@/lib/cards";
 import { Recorder, toWav16kBlob, type MeterHandle } from "@/lib/audio";
 import { stageForStatus, statusTone, isBusyStatus, formatElapsed } from "@/lib/stages";
 import { CLIP_DATA, type ClipKey } from "@/lib/design-system";
+import { asrLanguageHint, COMMUNICATION_LANGUAGES, languageLabel } from "@/lib/language";
 
 type Suggestion = {
   suggestion_id: number; original_text: string; proposed_text: string; explanation: string;
@@ -41,6 +42,8 @@ export default function Workspace() {
   const [transcript, setTranscript] = useState("");
   const [typed, setTyped] = useState("");
   const [lang, setLang] = useState("en");
+  const [detectedLang, setDetectedLang] = useState<string | null>(null);
+  const languageTouched = useRef(false);
   const [clip, setClip] = useState<ClipKey>("A");
   const [clipLang, setClipLang] = useState<"en" | "hi">("en");
   const [sug, setSug] = useState<Suggestion | null>(null);
@@ -127,7 +130,7 @@ export default function Workspace() {
       if (version !== approvalVersion.current || controller.signal.aborted) return;
       setSug(s);
       setEdit(s.proposed_text);
-      setLang(language);
+      setDetectedLang(language);
       setStatus(s.abstained ? "The system is unsure — please check carefully." : "Review the suggestion. Nothing has been spoken.");
       if (s.needs_clarification) await loadQuestions(s.suggestion_id);
     } catch (e) {
@@ -190,8 +193,10 @@ export default function Workspace() {
         setDisplayName(me.display_name || me.email || "");
       } catch {}
       try {
-        const prefs = (await api.prefs()) as { tts_speed?: number };
+        const prefs = (await api.prefs()) as { tts_speed?: number; preferred_language?: string };
         if (typeof prefs.tts_speed === "number") setRate(prefs.tts_speed);
+        if (!languageTouched.current && ["en", "hi", "hinglish"].includes(prefs.preferred_language || ""))
+          setLang(prefs.preferred_language!);
       } catch {}
       try {
         const v = (await api.vocab()) as unknown[];
@@ -255,6 +260,15 @@ export default function Workspace() {
   }
 
   const clipClear = clipLang === "hi" ? CLIP_DATA[clip].clearHi : CLIP_DATA[clip].clearEn;
+  const languageHint = asrLanguageHint(lang);
+
+  function selectLanguage(next: "en" | "hi" | "hinglish") {
+    languageTouched.current = true;
+    setLang(next);
+    setDetectedLang(null);
+    void api.patchPrefs({ preferred_language: next }).catch(() =>
+      showToast("Language selected for this session, but the preference could not be saved."));
+  }
 
   async function record() {
     try {
@@ -298,8 +312,8 @@ export default function Workspace() {
         }
         try {
           const t = (audioId === null
-            ? await api.transcribeFile(Number(sessionId), wav, lang, cloudAsrForThisRecording, pauseTolerance)
-            : await api.transcribe(audioId, lang, cloudAsrForThisRecording)) as {
+            ? await api.transcribeFile(Number(sessionId), wav, languageHint, cloudAsrForThisRecording, pauseTolerance)
+            : await api.transcribe(audioId, languageHint, cloudAsrForThisRecording)) as {
               transcript_id: number; text_original: string; language: string;
               provider: string; model_version: string; fallback: boolean; uncertainty: AsrInfo["uncertainty"];
               audio_quality?: { advice?: string[] };
@@ -545,8 +559,8 @@ export default function Workspace() {
                 </div>
                 <div className="flex items-center gap-2 px-space-xs" role="group" aria-label="Language you will speak">
                   <span className="font-label-sm text-label-sm text-on-surface-variant">I speak:</span>
-                  {(["en", "hi"] as const).map((l) => (
-                    <button key={l} type="button" onClick={() => setLang(l)} aria-pressed={lang === l} className={`min-h-[48px] px-4 rounded-full font-semibold text-label-sm font-label-sm ${lang === l ? "bg-primary text-on-primary" : "bg-surface-container-high text-on-surface-variant"}`}>{l === "en" ? "English" : "हिन्दी"}</button>
+                  {COMMUNICATION_LANGUAGES.map(({ id, label }) => (
+                    <button key={id} type="button" onClick={() => selectLanguage(id)} disabled={recording || reconstructing} aria-pressed={lang === id} className={`min-h-[48px] px-4 rounded-full font-semibold text-label-sm font-label-sm disabled:opacity-50 ${lang === id ? "bg-primary text-on-primary" : "bg-surface-container-high text-on-surface-variant"}`}>{label}</button>
                   ))}
                 </div>
                 <Waveform analyser={analyser} active={recording} label={recording ? "Live microphone level" : "Sound level display"} />
@@ -616,7 +630,7 @@ export default function Workspace() {
             <article className="bg-surface-container-high rounded-xl p-space-lg flex flex-col gap-space-sm">
               <div className="flex items-center justify-between"><h2 className="font-label-lg text-label-lg font-bold text-primary">Suggested clearer message</h2>{sug && <span className="font-label-sm text-label-sm bg-primary/10 text-primary px-2.5 py-1 rounded-md font-bold">{sug.abstained ? "Unsure — check me" : `${sug.provider} · ${sug.meaning_risk} risk`}</span>}</div>
               <div className="flex items-center gap-space-xs bg-surface-container px-3 py-1 rounded-lg self-start" aria-label="Detected language">
-                <span className="font-label-sm text-label-sm text-on-surface-variant">Heard as: <strong className="text-on-surface">{lang === "hi" ? "हिन्दी" : lang === "hinglish" ? "Hinglish" : "English"}</strong></span>
+                <span className="font-label-sm text-label-sm text-on-surface-variant">ASR language: <strong className="text-on-surface">{languageLabel(detectedLang || lang)}</strong>{detectedLang && detectedLang !== lang ? <span> (selected: {languageLabel(lang)})</span> : null}</span>
               </div>
               <div className="bg-surface-container-lowest p-space-md rounded-lg min-h-[140px] font-body-xl text-body-xl text-on-surface">
                 {sug ? (

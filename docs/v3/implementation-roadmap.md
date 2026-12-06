@@ -15,23 +15,37 @@ flowchart LR
   E --> P5C
   P5A --> P5C
   P5B --> P5C
-  P1 --> P6[6 Semantic safety]
-  P4 --> P6
+  P1 --> P6A[6A Semantic engineering]
+  P4 --> P6A
+  P6A --> P7A[7A Streaming engineering] --> P7B[7B Target-speaker streaming]
+  P6A --> P6B[6B Semantic effectiveness] --> P7B
+  E --> P6B
+  E --> P7B
+  P7A --> P13[13 Scale and distributed streaming]
+  P6A --> P6[6 Semantic safety]
   P1 --> P14[14 Security]
-  P6 --> P7[7 Streaming] --> P13[13 Scale]
   P4 --> P8[8 Languages]
+  P6 --> P8
+  P7A -. verified engineering subset .-> P8
   P6 --> P9[9 TTS]
   P6 --> P10[10 Accessibility] --> P11[11 Offline]
   P10 --> P12[12 Boards and partner]
   P5C --> P15[15 MLOps]
   P13 --> P16[16 Observability]
   P14 --> P17[17 QA]
-  P16 --> P17 --> P18[18 CI and staging] --> P19[19 User pilot] -->|Gate C before public deployment| P20[20 Release]
+  P13 --> P17
+  P16 --> P17[17 QA and 50-session verification] --> P18[18 CI and staging] --> P19[19 User pilot] -->|Gate C before public deployment| P20[20 Release]
 ```
 
 Safety and privacy checks are continuous; do not postpone a discovered critical issue until Phase 14. Phase 3 data access and Phase 5 acoustic adaptation may remain `BLOCKED` while safe base communication progresses. Phase 7 streaming depends on verified provider capability or a truthful final-only path. Phase 19 needs real voluntary participants; no proxy data may be relabelled. Phase 18 production deployment and paid resources require authorization.
 
-**Pending owner decision, 2026-12-06:** [ADR 0011](decisions/0011-phase7-engineering-dependency-proposal.md) proposes splitting Phase 6A/6B and Phase 7A/7B for scheduling. The accepted `P6 → P7` dependency and every original acceptance criterion remain unchanged unless the owner approves it. No Phase 7 work has started.
+**Accepted owner decision, 2026-12-06:** [ADR 0011](decisions/0011-phase7-engineering-dependency-proposal.md) splits Phase 6A/6B and Phase 7A/7B for scheduling. Verified Phase 6A permits Phase 7A engineering. Phase 7B depends on Phase 6B and authorized target-speaker evidence. Every original Phase 6 and Phase 7 empirical criterion remains mandatory. Gate B and Gate C are unverified; Phase 5C remains blocked.
+
+**Phase 7A runtime checkpoint, 2026-12-06:** The Windows CTranslate2 signing-policy block was isolated; Docker Linux CPU INT8 completed actual incremental/final recognition and authenticated fixture-based browser review and confirmed speech. Physical-microphone latency, extended-pause behavior, cancellation timing and audible speech remain owner-assisted outstanding requirements. The original 50-session target and live latency targets remain unmet or unverified, so Phase 7A stays IN PROGRESS. See [measured results](phase7a-runtime-results.md) and [local Docker instructions](phase7a-local-docker.md).
+
+**Accepted owner decision, 2026-12-06:** [ADR 0013](decisions/0013-phase7-capacity-verification-proposal.md) assigns distributed streaming coordination/scalability implementation to Phase 13 and verification of the **unchanged** 50-concurrent-streaming-session requirement to Phase 17. Its load mix, latency thresholds, reliability and security requirements remain mandatory. No capacity criterion is satisfied by this reassignment; Gate C remains blocked until all applicable original criteria pass.
+
+**Accepted owner decision, 2026-12-06:** [ADR 0014](decisions/0014-phase8-engineering-entry.md) allows the independently testable Phase 8 engineering subset to reuse verified Phase 7 engineering components while Phase 7A retains its outstanding empirical requirements. Phase 8 engineering does not imply language effectiveness or Gate B evidence.
 
 ## Adopted readiness gates (ADR 0003)
 
@@ -43,7 +57,7 @@ The changed prerequisites and reasons are recorded in [ADR 0003](decisions/0003-
 
 For Phase 4, the owner approved [ADR 0007](decisions/0007-phase4-asr-provider-routing-and-evidence.md): **4A** can verify provider engineering and a real typical-speech local baseline after Phase 2 audio and Phase 3 infrastructure under Gate A; **4B** retains the original measured routing, atypical/multilingual model comparison and held-out uncertainty calibration requirements. 4B depends on lawful target-speaker access and appropriate splits, and remains a Gate B requirement. Phase 5 adaptation remains separate and cannot infer effectiveness from 4A.
 
-**Accepted 2026-12-06:** The owner approved [ADR 0008](decisions/0008-phase5-personalization-milestones-proposal.md). 5A calibration/contextual engineering and 5B adaptation infrastructure are independently permitted after Gate A, Phases 1-2, Phase 3 infrastructure and 4A, subject to applicable consent/privacy/security verification. This task implements only 5A. 5B may use explicitly labelled test trainers only while real prerequisites remain unmet. 5C retains original Phases 3-4 evidence, authorized target recordings, a verified trainable checkpoint, appropriate compute and separate validation/final evaluation datasets. Acoustic activation without required evaluation remains prohibited; Gates B/C remain unverified.
+**Accepted 2026-12-06:** The owner approved [ADR 0008](decisions/0008-phase5-personalization-milestones-proposal.md). 5A calibration/contextual engineering and 5B adaptation infrastructure are independently permitted after Gate A, Phases 1-2, Phase 3 infrastructure and 4A, subject to applicable consent/privacy/security verification. 5A is verified and 5B infrastructure is implemented with explicitly labelled synthetic execution under [ADR 0009](decisions/0009-phase5b-test-lifecycle.md). 5C retains original Phases 3-4 evidence, authorized target recordings, a verified trainable checkpoint, appropriate compute and separate validation/final evaluation datasets. Acoustic activation without required evaluation remains prohibited; Gates B/C remain unverified.
 
 | Phase | Class / priority | Prerequisites and dependencies | Existing components to reuse | Key delivery and test gate | Plan |
 |---|---|---|---|---|---|
@@ -54,17 +68,17 @@ For Phase 4, the owner approved [ADR 0007](decisions/0007-phase4-asr-provider-ro
 | 4 ASR | M/R / high | 2–3 evidence | ASRProvider, orchestration, Meta, Whisper | Measured routing, source labels, bounded outage behavior | [4](phases/phase-04-asr.md) |
 | 5 Adaptation | M/R / high | 3–4, consent, held-out data | Vocab, corrections, calibration schema | Optional calibration; train only if feasible; gated model promotion | [5](phases/phase-05-adaptation.md) |
 | 6 Safety | M / critical | Gate A, 1, 4 evidence as available | Guards, candidates, clarification, confirmation gate | Meaning/entity and injection regression suite, immutable provenance; Gate B claim evidence | [6](phases/phase-06-safety.md) |
-| 7 Streaming | M / medium | 1, 4, 6; provider streaming proof | Recorder, ASR providers, session API | State machine, reconnect/dedupe, real mic and latency measures | [7](phases/phase-07-streaming.md) |
-| 8 Languages | M / high | 3–4, 6 | language_service, hints, multilingual UI | Separate en/hi/hinglish measures and critical-entity retention | [8](phases/phase-08-languages.md) |
+| 7 Streaming | M / medium | 7A: verified 6A, 1/4 engineering; 7B: 6B and target evidence | Recorder, ASR providers, session API | 7A transport/state/limits; 7B original target-speaker real mic and latency measures | [7](phases/phase-07-streaming.md) |
+| 8 Languages | M / high | 3–4, 6; independently testable engineering may reuse verified 7A transport/privacy/confirmation subset (ADR 0014) | language_service, hints, multilingual UI | Explicit en/hi/hinglish selection and routing engineering; separate language measures and critical-entity retention remain Gate B evidence | [8](phases/phase-08-languages.md) |
 | 9 Speech | M/O / high | 6, 8; voice-owner consent for banking | tts_service, browser speech, gate | Confirmed-only speech, truthful fallback, stop and locale checks | [9](phases/phase-09-speech.md) |
 | 10 Accessibility | M / critical | Gate A, 6, 9 | Workshop, board, design tokens | Keyboard/screen-reader/mobile checks toward WCAG 2.2 AA for Gate C | [10](phases/phase-10-accessibility.md) |
 | 11 Offline | M/R / medium | 10, 14 | Board, saved phrases, browser TTS | Authorized local data, offline basic use, safe sync/logout | [11](phases/phase-11-offline.md) |
 | 12 Partner | M/O / medium | 10, 11, 14 | Cards and tap-to-speak | No-ASR communication, confirmed-only revocable partner sharing | [12](phases/phase-12-partner.md) |
-| 13 Backend scale | M where measured / medium | 1, 7, 14, load evidence | FastAPI, Postgres, Compose | Durable jobs, replica consistency, private storage, load report | [13](phases/phase-13-backend.md) |
+| 13 Backend scale | M / medium | 1, 7A functional streaming, 14 | FastAPI, Postgres, Compose | Distributed session coordination, global limits/replay/cancellation, horizontal scaling, durable jobs, replica consistency, private storage | [13](phases/phase-13-backend.md) |
 | 14 Security | M / critical | Gate A; continuous | Auth, ownership queries, privacy API | Threat model, critical remediation, consent and deletion tests for Gate C | [14](phases/phase-14-security.md) |
 | 15 MLOps | M if models trained / medium | 3–5, 13 | Bench harness, model files | Reproducible versions, promotion/rollback and isolation | [15](phases/phase-15-mlops.md) |
 | 16 SRE | M / high | 1, 7, 13 | Trace IDs, healthz, logs | Privacy-safe metrics, readiness, runbooks, measured SLO | [16](phases/phase-16-sre.md) |
-| 17 QA | M / critical | Critical paths from all prior phases | Pytest/Vitest, scripts | E2E, AI, accessibility, security and load evidence | [17](phases/phase-17-qa.md) |
+| 17 QA | M / critical | Critical paths from all prior phases; Phase 13 distributed streaming controls for capacity test | Pytest/Vitest, scripts | E2E, AI, accessibility, security and unchanged 50-session capacity/load verification | [17](phases/phase-17-qa.md) |
 | 18 CI/staging | M / high | 13–17 | Docker, backup scripts | Green pipeline, staging smoke, migration/restore/rollback | [18](phases/phase-18-cicd.md) |
 | 19 Pilot | M for usefulness claims / high | 10, 14, 17–18; participants | Study harness, existing measures | Consented observations, task outcomes, transparent limits | [19](phases/phase-19-pilot.md) |
 | 20 Release | M / medium | 17–19 evidence; Gate C before public deployment | README/docs/demo | Truthful release and interview artifacts | [20](phases/phase-20-release.md) |

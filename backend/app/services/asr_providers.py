@@ -52,6 +52,11 @@ class ASRFailure(Exception):
         super().__init__(message)
 
 
+def _provider_language_hint(language_hint: str) -> str:
+    """Hinglish has no provider language ID in this contract; request auto detection."""
+    return "auto" if language_hint == "hinglish" else language_hint
+
+
 class ASRProvider(ABC):
     """Contract every speech recognizer must satisfy."""
 
@@ -137,8 +142,9 @@ class MetaASRProvider(ASRProvider):
         url = settings.META_BASE_URL.rstrip("/") + "/asr/transcribe"
         headers = {"Authorization": f"Bearer {settings.META_API_KEY}"}
         request_part = {"model": settings.META_ASR_MODEL, "audioEncoding": "WAV"}
-        if language_hint and language_hint != "auto":
-            request_part["language"] = language_hint
+        provider_language = _provider_language_hint(language_hint)
+        if provider_language and provider_language != "auto":
+            request_part["language"] = provider_language
         if keywords:
             request_part["keywords"] = keywords[:50]
         files = {"audio": ("audio.wav", wav, "audio/wav")}
