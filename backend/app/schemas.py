@@ -1,5 +1,6 @@
 """Pydantic request/response schemas (strict validation at the API boundary)."""
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, EmailStr, Field, field_validator
+from typing import Literal
 
 
 class RegisterIn(BaseModel):
@@ -71,7 +72,7 @@ class FeedbackIn(BaseModel):
     suggestion_id: int | None = None
     transcript_id: int | None = None
     final_text: str = Field(min_length=1, max_length=5000)
-    kind: str = Field(default="edit", max_length=24)
+    kind: Literal["edit", "accept", "reject"] = "edit"
     save: bool = True
 
 
@@ -144,6 +145,8 @@ class PreferencesIn(BaseModel):
     tts_voice: str | None = None
     tts_speed: float | None = None
     learning_enabled: bool | None = None
+    use_personalization: bool | None = None
+    cloud_personalization: bool | None = None
     save_rejections: bool | None = None
     use_history: bool | None = None
     audio_retention_days: int | None = Field(default=None, ge=1, le=365)
@@ -168,3 +171,38 @@ class SuggestionOut(BaseModel):
 
 class RestorationJobIn(BaseModel):
     beam: int = Field(default=5, ge=1, le=20)
+
+
+class PipelineDemoIn(BaseModel):
+    transcript: str = Field(min_length=1, max_length=5000)
+    allow_external_processing: bool = False
+
+
+class CorrectionEditIn(BaseModel):
+    corrected_text: str = Field(min_length=1, max_length=5000)
+    confirmed: bool = False
+
+
+class CorrectionCreateIn(CorrectionEditIn):
+    original_text: str = Field(min_length=1, max_length=500)
+
+
+class CalibrationIn(BaseModel):
+    audio_id: int
+    prompt_text: str = Field(default="", max_length=500)
+    reference_text: str = Field(min_length=1, max_length=500)
+    language: Literal["en", "hi", "hinglish"] = "en"
+    storage_consent: bool = False
+    reference_confirmed: bool = False
+    training_consent: bool = False
+
+    @field_validator("reference_text")
+    @classmethod
+    def nonblank(cls, value):
+        if not value.strip():
+            raise ValueError("Reference text must not be blank")
+        return value.strip()
+
+
+class TrainingConsentIn(BaseModel):
+    granted: bool

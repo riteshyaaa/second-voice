@@ -11,7 +11,7 @@ from ..services import audio_service
 router = APIRouter(prefix="/api/v1", tags=["settings-account"])
 
 EDITABLE = {"preferred_language", "output_language", "script", "tts_voice", "tts_speed",
-            "learning_enabled", "save_rejections", "use_history", "audio_retention_days",
+            "learning_enabled", "use_personalization", "cloud_personalization", "save_rejections", "use_history", "audio_retention_days",
             "font_scale", "reduced_motion", "high_contrast"}
 
 

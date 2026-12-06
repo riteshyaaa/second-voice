@@ -85,7 +85,7 @@ def confirm(body: schemas.ConfirmIn, user: models.User = Depends(current_user), 
 
 def _learn(db: Session, user_id: int, suggestion_id: int | None, transcript_id: int | None, final_text: str) -> None:
     prefs = db.query(models.UserPreference).filter(models.UserPreference.user_id == user_id).first()
-    if prefs and not prefs.learning_enabled:
+    if prefs and (not prefs.learning_enabled or not prefs.use_personalization):
         return
     original, suggested = "", ""
     if suggestion_id:
@@ -97,9 +97,11 @@ def _learn(db: Session, user_id: int, suggestion_id: int | None, transcript_id: 
         t = db.query(models.Transcript).filter(models.Transcript.id == transcript_id).first()
         if t:
             original = t.text_original
-    db.add(models.Correction(user_id=user_id, suggestion_id=suggestion_id, original_text=original,
+    correction = models.Correction(user_id=user_id, suggestion_id=suggestion_id, original_text=original,
                              suggested_text=suggested, corrected_text=final_text.strip(),
-                             kind="edit" if suggested and final_text.strip() != suggested else "accept"))
+                             kind="edit" if suggested and final_text.strip() != suggested else "accept")
+    db.add(correction)
+    db.flush()
     # Phase 6: did the user revert a personalization swap? If our applied
     # canonical is gone and the original variant is back, the suggestion —
     # not the user — was wrong. Record it so the dashboard can show
@@ -113,11 +115,13 @@ def _learn(db: Session, user_id: int, suggestion_id: int | None, transcript_id: 
                                             detail={"variant": swap["variant"], "canonical": swap["canonical"],
                                                     "suggestion_id": suggestion_id},
                                             provenance="user-correction"))
-    personalization_service.learn_correction_pattern(db, user_id, original or final_text, suggested, final_text.strip())
+    personalization_service.learn_correction_pattern(db, user_id, original or final_text, suggested, final_text.strip(), correction.id)
 
 
 @router.post("/feedback")
 def feedback(body: schemas.FeedbackIn, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
+    if not body.final_text.strip():
+        raise HTTPException(status_code=422, detail="Text must not be blank")
     if body.suggestion_id is not None:
         s = _owned_suggestion(db, user.id, body.suggestion_id)
         s.status = "rejected" if body.kind == "reject" else "edited"
@@ -127,11 +131,11 @@ def feedback(body: schemas.FeedbackIn, user: models.User = Depends(current_user)
                 db.add(models.LearningEvent(user_id=user.id, kind="rejection",
                                             detail={"suggestion_id": s.id, "text": s.proposed_text[:200]},
                                             provenance="user-consented"))
-        elif body.save:
+        elif body.save and body.kind == "edit" and body.final_text.strip() != s.proposed_text.strip():
             _learn(db, user.id, s.id, None, body.final_text)
         db.commit()
         return {"status": s.status}
-    if body.transcript_id is not None and body.save:
+    if body.transcript_id is not None and body.save and body.kind != "reject":
         from .reconstruction import _owned_transcript
         _owned_transcript(db, user.id, body.transcript_id)
         _learn(db, user.id, None, body.transcript_id, body.final_text)

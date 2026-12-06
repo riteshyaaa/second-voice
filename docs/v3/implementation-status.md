@@ -86,27 +86,25 @@ Updated: 2026-12-05. Status vocabulary: NOT STARTED, IN PROGRESS, IMPLEMENTED, V
 
 - **Priority:** M/R / high. **Dependencies:** Phases 2–3 engineering verified; target-speaker access unresolved. **Status:** 4A VERIFIED for engineering under Gate A after final regression; 4B BLOCKED on lawful target data and provider comparison. [ADR 0007](decisions/0007-phase4-asr-provider-routing-and-evidence.md) preserves every original criterion.
 - **Completed tasks:** Reused provider/registry, Meta HTTP, local Whisper, orchestration, Phase 2 normalization and Phase 3 scorer. Added typed capability/readiness, local-only CT2 loading, CPU INT8 model cache, bounded calls/circuit, opt-in fallback and consent-aware selection, routing reasons, original/secondary candidate text and model/audio provenance, structured differences and uncalibrated uncertainty. Application API and communication copy expose local provider identity while retaining confirmation/typing/board paths. No database migration, research restoration activation or model download.
-- **Remaining tasks:** 4B licensed atypical-speech model comparison, speaker-disjoint partitions, measured routing, held-out calibration, specialist/multilingual model evaluation, paired preprocessing benefits and regressions. Multi-worker hard native timeout isolation and verified conversion lineage remain engineering debt. Phase 5 adaptation is not started.
+- **Remaining tasks:** 4B licensed atypical-speech model comparison, speaker-disjoint partitions, measured routing, held-out calibration, specialist/multilingual model evaluation, paired preprocessing benefits and regressions. Multi-worker hard native timeout isolation and verified conversion lineage remain engineering debt. Phase 5A contextual engineering is verified separately; acoustic adaptation remains blocked.
 - **Files created or modified:** Existing backend provider/orchestration/uncertainty/API/health modules, focused tests, frontend communication copy, Phase 4 benchmark script, ADR 0007 and affected v3/API documentation. [Build log](build-log.md) records details.
 - **Tests executed and actual results:** Focused post-fix backend 37 passed; final full backend **202 passed, 1 skipped** in both isolated local-ASR and default environments. Isolated runtime `pip check` passed. Frontend TypeScript and production build passed. Authenticated Chromium 10/10 with synthetic microphone and speech spy. A real request-only local API call returned a Hindi transcript and `audio_retained:false`. See [build log](build-log.md).
 - **Benchmark results:** Final 10 paired archived FLEURS typical clips: 10/10 success each, no failures/empties, normalized WER 34/185 (18.38%), CER 66/996 (6.63%) in both conditions; 5 English and 5 Hindi. Model load 2.138 s; peak process working set 1,058,070,528 bytes. [Detailed report](phase4-baseline-results.md). No atypical-speech sample was evaluated.
 - **Known limitations:** Only one fresh real provider; Meta key unavailable. Exact upstream clip revision/speaker IDs and CT2 conversion provenance unknown. Word timestamps and segment log probabilities are not calibrated correctness; no streaming/N-best or robust Hinglish claim. Native inference can outlive request cancellation.
 - **Blocking issues:** Dataset registry still disables all atypical evaluation and third-party transfer. No authorized target-speaker manifest, multiple lawful provider outputs, held-out calibration set or external credentials.
-- **Next recommended action:** Obtain lawful target-speaker access and locked splits before 4B; independently harden native process cancellation for deployment. Do not start Phase 5 adaptation without its own consent and held-out evidence.
+- **Next recommended action:** Obtain lawful target-speaker access and locked splits before 4B; independently harden native process cancellation for deployment. Phase 5C acoustic work still requires its own consent and held-out evidence.
 - **Acceptance criteria status:** Phase 4A Gate A engineering criteria verified after final regression; original effectiveness criteria and Gate B/C not verified. See [phase plan](phases/phase-04-asr.md).
 
-### Phase 5 — Adaptation
+### Phase 5 - Adaptation
 
-- **Priority:** M/R / high. **Dependencies:** 3–4, consent, held-out data. **Status:** NOT STARTED.
-- **Completed tasks:** None in v3; prior v2/CLARIS code may be reusable.
-- **Remaining tasks:** All v3 requirements and phase acceptance checks.
-- **Files created or modified:** None for implementation; the phase plan exists.
-- **Tests executed and actual results:** None for this phase.
-- **Benchmark results:** None for this phase.
-- **Known limitations:** Acceptance not evaluated.
-- **Blocking issues:** Prerequisites and external needs in linked phase plan are not yet revalidated.
-- **Next recommended action:** Start only after Phase 0 direction and relevant safety gates are addressed.
-- **Acceptance criteria status:** NOT EVALUATED. See [phases/phase-05-adaptation.md](phases/phase-05-adaptation.md).
+- **Priority:** M/R / high. **Dependencies:** owner-approved ADR 0008: Gate A, Phases 1-2, Phase 3 infrastructure, Phase 4A and applicable consent/privacy/security for 5A/5B. Original 3-4 evidence and real-training prerequisites remain mandatory for 5C.
+- **Status:** 5A implemented and verified for Gate A engineering on 2026-12-06; 5B NOT STARTED (outside this task); 5C BLOCKED. Acoustic activation is prohibited without evidence; Gate B/C remain unverified.
+- **Completed:** cloud-safe JSON legacy demo; bounded approved-only ASR/reconstruction context; separate context-use/learning/history/cloud-context settings; versioned contextual review; correction creation/edit/forget; vocabulary/memory snapshot deletion; optional recording/pause/resume/cancel/playback and confirmed calibration references; separate revocable training consent; retention/account deletion integration; honest UI and safe baseline without personalization.
+- **Files/schema:** existing APIs/services/screens reused; new calibration API/page, migration `0016_phase5a`, explicit SQLite upgrade tool, correction/profile controls, regression tests and [results](phase5a-results.md). No dependency added, model downloaded or trainer/registry implemented.
+- **Verification:** final full backend 217 passed, 1 skipped; after the narrow cloud-clarification privacy fix, affected backend 35 passed. Frontend 40 passed, TypeScript and production build passed. PostgreSQL 17 upgrade/consent/downgrade/re-upgrade passed with zero schema drift; SQLite migration fixture passed. Browser 16 passed. Exact scope and limits are in [Phase 5A results](phase5a-results.md).
+- **Evaluation:** zero new target recordings evaluated, zero trained models, no measured contextual ASR benefit. Prior Phase 4 real typical-speech results unchanged. Synthetic fixtures establish mechanics only.
+- **Limits:** saved completed references resume; unsaved audio does not persist. Stored reference correction requires removal/re-recording. No full training grant ledger/locking, speaker split preparation, training jobs, acoustic model registry or activation. Physical-device/screen-reader and backup/replica deletion proof remain Gate C work.
+- **Next:** 5B may proceed as a separately scoped Gate A engineering task using labelled test trainers only; it has not begun. 5C needs authorized target recordings, verified trainable checkpoint, appropriate compute, separate validation/final data and original evidence requirements. No Phase 6, push or deployment.
 
 ### Phase 6 — Safety
 
@@ -311,6 +309,7 @@ Updated: 2026-12-05. Status vocabulary: NOT STARTED, IN PROGRESS, IMPLEMENTED, V
 | Audio quality and derivatives | Yes | IMPLEMENTED in v2; atypical-speech validation pending |
 | Meta ASR and conditional Whisper | Yes | IMPLEMENTED in v2; historical typical-speech live benchmarks only |
 | CLARIS speech-to-unit evidence | Yes | IMPLEMENTED as research; no waveform claim |
-| Acoustic adaptation | Calibration table only | NOT STARTED; UI copy is not evidence |
+| Phase 5A contextual personalization and calibration | Yes | VERIFIED for Gate A engineering; no target-speaker benefit claim |
+| Acoustic adaptation | No | BLOCKED; no model training or activation |
 | Streaming, PWA, partner mode | No | NOT STARTED |
 | Public production readiness | No | BLOCKED by critical findings and unverified deployment |

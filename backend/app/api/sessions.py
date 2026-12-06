@@ -117,6 +117,7 @@ def revoke_audio_storage(session_id: int, audio_id: int, user: models.User = Dep
         audio_service.revoke_audio(audio.file_path)
         audio.file_path = ""
         audio.consent_stored = False
+        audio_service.revoke_calibration(db, audio.id)
         db.commit()
     except OSError:
         db.rollback()

@@ -1,10 +1,9 @@
 """Evaluation endpoints: WER/CER + guard checks + pipeline comparison demo."""
 from fastapi import APIRouter, Depends
 
-from .. import models
+from .. import models, schemas
 from ..core.deps import current_user
 from ..services import evaluation_service, reconstruction_service
-from ..services.personalization_service import vocab_map
 from sqlalchemy.orm import Session
 from ..core.database import get_db
 
@@ -76,13 +75,21 @@ def interaction(user: models.User = Depends(current_user), db: Session = Depends
 
 
 @router.post("/pipeline-demo")
-async def pipeline_demo(transcript: str, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
+async def pipeline_demo(body: schemas.PipelineDemoIn, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
     """The hackathon demo: same sample through 4 pipelines side by side."""
-    vocab = vocab_map(db, user.id)
+    from ..core.config import settings
+    from ..services.personalization_service import context_allowed, retrieve_context
+    transcript = body.transcript
+    cloud = bool(settings.META_API_KEY) and body.allow_external_processing
+    vocab = retrieve_context(db, user.id, transcript, "en")["vocab_map"] if context_allowed(db, user.id, cloud) else {}
     rules = reconstruction_service.rules_only_suggestion(transcript, {})
     personal = reconstruction_service.rules_only_suggestion(transcript, vocab)
-    spark_out, status = await reconstruction_service.suggest(transcript, vocab, [], "en", "")
-    context_heavy = dict(personal)
+    # No provider call without per-request cloud permission. Default is local rules.
+    if cloud:
+        spark_out, _ = await reconstruction_service.suggest(transcript, vocab, [], "en", "")
+    else:
+        spark_out = {**personal, "provider": "local-context-rules"}
+    context_heavy = dict(rules)
     return {
         "original": transcript,
         "baseline_asr": {"text": transcript, "note": "raw transcript, untouched"},

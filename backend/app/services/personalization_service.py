@@ -5,6 +5,8 @@ Rejections are stored ONLY when user_preferences.save_rejections is true and
 never become automatic negative rules — they are shown for review.
 """
 import re
+import hashlib
+import json
 from collections import Counter
 
 from sqlalchemy.orm import Session
@@ -18,30 +20,78 @@ def normalize_term(term: str) -> str:
     return re.sub(r"\s+", " ", term.strip().lower())
 
 
+def context_allowed(db: Session, user_id: int, cloud: bool = False) -> bool:
+    prefs = db.get(models.UserPreference, user_id)
+    return (prefs is None or prefs.use_personalization) and (not cloud or bool(prefs and prefs.cloud_personalization))
+
+
+def approved_corrections(db: Session, user_id: int):
+    return db.query(models.Correction).filter(
+        models.Correction.user_id == user_id, models.Correction.provenance == "user-approved",
+        models.Correction.kind.in_(["edit", "accept"])).order_by(models.Correction.id.desc()).limit(256).all()
+
+
+def approved_vocab(db: Session, user_id: int):
+    return db.query(models.VocabularyEntry).filter(
+        models.VocabularyEntry.user_id == user_id, models.VocabularyEntry.status == "approved",
+        models.VocabularyEntry.source == "user-approved").order_by(
+        models.VocabularyEntry.times_used.desc(), models.VocabularyEntry.id.desc()).limit(256).all()
+
+
+def bounded_terms(terms):
+    result, seen, size = [], set(), 0
+    for term in terms:
+        term = " ".join(term.split())[:200]
+        if not term or term.casefold() in seen or size + len(term) > 1000:
+            continue
+        result.append(term)
+        seen.add(term.casefold())
+        size += len(term)
+        if len(result) == 20:
+            break
+    return result
+
+
+def asr_vocabulary(db: Session, user_id: int, language: str, keywords: list[str], cloud: bool = False):
+    """Bounded deterministic biasing, not measured acoustic adaptation.
+
+    Before a transcript exists, rank by selected language, explicit keyword
+    overlap, then approved use count and recency. Never infer words from audio.
+    """
+    explicit = bounded_terms(keywords)
+    if not context_allowed(db, user_id, cloud):
+        return explicit
+    tokens = set(" ".join(explicit).casefold().split())
+    entries = [e for e in approved_vocab(db, user_id)
+               if language == "auto" or _lang_match(e.language, language)]
+    entries.sort(key=lambda e: (-len(set(e.normalized.split()) & tokens), -e.times_used, -e.id))
+    return bounded_terms(explicit + [e.term for e in entries])
+
+
 def vocab_map(db: Session, user_id: int) -> dict[str, str]:
     """Approved spellings as {variant -> canonical}.
 
     Covers the core example: user corrects "Arav" → "Aarav" ten times; the
     correction rows yield alias {"arav": "Aarav"} so the next "Arav" is
     offered as "Aarav" — still rejectable by the user."""
-    entries = db.query(models.VocabularyEntry).filter(models.VocabularyEntry.user_id == user_id).all()
+    entries = approved_vocab(db, user_id)
+    if not context_allowed(db, user_id):
+        return {}
     mapping = {e.normalized: e.term for e in entries}
-    for c in db.query(models.Correction).filter(models.Correction.user_id == user_id).all():
+    for c in approved_corrections(db, user_id):
         o, n = (c.original_text or "").split(), (c.corrected_text or "").split()
         if len(o) == len(n):
             for a, b in zip(o, n):
                 if a.lower() != b.lower() and len(a) > 1:
                     mapping.setdefault(a.lower(), b)
-    for e in db.query(models.LearningEvent).filter(
-            models.LearningEvent.user_id == user_id, models.LearningEvent.kind == "correction").all():
-        d = e.detail or {}
-        if d.get("from") and d.get("to"):
-            mapping.setdefault(str(d["from"]).lower(), str(d["to"]))
     return mapping
 
 
 def upsert_vocab(db: Session, user_id: int, term: str, language: str, category: str = "word") -> models.VocabularyEntry:
     norm = normalize_term(term)
+    if not norm:
+        from fastapi import HTTPException
+        raise HTTPException(422, "Vocabulary must not be blank")
     existing = (
         db.query(models.VocabularyEntry)
         .filter(models.VocabularyEntry.user_id == user_id, models.VocabularyEntry.normalized == norm)
@@ -57,7 +107,7 @@ def upsert_vocab(db: Session, user_id: int, term: str, language: str, category: 
     return entry
 
 
-def learn_correction_pattern(db: Session, user_id: int, original: str, suggested: str, corrected: str) -> None:
+def learn_correction_pattern(db: Session, user_id: int, original: str, suggested: str, corrected: str, correction_id: int | None = None) -> None:
     """Record reusable correction patterns (word-level swaps seen repeatedly)."""
     o, c = original.lower().split(), corrected.lower().split()
     if len(o) == len(c):
@@ -66,9 +116,9 @@ def learn_correction_pattern(db: Session, user_id: int, original: str, suggested
             if frm in STOP or to in STOP:
                 continue
             db.add(models.LearningEvent(user_id=user_id, kind="correction",
-                                        detail={"from": frm, "to": to, "context": corrected[:200]}))
+                                        detail={"from": frm, "to": to, "context": corrected[:200], "correction_id": correction_id}))
     # pattern: repeated user phrasing
-    db.add(models.LearningEvent(user_id=user_id, kind="pattern", detail={"phrase": corrected[:200]}))
+    db.add(models.LearningEvent(user_id=user_id, kind="pattern", detail={"phrase": corrected[:200], "correction_id": correction_id}))
 
 
 def recognition_patterns(db: Session, user_id: int, limit: int = 20) -> list[dict]:
@@ -80,6 +130,8 @@ def recognition_patterns(db: Session, user_id: int, limit: int = 20) -> list[dic
     readings is flagged ambiguous (candidate for clarification, Phase 8).
     No audio analysis, no medical inference — just counted user edits.
     """
+    if not context_allowed(db, user_id):
+        return []
     counts: dict[tuple[str, str], dict] = {}
 
     def valid(frm: str, to: str) -> bool:
@@ -104,14 +156,14 @@ def recognition_patterns(db: Session, user_id: int, limit: int = 20) -> list[dic
         if source not in e["sources"]:
             e["sources"].append(source)
 
-    for c in db.query(models.Correction).filter(models.Correction.user_id == user_id).all():
+    for c in approved_corrections(db, user_id):
         o, n = (c.original_text or "").split(), (c.corrected_text or "").split()
         if len(o) == len(n):
             for a, b in zip(o, n):
                 if a.lower() != b.lower() and valid(a, b):
                     bucket(a, b, "correction")
     for e in db.query(models.LearningEvent).filter(
-            models.LearningEvent.user_id == user_id, models.LearningEvent.kind == "correction").all():
+            models.LearningEvent.user_id == user_id, models.LearningEvent.kind == "correction").order_by(models.LearningEvent.id.desc()).limit(256).all():
         d = e.detail or {}
         frm, to = str(d.get("from") or ""), str(d.get("to") or "")
         if not valid(frm, to):
@@ -133,25 +185,22 @@ PATTERN_HINT_LIMIT = 5
 
 
 def _lang_match(entry_lang: str, language: str) -> bool:
-    return entry_lang == language or entry_lang == "hinglish" or language == "hinglish"
+    mixed = {"en", "hi", "hinglish"}
+    return entry_lang == language or ("hinglish" in (entry_lang, language) and entry_lang in mixed and language in mixed)
 
 
 def retrieve_context(db: Session, user_id: int, transcript: str, language: str,
                      use_history: bool = True) -> dict:
-    """Relevance-scored personal context for one transcript (Phase 6).
+    """Bounded, approved-only contextual retrieval. These rules are uncalibrated.
 
-    Deterministic approved swaps (vocab_map) are NOT subsetted — every
-    user-saved spelling keeps applying (the "correct 10 times" guarantee).
-    What IS scored and capped is the LLM context: which canonicals, past
-    phrases, and pattern hints earn a slot in the prompt. Scoring:
-    approved-correction patterns triggered by transcript tokens first,
-    then token overlap, then language match, then recency. Provisional
-    entries stay usable but are marked. Returns full provenance
-    (context_used) so the user can see why each item was included.
+    The candidate pool is capped at 256 rows per source. A relevant subset
+    reaches reconstruction; original ASR evidence is never modified.
     """
+    if not context_allowed(db, user_id):
+        return {"vocab_map": {}, "spark_vocabulary": [], "history": [], "pattern_hints": [], "context_used": []}
     toks = set(transcript.lower().split())
     vocab_map_full = vocab_map(db, user_id)
-    entries = db.query(models.VocabularyEntry).filter(models.VocabularyEntry.user_id == user_id).all()
+    entries = approved_vocab(db, user_id)
     patterns = recognition_patterns(db, user_id, limit=50)
 
     scored: dict[str, tuple[float, str, str]] = {}  # canonical -> (score, reason, kind)
@@ -174,12 +223,13 @@ def retrieve_context(db: Session, user_id: int, transcript: str, language: str,
         if e.term not in scored or scored[e.term][0] < score:
             scored[e.term] = (score, reason, "vocabulary")
     ranked = sorted(scored.items(), key=lambda kv: -kv[1][0])[:VOCAB_CONTEXT_LIMIT]
-    spark_vocabulary = [term for term, _ in ranked]
+    spark_vocabulary = bounded_terms([term for term, _ in ranked])
     for term, (score, reason, kind) in ranked:
         used.append({"kind": kind, "ref": term, "score": round(score, 1), "reason": reason})
 
     history: list[str] = []
-    if use_history:
+    prefs = db.get(models.UserPreference, user_id)
+    if use_history and (prefs is None or prefs.use_history):
         cands = db.query(models.ApprovedMessage).filter(
             models.ApprovedMessage.user_id == user_id).order_by(
             models.ApprovedMessage.id.desc()).limit(20).all()
@@ -191,13 +241,29 @@ def retrieve_context(db: Session, user_id: int, transcript: str, language: str,
             score = 10 * overlap + (20 if m.language == language else 0) + max(0, 10 - i)
             hscored.append((score, m.final_text))
         hscored.sort(key=lambda t: -t[0])
-        history = [t for _, t in hscored[:HISTORY_CONTEXT_LIMIT]]
+        history = [t[:500] for _, t in hscored[:HISTORY_CONTEXT_LIMIT]]
         for h in history:
             used.append({"kind": "history", "ref": h[:80], "score": None,
                          "reason": "your approved phrase resembles this transcript"})
 
+    # Explicitly saved phrases are separate from communication history.
+    phrases = db.query(models.CommMemory).filter(
+        models.CommMemory.user_id == user_id, models.CommMemory.kind == "phrase",
+        models.CommMemory.provenance == "user-approved", models.CommMemory.source == "user-approved"
+    ).order_by(models.CommMemory.id.desc()).limit(256).all()
+    phrases = sorted((m for m in phrases if _lang_match(m.language, language)
+                      and set(m.content.lower().split()) & toks),
+                     key=lambda m: (-len(set(m.content.lower().split()) & toks), -m.id))[:5]
+    for phrase in phrases:
+        if len(history) >= 5:
+            break
+        history.append(phrase.content[:500])
+        used.append({"kind": "saved_phrase", "ref": phrase.id, "score": None,
+                     "reason": "your approved phrase overlaps this transcript"})
+
     hints = [f"{p['from']}→{p['to']} ({p['count']}×)" for p in patterns[:PATTERN_HINT_LIMIT] if p["from"] in toks]
-    return {"vocab_map": vocab_map_full, "spark_vocabulary": spark_vocabulary,
+    relevant_map = {k: v for k, v in vocab_map_full.items() if k in toks and v in spark_vocabulary}
+    return {"vocab_map": relevant_map, "spark_vocabulary": spark_vocabulary,
             "history": history, "pattern_hints": hints, "context_used": used}
 
 
@@ -264,7 +330,20 @@ def review(db: Session, user_id: int) -> dict:
                                  "note": "derived from your saved corrections; "
                                          "nothing is stored or trained separately"}
                                 for i, p in enumerate(patterns)],
+        "profile_schema_version": 1,
+        "profile_revision": hashlib.sha256(json.dumps({
+            "vocab": [(v.id, v.version, v.status) for v in vocab],
+            "memory": [(m.id, m.version) for m in mem],
+            "corrections": [(c.id, c.corrected_text, c.provenance) for c in corrections],
+            "preferences": {key: getattr(db.get(models.UserPreference, user_id), key, None)
+                            for key in ("use_personalization", "learning_enabled", "cloud_personalization",
+                                        "use_history", "preferred_language")},
+        }, sort_keys=True, ensure_ascii=False).encode()).hexdigest(),
+        "acoustic_model_trained": False,
         "correction_ids": sorted(corr_ids),
+        "corrections": [{"id": c.id, "original_text": c.original_text,
+                         "corrected_text": c.corrected_text, "provenance": c.provenance,
+                         "actions": ["edit", "delete"]} for c in corrections],
         "suggestion_stats": {k: stats[k] for k in (
             "suggestions_total", "suggestions_accepted", "suggestions_rejected",
             "acceptance_rate", "false_personalizations", "unwanted_rate")},
@@ -272,11 +351,14 @@ def review(db: Session, user_id: int) -> dict:
                                "consent_granted": c.consent_granted,
                                "status": c.status} for c in clips],
         "calibration_note": "Consent-gated calibration storage only; "
-                            "no collection or adaptation flow exists yet.",
+                            "reference confirmation and training consent are separate. No acoustic model has been trained.",
     }
 
 
 def recent_approved(db: Session, user_id: int, limit: int = 10) -> list[str]:
+    prefs = db.get(models.UserPreference, user_id)
+    if not context_allowed(db, user_id) or (prefs and not prefs.use_history):
+        return []
     rows = (
         db.query(models.ApprovedMessage)
         .filter(models.ApprovedMessage.user_id == user_id)

@@ -83,3 +83,27 @@ Phase 4 configuration may select `PRIMARY_ASR_PROVIDER=local-whisper` with a com
 # Phase 3 research dataset tools
 
 Phase 3 adds no HTTP endpoint or schema migration. Dataset registry, private manifest validation, split/leakage checks and ASR benchmarking run offline through `backend/scripts/phase3_dataset.py` and `backend/scripts/phase3_benchmark.py`. Research corpus audio and reference transcripts are not uploaded to the application API by these tools. See [dataset registry](v3/dataset-registry.md) and [evaluation method](v3/evaluation-methodology.md).
+
+## Phase 5A contextual personalization and optional calibration (2026-12-06)
+
+All routes below require authentication and scope records to the current user. They do not create a training job or acoustic model. See [verification and setup](v3/phase5a-results.md) and accepted [ADR 0008](v3/decisions/0008-phase5-personalization-milestones-proposal.md).
+
+| Route | Contract |
+|---|---|
+| `GET/PATCH /api/v1/preferences` | Adds `use_personalization` (default true, preserves existing contextual behavior) and `cloud_personalization` (default false). Existing `learning_enabled` controls new explicit correction saves; `use_history` separately controls approved-message context. Turning off profile use excludes all stored personalization from recognition/reconstruction without disabling baseline communication. |
+| `GET /api/v1/personalization/review` | Adds `profile_schema_version`, `profile_revision` (content/permission fingerprint), `acoustic_model_trained: false`, and owned correction rows/actions. Existing vocabulary/memory/revision review remains compatible. |
+| `POST /api/v1/personalization/corrections` | `{original_text, corrected_text, confirmed: true}` stores an explicitly confirmed contextual spelling pair. Both texts must be non-empty; learning and contextual use must be enabled. No audio/acoustic learning. |
+| `PATCH /api/v1/personalization/corrections/{id}` | `{corrected_text, confirmed: true}` replaces the owned correction, removing stale derived learning events. No original source transcript is changed. |
+| `DELETE /api/v1/personalization/corrections/{id}` | Removes the owned correction and matching derived/legacy events. Independently approved history or other entries remain separate sources. Unknown/foreign IDs return 404. |
+| `POST /api/v1/evaluation/pipeline-demo` | Validated JSON `{transcript, allow_external_processing?: false}` replaces the legacy query parameter. Defaults to local text rules, even when a key exists. Cloud mode requires per-request permission; personal context additionally requires `cloud_personalization`. This is a supplied-text illustration, not a real ASR benchmark. |
+| `GET /api/v1/calibration` | Returns `{samples, limit: 100, note}` for the owner, after owner-scoped source expiry cleanup. Completed saved references can be reviewed on a later visit. |
+| `POST /api/v1/calibration` | `{audio_id, prompt_text?, reference_text, language: en|hi|hinglish, storage_consent: true, reference_confirmed: true, training_consent?: false}`. Uses an owned retained original uploaded through the existing storage-consented audio API. Stores SHA-256/reference confirmation and consent timestamp. Missing consent/confirmation: 403; foreign/missing recording: 404; revoked/expired: 410; duplicate checksum or 100-record limit: 409. References are limited to 500 characters; original audio limits still apply. |
+| `PATCH /api/v1/calibration/{id}/training-consent` | `{granted: boolean}`. Grant rechecks ownership, source retention, checksum and confirmed reference. Withdrawal retains independently authorized storage. Never starts training. |
+| `DELETE /api/v1/calibration/{id}` | Deletes the owned sample and revokes stored original/derivatives. Retryable storage failures remain visible. Separate communication transcripts/approvals are preserved. |
+
+Calibration responses include source audio ID, reference/prompt/language, checksum, storage/training choices, timestamps, status, `research_consent: false` and `acoustic_training: not_performed`. Historical generic consent does not grant training permission. Source storage withdrawal/expiry also clears reference/prompt/checksum and training permission. Account deletion covers these records. Export includes the contextual review; it is not a training manifest or consent grant.
+
+ASR now selects at most 20 approved hints/1,000 characters from bounded candidates using explicit keyword relevance, selected language, use count and recency. Reconstruction similarly bounds relevant context and excludes provisional/rejected/unconfirmed sources. Vocabulary/memory deletion clears its revision snapshots. Private-context preference never replaces the existing per-request permission to process audio or text externally. Original transcript and server-side confirmation contracts remain unchanged.
+Cloud clarification also rebuilds a candidate from the original transcript without saved personal mappings when cloud personal-context permission is absent, even if an earlier local suggestion used that mapping.
+
+Migration `0016_phase5a` extends existing tables only. PostgreSQL uses Alembic; existing SQLite requires the explicit migration command documented in the results. No new runtime/training dependency. Dataset preparation, training, model registry and activation endpoints are **not implemented** (future 5B); real acoustic adaptation remains blocked (5C).

@@ -1,5 +1,7 @@
 # Current system design (Phase 0 snapshot)
 
+**2026-12-06 Phase 5A implemented:** accepted [ADR 0008](decisions/0008-phase5-personalization-milestones-proposal.md) separates 5A/5B engineering from blocked 5C acoustic evidence. The existing modular services now provide bounded approved-only context, owner-scoped correction review/edit/forget, independent use/learning/history/cloud-context preferences, profile fingerprints and optional separately consented calibration references. `CalibrationClip` extends the original audio lifecycle; original retention/revocation clears dependent references and training permission. No training worker, model registry, adapter or acoustic activation exists. See [implementation/verification](phase5a-results.md); the remaining 5B/5C [design](phase5-personalization-design.md) is still prospective.
+
 See `../architecture.md` for the original design and `repository-audit.md` for deviations. The active architecture is a modular monolith with an optional inference sidecar.
 
 ```mermaid

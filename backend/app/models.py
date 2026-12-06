@@ -30,6 +30,8 @@ class UserPreference(Base):
     tts_voice: Mapped[str] = mapped_column(String(120), default="")
     tts_speed: Mapped[float] = mapped_column(Float, default=1.0)
     learning_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    use_personalization: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
+    cloud_personalization: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     save_rejections: Mapped[bool] = mapped_column(Boolean, default=False)
     use_history: Mapped[bool] = mapped_column(Boolean, default=True)
     audio_retention_days: Mapped[int] = mapped_column(Integer, default=30)
@@ -229,17 +231,22 @@ class LearningEvent(Base):
 
 
 class CalibrationClip(Base):
-    """Phase 7: consent-gated calibration storage (tables only).
+    """Phase 5A optional references; generic storage and training consent are separate.
 
-    A future calibration flow may invite the user to read fixed prompts
-    so future recognition can adapt to their voice. Nothing records,
-    adapts, or trains here: rows exist so consent and status have a
-    place to live, and consent_granted defaults to False.
+    No calibration record authorizes research, starts training or proves model
+    eligibility. Historical rows retain false training consent and no reference
+    confirmation. Source retention/revocation governs this dependent record.
     """
     __tablename__ = "calibration_clips"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     audio_id: Mapped[int | None] = mapped_column(ForeignKey("audio_assets.id", ondelete="SET NULL"), nullable=True)
+    reference_text: Mapped[str] = mapped_column(Text, default="", server_default="")
+    language: Mapped[str] = mapped_column(String(16), default="en", server_default="en")
+    checksum: Mapped[str] = mapped_column(String(64), default="", server_default="")
+    reference_confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    training_consent: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    consent_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     prompt_text: Mapped[str] = mapped_column(Text, default="")
     consent_granted: Mapped[bool] = mapped_column(Boolean, default=False)
     status: Mapped[str] = mapped_column(String(16), default="pending")  # pending|consented|recorded|released

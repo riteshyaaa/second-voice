@@ -1,0 +1,92 @@
+/* Extension of the existing Gate A smoke harness. Synthetic mic/text only. */
+const assert = require('node:assert/strict');
+exports.run = async ({ page, check, api }) => {
+  await check('5A real vocabulary controls and confirmed text variant', async () => {
+    await page.goto('/vocabulary');
+    await page.getByRole('heading', { name: 'Personal vocabulary', exact: true }).waitFor();
+    assert.equal(await page.getByText(/Model Dual-Vocal|Engine Synced/).count(), 0);
+    await page.getByLabel('Word, name, place or phrase', { exact: true }).fill('Aarav');
+    await page.getByLabel('Optional recognition spelling to correct').fill('Arav');
+    await page.getByRole('button', { name: 'Confirm and save wording' }).click();
+    await page.getByText('Saved your approved wording.').waitFor();
+    const review = await (await api(page, '/api/v1/personalization/review')).json();
+    assert.ok(review.corrections.some(c => c.original_text === 'Arav' && c.corrected_text === 'Aarav'));
+    assert.equal(review.acoustic_model_trained, false);
+  });
+  await check('5A correction review edit and forget', async () => {
+    await page.goto('/learn');
+    const review = await (await api(page, '/api/v1/personalization/review')).json();
+    const correction = review.corrections.find(c => c.original_text === 'Arav');
+    await page.getByRole('button', { name: `Edit correction ${correction.id}`, exact: true }).click();
+    await page.getByLabel('Confirmed correction text').fill('Arun');
+    await page.getByRole('button', { name: 'Confirm correction edit' }).click();
+    await page.getByText('Correction updated.').waitFor();
+    await page.getByRole('button', { name: `Remove correction ${correction.id}`, exact: true }).click();
+    await page.getByText('Correction and derived learning events removed.').waitFor();
+    const after = await (await api(page, '/api/v1/personalization/review')).json();
+    assert.ok(!after.corrections.some(c => c.id === correction.id));
+    await page.getByRole('button', { name: 'Compare', exact: true }).click();
+    await page.getByText('4 · Personalized (local-context-rules)', { exact: true }).waitFor();
+  });
+  await check('5A optional recording pause resume discard', async () => {
+    await page.goto('/calibration');
+    await page.getByRole('heading', { name: 'Optional speaker calibration' }).waitFor();
+    assert.equal(await page.getByRole('button', { name: 'Save confirmed reference' }).isDisabled(), true);
+    await page.getByRole('button', { name: 'Record phrase', exact: true }).click();
+    await page.getByRole('button', { name: 'Pause', exact: true }).click();
+    await page.getByText(/Recording: paused/).waitFor();
+    await page.getByRole('button', { name: 'Resume', exact: true }).click();
+    await page.getByRole('button', { name: 'Discard unsaved recording' }).click();
+    await page.getByText('Unsaved recording discarded.').waitFor();
+    assert.equal((await (await api(page, '/api/v1/calibration')).json()).samples.length, 0);
+  });
+  await check('5A playback reference consent persistence revocation deletion', async () => {
+    await page.getByRole('combobox', { name: /^Language/ }).selectOption('hi');
+    await page.getByRole('button', { name: 'Record phrase', exact: true }).click();
+    await page.waitForTimeout(850);
+    await page.getByRole('button', { name: 'Stop and review' }).click();
+    await page.locator('audio').waitFor();
+    assert.ok(await page.locator('audio').getAttribute('src'));
+    await page.locator('audio').evaluate(a => a.play());
+    await page.getByLabel('What I actually said').fill('मुझे पानी चाहिए');
+    const training = page.getByRole('checkbox', { name: /Separately allow this sample/ });
+    assert.equal(await training.isChecked(), false);
+    await page.getByRole('checkbox', { name: /I have reviewed/ }).check();
+    assert.equal(await page.getByRole('button', { name: 'Save confirmed reference' }).isDisabled(), true);
+    await page.getByRole('checkbox', { name: /Keep this recording/ }).check();
+    await training.check();
+    await page.getByRole('button', { name: 'Save confirmed reference' }).click();
+    await page.getByText(/Reference saved. You can return later/).waitFor();
+    await page.reload();
+    await page.getByRole('heading', { name: 'Saved progress: 1 references' }).waitFor();
+    await page.getByRole('button', { name: /Withdraw training permission/ }).click();
+    await page.getByText(/Training permission withdrawn/).waitFor();
+    const sample = (await (await api(page, '/api/v1/calibration')).json()).samples[0];
+    assert.equal(sample.reference_text, 'मुझे पानी चाहिए');
+    assert.equal(sample.training_consent, false);
+    assert.equal(sample.storage_consent, true);
+    await page.getByRole('button', { name: /Remove sample .* and recording/ }).click();
+    await page.getByText('Sample and retained recording removed.').waitFor();
+    assert.equal((await (await api(page, '/api/v1/calibration')).json()).samples.length, 0);
+  });
+  await check('5A labelled keyboard controls and narrow calibration layout', async () => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.getByRole('button', { name: 'Record phrase', exact: true }).focus();
+    await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Discard unsaved recording');
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+    await page.setViewportSize({ width: 1280, height: 720 });
+  });
+  await check('5A opt-out persists and baseline manual communication remains', async () => {
+    await page.goto('/learn');
+    await page.getByRole('checkbox', { name: 'Use my saved contextual profile', exact: true }).click();
+    await page.getByText('Preference saved.').waitFor();
+    await page.reload();
+    assert.equal(await page.getByRole('checkbox', { name: 'Use my saved contextual profile', exact: true }).isChecked(), false);
+    await page.goto('/communicate');
+    await page.getByRole('textbox', { name: 'Type your sentence' }).fill('Please wait');
+    await page.getByRole('button', { name: 'Understand', exact: true }).click();
+    await page.getByRole('button', { name: 'Accept suggestion', exact: true }).waitFor();
+    assert.equal(await page.getByRole('button', { name: 'Speak (locked until confirmed)' }).isDisabled(), true);
+  });
+};

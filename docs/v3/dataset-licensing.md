@@ -1,5 +1,7 @@
 # Phase 3 dataset access and licensing review
 
+**Phase 5 planning review, 2026-12-05:** No project dataset permission changed. Existing FLEURS engineering evaluation permission does not authorize training in this registry; target-speaker access remains blocked. Future personal calibration requires independently recorded storage, training/evaluation and research purposes with current revocation checks, not a blanket grant inferred from communication use. Model checkpoint licenses and data-use permission are separate. [Model research](phase5-adaptation-methodology.md) records declared checkpoint licenses and hashes; [privacy/lifecycle design](phase5-personalization-design.md) covers proposed sample/grant lineage. Neither creates a dataset, captures consent or permits cloud transfer. ADR 0008 is now accepted for independent 5A/5B engineering. Phase 5A captures separate per-sample storage/reference/training choices; 5B has not begun.
+
 Reviewed 2026-12-05 from the linked owner pages. This is an engineering access inventory, not permission to acquire, train on, redistribute, or transmit a corpus. The machine-readable gate is [datasets.registry.json](datasets.registry.json); every atypical-speech entry has all uses disabled until the owner and specific agreement are reviewed. No restricted corpus was downloaded or uploaded.
 
 | Candidate and owner | Verified content and conditions | Access and use status | Second Voice fit and limits |
@@ -39,3 +41,7 @@ Recorded speaker counts are descriptive source metadata, not a claim about obtai
 ## Phase 4 review, 2026-12-05
 
 Registry permissions were rechecked before local inference. Every atypical-speech entry still has evaluation, training, third-party transfer and redistribution disabled. No restricted corpus or external provider transfer occurred. The archived local FLEURS clips were used only for the CC BY 4.0 typical-speech baseline; their exact upstream revision and speaker identities are unknown, so the Phase 4 runner pins a checksum of the local audio/reference subset and does not call it an official or speaker-disjoint test split. See [Phase 4 baseline](phase4-baseline-results.md). No dataset registry permission was broadened.
+
+## Phase 5A consent boundary, 2026-12-06
+
+No registry permission was broadened and no authorized target-speaker corpus became available. Only synthetic test audio was used for the new API/browser checks. Optional user calibration records do not enroll the user in research, transfer recordings externally, establish a lawful training dataset or authorize model activation. Training permission defaults false, is revocable per sample, and is cleared on source expiry/storage revocation; historic generic calibration consent is not migrated to training permission. No new model license, model download or training dependency was introduced. Future 5B/5C work must recheck current permission and lawful processing, including held-out evaluation scope. See [results](phase5a-results.md).

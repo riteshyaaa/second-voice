@@ -45,3 +45,13 @@ Gate A authorizes Phase 1 engineering only when its own evidence passes. Gate B 
 | Reproducible AI evaluation | Licensed manifest, versioned model/data, splits, metrics and raw report | Typical-speech archived results only |
 
 If a target fails, report actual result and bottleneck. Never manipulate data or benchmark scope to pass a target. No production release with unresolved critical safety/security failure or incomplete consent/deletion behavior.
+
+## Accepted Phase 5 milestone assignment
+
+[ADR 0008](decisions/0008-phase5-personalization-milestones-proposal.md) records owner-approved independent 5A calibration/contextual engineering and 5B adaptation-infrastructure verification after Gate A and the specified engineering prerequisites. The owner adopted this dependency adjustment on 2026-12-06. Only 5A implementation is in the current task; 5B remains not started and 5C blocked. 5A needs optional accessible calibration, separate consent and confirmed references, reviewable bounded contextual learning, user isolation and baseline operation when disabled. 5B needs reproducible configuration, consent-aware validated partitions, a labelled testable job lifecycle, isolated model registry, evaluation gates, versioning/rollback/deletion and test-vs-real artifact separation.
+
+The original Phase 5 acoustic requirements remain 5C: authorized target recordings, a verified trainable checkpoint, real training, appropriate held-out comparison, genuine eligibility/activation or rejection, reproducible lineage and reported safety/language/resource limits. A test trainer, textual correction test, typical-speech run or approved design satisfies none of those effectiveness criteria. Gate B/C and all original Phase 5 criteria remain mandatory; Phase 5A engineering evidence is recorded in [results](phase5a-results.md); it does not verify 5B or 5C.
+
+### Phase 5A engineering acceptance, 2026-12-06
+
+Optional calibration, purpose-specific consent, confirmed references, reviewable bounded contextual profiles, ownership/deletion and baseline communication with personalization disabled are implemented and verified through the regression/browser/migration checks in [results](phase5a-results.md). This is Gate A only. Phase 5B is independently authorized but not started in this task; Phase 5C retains every original acoustic training/evaluation requirement and remains blocked. No calibrated correctness, target-speaker effectiveness or public-release readiness follows from these checks.

@@ -36,6 +36,14 @@ def edit_vocab(entry_id: int, body: schemas.VocabPatch, user: models.User = Depe
     r = db.query(models.VocabularyEntry).filter(models.VocabularyEntry.id == entry_id, models.VocabularyEntry.user_id == user.id).first()
     if r is None:
         raise HTTPException(status_code=404, detail="Entry not found")
+    if body.term is not None:
+        norm = normalize_term(body.term)
+        if not norm:
+            raise HTTPException(422, "Vocabulary must not be blank")
+        if db.query(models.VocabularyEntry).filter(
+            models.VocabularyEntry.user_id == user.id, models.VocabularyEntry.normalized == norm,
+            models.VocabularyEntry.id != r.id).first():
+            raise HTTPException(409, "That vocabulary entry already exists")
     db.add(models.ProfileRevision(user_id=user.id, entity="vocab", entity_id=r.id,
                                   snapshot={"term": r.term, "language": r.language,
                                             "category": r.category, "status": r.status,
@@ -94,6 +102,10 @@ def delete_vocab(entry_id: int, user: models.User = Depends(current_user), db: S
     r = db.query(models.VocabularyEntry).filter(models.VocabularyEntry.id == entry_id, models.VocabularyEntry.user_id == user.id).first()
     if r is None:
         raise HTTPException(status_code=404, detail="Entry not found")
+    db.query(models.ProfileRevision).filter_by(user_id=user.id, entity="vocab", entity_id=r.id).delete()
+    for event in db.query(models.LearningEvent).filter_by(user_id=user.id, kind="vocab").all():
+        if normalize_term(str((event.detail or {}).get("term", ""))) == r.normalized:
+            db.delete(event)
     db.delete(r)
     db.commit()
     return {"deleted": entry_id}
@@ -180,6 +192,7 @@ def delete_memory(entry_id: int, user: models.User = Depends(current_user), db: 
     r = db.query(models.CommMemory).filter(models.CommMemory.id == entry_id, models.CommMemory.user_id == user.id).first()
     if r is None:
         raise HTTPException(status_code=404, detail="Entry not found")
+    db.query(models.ProfileRevision).filter_by(user_id=user.id, entity="memory", entity_id=r.id).delete()
     db.delete(r)
     db.commit()
     return {"deleted": entry_id}
@@ -192,7 +205,65 @@ def export_memory(user: models.User = Depends(current_user), db: Session = Depen
     approved = db.query(models.ApprovedMessage).filter(models.ApprovedMessage.user_id == user.id).all()
     cards = db.query(models.CommCard).filter(models.CommCard.user_id == user.id).all()
     return {"vocabulary": vocab, "memory": memory,
+            "personalization": personalization_service.review(db, user.id),
             "approved": [{"text": a.final_text, "language": a.language} for a in approved],
             "cards": [{"label": c.label, "label_native": c.label_native, "language": c.language,
                        "emoji": c.emoji, "category": c.category, "phrase": c.phrase,
                        "favorite": c.favorite} for c in cards]}
+
+
+def _owned_correction(db, user_id, correction_id):
+    row = db.query(models.Correction).filter_by(id=correction_id, user_id=user_id).first()
+    if row is None:
+        raise HTTPException(404, "Correction not found")
+    return row
+
+
+@router.post("/personalization/corrections")
+def add_correction(body: schemas.CorrectionCreateIn,
+                   user: models.User = Depends(current_user), db: Session = Depends(get_db)):
+    if not body.confirmed or not body.original_text.strip() or not body.corrected_text.strip():
+        raise HTTPException(422, "Explicit confirmation of both spellings is required")
+    prefs = db.get(models.UserPreference, user.id)
+    if prefs and (not prefs.learning_enabled or not prefs.use_personalization):
+        raise HTTPException(403, "Enable contextual personalization and learning to save a correction")
+    row = models.Correction(user_id=user.id, original_text=body.original_text.strip(),
+        corrected_text=body.corrected_text.strip(), kind="edit", provenance="user-approved")
+    db.add(row)
+    db.commit()
+    return {"id": row.id}
+
+
+def _forget_correction_events(db, user_id, row):
+    # Legacy events have no source ID; remove matching text snapshots as well.
+    for event in db.query(models.LearningEvent).filter(
+        models.LearningEvent.user_id == user_id,
+        models.LearningEvent.kind.in_(["correction", "pattern"])).all():
+        d = event.detail or {}
+        if d.get("correction_id") == row.id or (not d.get("correction_id") and
+                (d.get("context") == row.corrected_text[:200] or d.get("phrase") == row.corrected_text[:200])):
+            db.delete(event)
+
+
+@router.patch("/personalization/corrections/{correction_id}")
+def edit_correction(correction_id: int, body: schemas.CorrectionEditIn,
+                    user: models.User = Depends(current_user), db: Session = Depends(get_db)):
+    row = _owned_correction(db, user.id, correction_id)
+    if not body.confirmed or not body.corrected_text.strip():
+        raise HTTPException(422, "Explicit confirmation of non-empty correction text is required")
+    _forget_correction_events(db, user.id, row)
+    row.corrected_text = body.corrected_text.strip()
+    row.provenance = "user-approved"
+    row.kind = "edit"
+    # Correction rows are the authority. No stale event can recreate an old alias.
+    db.commit()
+    return {"id": row.id, "corrected_text": row.corrected_text}
+
+
+@router.delete("/personalization/corrections/{correction_id}")
+def delete_correction(correction_id: int, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
+    row = _owned_correction(db, user.id, correction_id)
+    _forget_correction_events(db, user.id, row)
+    db.delete(row)
+    db.commit()
+    return {"deleted": correction_id, "note": "Separate approved communication history is retained; disable history use to exclude it."}

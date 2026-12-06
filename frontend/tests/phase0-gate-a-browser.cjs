@@ -114,13 +114,17 @@ async function main() {
     const after = await (await api(page, `/api/v1/sessions/${sessionId}`)).json();
     assert.equal(after.stored_audio.length, 0);
   });
+  if (process.env.PHASE5A_BROWSER === '1') {
+    await require('./phase5a-browser.cjs').run({ page, check, api });
+  }
   await check('communication board fallback and logout', async () => {
     await page.getByRole('link', { name: 'Communication board' }).click();
     await page.waitForURL(/\/board/);
     await page.getByRole('button', { name: 'Log out' }).click();
     await page.goto('/communicate');
     await page.waitForURL(/\/login/);
-    assert.equal((await api(page, '/api/v1/auth/me')).status(), 401);
+    await page.getByRole('textbox', { name: 'Email' }).waitFor();
+    assert.equal((await page.request.get(`${back}/api/v1/auth/me`)).status(), 401);
   });
   await check('login to existing test account', async () => {
     await page.getByRole('textbox', { name: 'Email' }).fill(email);

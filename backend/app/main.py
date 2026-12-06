@@ -7,7 +7,7 @@ from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
-from .api import auth, cards, evaluation, feedback, languages, memory, reconstruction, restoration, sessions, settings, speech, transcription
+from .api import calibration, auth, cards, evaluation, feedback, languages, memory, reconstruction, restoration, sessions, settings, speech, transcription
 from .core.config import settings as cfg
 from .core.database import SessionLocal, engine, init_db
 from .core.logging import log, new_trace
@@ -129,7 +129,7 @@ def readyz():
     return {"ready": True, "database": "available", "research_inference_enabled": cfg.RESTORATION_ENABLED}
 
 
-for r in (auth.router, sessions.router, transcription.router, reconstruction.router,
+for r in (calibration.router, auth.router, sessions.router, transcription.router, reconstruction.router,
           languages.router, memory.router, feedback.router, speech.router, settings.router,
           evaluation.router, cards.router, restoration.router):
     app.include_router(r)

@@ -197,7 +197,7 @@ def assert_storage_consent_integrity(db) -> None:
         )
 
 
-def purge_expired_audio(db, now: datetime | None = None) -> int:
+def purge_expired_audio(db, now: datetime | None = None, user_id: int | None = None) -> int:
     """Remove only consented recordings past their retention window.
 
     Historical false-consent files are deliberately excluded pending an
@@ -207,8 +207,11 @@ def purge_expired_audio(db, now: datetime | None = None) -> int:
 
     now = now or datetime.now(timezone.utc)
     expired = 0
-    assets = db.query(models.AudioAsset).join(models.CommSession).filter(
-        models.AudioAsset.consent_stored.is_(True)).all()
+    query = db.query(models.AudioAsset).join(models.CommSession).filter(
+        models.AudioAsset.consent_stored.is_(True))
+    if user_id is not None:
+        query = query.filter(models.CommSession.user_id == user_id)
+    assets = query.all()
     for asset in assets:
         created = asset.created_at
         if created is None:
@@ -228,6 +231,7 @@ def purge_expired_audio(db, now: datetime | None = None) -> int:
         revoke_audio(asset.file_path)
         asset.file_path = ""
         asset.consent_stored = False
+        revoke_calibration(db, asset.id)
         db.commit()
         expired += 1
     return expired
@@ -429,3 +433,13 @@ def normalize_to_wav16k(data: bytes, mime: str) -> bytes:
         w.setframerate(16000)
         w.writeframes(pcm)
     return buf.getvalue()
+
+
+def revoke_calibration(db, audio_id: int):
+    """Storage withdrawal/expiry also removes reference text and training permission."""
+    from .. import models
+    db.query(models.CalibrationClip).filter_by(audio_id=audio_id).update({
+        "consent_granted": False, "training_consent": False, "status": "released",
+        "reference_text": "", "prompt_text": "", "checksum": "",
+        "reference_confirmed_at": None, "consent_updated_at": datetime.now(timezone.utc),
+    }, synchronize_session="fetch")

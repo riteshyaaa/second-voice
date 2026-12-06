@@ -46,6 +46,8 @@ async def reconstruct(body: schemas.ReconstructIn, user: models.User = Depends(c
     ctx = personalization_service.retrieve_context(
         db, user.id, t.text_original, t.language,
         use_history=(prefs is None or prefs.use_history))
+    if not personalization_service.context_allowed(db, user.id, bool(settings.META_API_KEY)):
+        ctx = {"vocab_map": {}, "spark_vocabulary": [], "history": [], "pattern_hints": [], "context_used": []}
     ctx["uncertainty"] = (t.evidence or {}).get("uncertainty", [])
     ctx["secondary_text"] = (t.evidence or {}).get("secondary_text")
     ctx["language_spans"] = language_service.detect_language(t.text_original).get("spans", [])
@@ -165,10 +167,17 @@ async def clarify(suggestion_id: int, allow_external_processing: bool = False,
     if settings.META_API_KEY and not allow_external_processing:
         raise HTTPException(status_code=403, detail={"code": "EXTERNAL_PROCESSING_CONSENT_REQUIRED",
             "message": "Cloud clarification requires separate permission for this request."})
-    history = personalization_service.recent_approved(db, user.id)
+    private_context_allowed = personalization_service.context_allowed(db, user.id, bool(settings.META_API_KEY))
+    history = personalization_service.recent_approved(db, user.id) if private_context_allowed else []
+    candidates = [s.proposed_text] + (s.alternatives or [])
+    if settings.META_API_KEY and not private_context_allowed:
+        # The saved suggestion may contain a name introduced by local
+        # personalization earlier, even if context use was disabled later.
+        # Rebuild from the original ASR text before any cloud call.
+        candidates = [reconstruction_service.rules_only_suggestion(s.transcript.text_original, {})["proposed_text"]]
     try:
         raw, status = await muse_wonder_service.resolve(
-            s.transcript.text_original, [s.proposed_text] + (s.alternatives or []), history)
+            s.transcript.text_original, candidates, history)
     except RuntimeError as exc:
         # Labelled: Wonder unavailable → return the stored clarification question.
         return {"provider": "dev-fallback", "ranked": [], "contradiction": "",

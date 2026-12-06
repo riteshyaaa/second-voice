@@ -10,7 +10,7 @@ from ..core.config import settings
 from ..core.database import get_db
 from ..core.deps import current_user
 from ..core.ratelimit import rate_limit
-from ..services import audio_intelligence, audio_service, language_service, meta_asr_service, uncertainty_service
+from ..services import personalization_service, audio_intelligence, audio_service, language_service, meta_asr_service, uncertainty_service
 from ..services.asr_providers import ASRFailure
 
 router = APIRouter(prefix="/api/v1", tags=["transcription"])
@@ -61,14 +61,14 @@ async def _recognize(data: bytes, mime: str, quality: dict | None, language_hint
             and not allow_external_processing and not settings.LOCAL_FALLBACK_ENABLED):
         raise HTTPException(status_code=403, detail={"code": "EXTERNAL_PROCESSING_CONSENT_REQUIRED",
             "message": "Cloud speech recognition requires separate permission for this request."})
-    vocab_terms = [v.term for v in db.query(models.VocabularyEntry).filter(models.VocabularyEntry.user_id == user.id).all()]
+    vocab_terms = personalization_service.asr_vocabulary(db, user.id, language_hint, keywords, allow_external_processing)
     # Release the read transaction before a potentially slow external provider call.
     db.rollback()
     # Full orchestration, stored per transcript (Phase 3). With no secondary
     # configured this makes the same single primary call as before.
     try:
         multi = await meta_asr_service.transcribe_multi(
-            data, mime, language_hint, vocab_terms + keywords, quality=quality,
+            data, mime, language_hint, vocab_terms, quality=quality,
             allow_external_processing=allow_external_processing)
     except ASRFailure as exc:
         status = 403 if exc.code == "EXTERNAL_PROCESSING_CONSENT_REQUIRED" else (422 if exc.code == "ASR_UNSUPPORTED_LANGUAGE" else 503)
@@ -127,12 +127,12 @@ async def transcribe_compare(body: schemas.CompareIn, request: Request, user: mo
     if audio.quality is None:
         audio.quality = audio_intelligence.analyze_upload(data, audio.mime)
         db.commit()
-    vocab_terms = [v.term for v in db.query(models.VocabularyEntry).filter(models.VocabularyEntry.user_id == user.id).all()]
+    vocab_terms = personalization_service.asr_vocabulary(db, user.id, body.language_hint, body.keywords, body.allow_external_processing)
     mime, quality = audio.mime, audio.quality
     db.rollback()
     try:
         out = await meta_asr_service.transcribe_multi(
-            data, mime, body.language_hint, vocab_terms + body.keywords,
+            data, mime, body.language_hint, vocab_terms,
             quality=quality, force_secondary=body.force_secondary,
             allow_external_processing=body.allow_external_processing)
     except ASRFailure as exc:

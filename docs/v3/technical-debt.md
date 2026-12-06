@@ -4,6 +4,10 @@ See [audit](repository-audit.md) for Phase 0 evidence and [ADR 0004](decisions/0
 
 | Priority | Debt | Owner phase | Completion evidence |
 |---|---|---|---|
+| Resolved in 5A | Legacy demo now takes validated JSON, defaults to local rules and separates request cloud permission from saved-context permission | Gate A | Transport-spy tests and real browser local demo passed; no external provider invoked |
+| Resolved in 5A; measurement pending | Approved-only bounded context, explicit use toggle, cloud-context permission and correction forget controls implemented | 5A / Gate B | Regression/isolation checks passed; target-speaker contextual ASR benefit remains unmeasured |
+| Resolved in 5A; manual accessibility pending | Real vocabulary state and calibration/correction controls replace fabricated acoustic claims and nonfunctional switches | Gate A / Gate C | Browser verification passed; physical-device/screen-reader validation remains |
+| High, Phase 5 remaining lifecycle | ADR 0008 approved; 5A calibration/contextual engineering implemented. No three-way personal split, consent grant ledger/lock, isolated job lifecycle or model registry | 5B not started; 5C blocked | Reuse 5A sources, recheck current consent/retention/checksum, implement labelled test-trainer lifecycle separately; no acoustic activation without evidence |
 | Critical, corrected for new requests | Browser fallback used mutable edit text after confirmation | 0 safety triage / 6 | Chromium synthetic-input edit/reject/confirm spy passed; physical device speech and manual accessibility remain |
 | Critical, active local data corrected | Audio persisted with false storage-consent flag | 0 privacy triage / 14 | New storage paths tested; owner-authorized 14-file remediation and independent row/file check passed. Backup/replica inventories and expiry remain |
 | High, corrected in Phase 0 | PostgreSQL startup could create tables and stamp head after migration failure | 0 prerequisite / 1 | Isolated invalid-revision startup exited 1; revision/table count unchanged; fresh/upgrade migrations passed |

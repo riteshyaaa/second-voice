@@ -1,6 +1,14 @@
 ﻿# Phase 5 — Personalized recognition and adaptation
 
-**Priority/class:** M/R / high. **Prerequisites/dependencies:** 3–4, consent, held-out data. **Status:** NOT STARTED.
+**Priority/class:** M/R / high. **Approved dependencies:** 5A/5B engineering: Gate A, Phases 1-2, Phase 3 infrastructure, Phase 4A and applicable consent/security/privacy checks. 5C retains original Phases 3-4 evidence, consent and held-out data, plus verified checkpoint and compute. See accepted [ADR 0008](../decisions/0008-phase5-personalization-milestones-proposal.md).
+
+## Approved milestones (owner approval recorded 2026-12-06)
+
+- **5A VERIFIED FOR GATE A ENGINEERING (2026-12-06):** Optional calibration, separate revocable consent, confirmed references, contextual profile and correction controls. Current task only; evidence and limits are in [Phase 5A results](../phase5a-results.md). Engineering tests do not establish target-speaker benefit.
+- **5B NOT STARTED:** Adaptation infrastructure and lifecycle. Independently authorized under Gate A, but outside this implementation task; explicitly labelled test trainers only until real prerequisites are met.
+- **5C BLOCKED:** Real acoustic adaptation, separate validation/final target evaluation and evidence-backed activation. No acoustic model may be activated without required evidence.
+
+All original requirements below remain mandatory. Gate B/C remain unverified; Phase 6 is outside scope.
 
 ## Objective and technical requirements
 
@@ -33,6 +41,6 @@ Optional calibration; train only if feasible; gated model promotion. The detaile
 
 ## Actual implementation findings
 
-No v3 implementation work has begun. Existing components listed above are reusable but do not satisfy v3 acceptance criteria by themselves.
+The 2026-12-05 [focused assessment](../phase5-personalization-assessment.md) established the reusable services and found the cloud demo consent gap, unbounded/provisional context, incomplete correction forgetting and misleading acoustic UI. The owner then approved ADR 0008. Phase 5A implemented those controls and optional calibrated-reference recording while preserving baseline communication and the confirmation gate. Exact code/schema/API changes, checks and limits are in [Phase 5A results](../phase5a-results.md).
 
-**Changed implementation files:** none for v3 Phase 5. **Database changes:** none. **Phase-specific tests and benchmarks:** pending unless recorded in ../baseline-evaluation.md. Replace this section with actual dated files, test commands/results, measurements, security/accessibility checks and unresolved issues as work progresses.
+Phase 5B infrastructure, training lifecycle, model registry and activation controls were not started in this task. Phase 5C real acoustic training/evaluation remains blocked by authorized target recordings, trainable checkpoint, suitable compute and separate validation/final evidence. No Gate B/C effectiveness or release claim follows from the Phase 5A checks.

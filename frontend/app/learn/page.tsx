@@ -1,4 +1,6 @@
 "use client";
+import CorrectionReview from "@/components/CorrectionReview";
+import PersonalizationControls from "@/components/PersonalizationControls";
 import RequireAuth from "@/components/RequireAuth";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
@@ -22,12 +24,13 @@ type Review = {
 export default function Learn() {
   const [stats, setStats] = useState<Stats | null>(null);
   const [review, setReview] = useState<Review | null>(null);
+  const [message, setMessage] = useState("");
   const [sample, setSample] = useState("I want meet doctor");
   const [demo, setDemo] = useState<Record<string, { text?: string; explanation?: string; provider?: string; note?: string }> | null>(null);
 
   useEffect(() => {
-    api.stats().then((s) => setStats(s as Stats)).catch(() => {});
-    api.review().then((r) => setReview(r as Review)).catch(() => {});
+    api.stats().then((s) => setStats(s as Stats)).catch(e => setMessage(e.message));
+    api.review().then((r) => setReview(r as Review)).catch(e => setMessage(e.message));
   }, []);
 
   return (
@@ -35,6 +38,10 @@ export default function Learn() {
     <div className="space-y-5 max-w-3xl">
       <h1 className="font-serif text-3xl">What the system has learned</h1>
       <p className="text-lg">Only from words and corrections you approved. Remove anything, any time.</p>
+      <PersonalizationControls />
+      <CorrectionReview onChange={() => { api.review().then(r => setReview(r as Review)).catch(e => setMessage(e.message)); api.stats().then(s => setStats(s as Stats)).catch(e => setMessage(e.message)); }} />
+      <p role="status">{message}</p>
+      <p>Acceptance counts describe your choices, not recognition accuracy or acoustic training.</p>
       {!stats ? <p className="text-lg">Loading…</p> : (
         <div className="grid sm:grid-cols-3 gap-3">
           {[
@@ -61,7 +68,7 @@ export default function Learn() {
       {review && review.correction_patterns.length > 0 && (
         <section className="card">
           <h2 className="font-serif text-2xl">Corrections you repeat, ranked</h2>
-          <p className="text-lg mt-1">Most-used first. The system applies these automatically — remove the underlying correction to stop one.</p>
+          <p className="text-lg mt-1">Most-used first. These may influence unconfirmed suggestions when personalization is enabled — remove the underlying correction to stop one.</p>
           <ol className="mt-2 space-y-2 text-lg">
             {review.correction_patterns.map((p) => (
               <li key={`${p.from}-${p.to}`}>
@@ -85,16 +92,17 @@ export default function Learn() {
         </section>
       )}
       <section className="card" aria-label="Evaluation demo">
-        <h2 className="font-serif text-2xl">Evaluation: one sample, four pipelines</h2>
+        <p>This local text-only illustration does not run ASR, contact a cloud model or measure acoustic effectiveness.</p>
+        <h2 className="font-serif text-2xl">Local contextual illustration</h2>
         <div className="mt-2 flex gap-2">
           <input aria-label="Sample transcript" className="flex-1 text-lg border rounded-lg px-4 py-3" value={sample} onChange={(e) => setSample(e.target.value)} />
-          <button className="btn-big bg-ink text-white" onClick={() => api.pipelineDemo(sample).then((d) => setDemo(d as never)).catch(() => {})}>Compare</button>
+          <button className="btn-big bg-ink text-white" onClick={() => api.pipelineDemo(sample).then((d) => setDemo(d as never)).catch(e => setMessage(e.message))}>Compare</button>
         </div>
         {demo && (
           <dl className="mt-3 space-y-2 text-lg">
-            <div><dt className="font-semibold">1 · Baseline ASR</dt><dd>{demo.baseline_asr?.text}</dd></div>
-            <div><dt className="font-semibold">2 · Context-heavy</dt><dd>{demo.context_heavy?.text}</dd></div>
-            <div><dt className="font-semibold">3 · Evidence-first</dt><dd>{demo.evidence_first?.text} — {demo.evidence_first?.explanation}</dd></div>
+            <div><dt className="font-semibold">1 · Supplied text</dt><dd>{demo.baseline_asr?.text}</dd></div>
+            <div><dt className="font-semibold">2 · General text rules</dt><dd>{demo.context_heavy?.text}</dd></div>
+            <div><dt className="font-semibold">3 · Conservative rules</dt><dd>{demo.evidence_first?.text} — {demo.evidence_first?.explanation}</dd></div>
             <div><dt className="font-semibold">4 · Personalized ({demo.personalized?.provider})</dt><dd>{demo.personalized?.text}</dd></div>
             <p className="opacity-70">You remain in control: none of these speak until confirmed.</p>
           </dl>

@@ -7,7 +7,14 @@ Scope: phases 0–20 in [master specification](master-prompt.md). `M` = mandator
 ```mermaid
 flowchart LR
   P0[0 Audit] -->|Gate A| P1[1 Foundation]
-  P1 --> P2[2 Audio] --> P3[3 Data research] --> P4[4 ASR] --> P5[5 Adaptation]
+  P1 --> P2[2 Audio] --> P3[3 Data research] --> P4[4 ASR]
+  P4 --> P4A[4A Engineering] --> P5A[5A Contextual]
+  P4A --> P5B[5B Infrastructure]
+  P3 --> E[Authorized target data and separate validation/final evaluation]
+  P4 --> P4B[4B Effectiveness] --> P5C[5C Acoustic adaptation]
+  E --> P5C
+  P5A --> P5C
+  P5B --> P5C
   P1 --> P6[6 Semantic safety]
   P4 --> P6
   P1 --> P14[14 Security]
@@ -16,7 +23,7 @@ flowchart LR
   P6 --> P9[9 TTS]
   P6 --> P10[10 Accessibility] --> P11[11 Offline]
   P10 --> P12[12 Boards and partner]
-  P5 --> P15[15 MLOps]
+  P5C --> P15[15 MLOps]
   P13 --> P16[16 Observability]
   P14 --> P17[17 QA]
   P16 --> P17 --> P18[18 CI and staging] --> P19[19 User pilot] -->|Gate C before public deployment| P20[20 Release]
@@ -33,6 +40,8 @@ The **Phase 0 → Phase 1 edge is Gate A: engineering development readiness**, n
 The changed prerequisites and reasons are recorded in [ADR 0003](decisions/0003-readiness-gates-proposal.md). Later placement avoids requiring work that depends on Phase 1 before Phase 1 can begin; it does not waive any criterion or authorize public deployment.
 
 For Phase 4, the owner approved [ADR 0007](decisions/0007-phase4-asr-provider-routing-and-evidence.md): **4A** can verify provider engineering and a real typical-speech local baseline after Phase 2 audio and Phase 3 infrastructure under Gate A; **4B** retains the original measured routing, atypical/multilingual model comparison and held-out uncertainty calibration requirements. 4B depends on lawful target-speaker access and appropriate splits, and remains a Gate B requirement. Phase 5 adaptation remains separate and cannot infer effectiveness from 4A.
+
+**Accepted 2026-12-06:** The owner approved [ADR 0008](decisions/0008-phase5-personalization-milestones-proposal.md). 5A calibration/contextual engineering and 5B adaptation infrastructure are independently permitted after Gate A, Phases 1-2, Phase 3 infrastructure and 4A, subject to applicable consent/privacy/security verification. This task implements only 5A. 5B may use explicitly labelled test trainers only while real prerequisites remain unmet. 5C retains original Phases 3-4 evidence, authorized target recordings, a verified trainable checkpoint, appropriate compute and separate validation/final evaluation datasets. Acoustic activation without required evaluation remains prohibited; Gates B/C remain unverified.
 
 | Phase | Class / priority | Prerequisites and dependencies | Existing components to reuse | Key delivery and test gate | Plan |
 |---|---|---|---|---|---|
