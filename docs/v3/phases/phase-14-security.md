@@ -1,5 +1,7 @@
 ﻿# Phase 14 — Security/privacy/data control
 
+**2026-12-12 | Phase 13 update.** Shared PostgreSQL checks are partial evidence only. Phase 13 engineering entry under ADR 0021 does not grant acceptance or authorize partner access. [Evidence and reproduction](../phase13-results.md).
+
 **Priority/class:** M / critical. **Prerequisites/dependencies:** 0; continuous. **Status:** IN PROGRESS.
 
 ## Objective and technical requirements

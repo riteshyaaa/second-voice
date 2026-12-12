@@ -1,5 +1,9 @@
 # Second Voice 3.0 build log
 
+**Focused runtime verification | 2026-12-12.** Verified isolated Docker Linux Compose with PostgreSQL 16, two API replicas and one local CPU INT8 ASR worker. Fixed private root detection for /srv and added a regression test. Added opt-in timing and focused runtime probes. Backend 304 passed, one privilege skip. Verified graceful drain and recovery, then removed disposable project volumes. No owner data, historical backups or model weights changed. [Runtime evidence](phase13-results.md).
+
+**2026-12-12 | Phase 13 update.** Implemented PostgreSQL authoritative sessions, rolling limits, socket leases, synthetic dispatch recovery, optional request keys, publication checks, private audio checksums, local Compose and Linux-only socket ASR boundary. Fixed a Windows derivative path regression. Reused uncommitted Phase 5B work. No private migration, model execution or deployment. [Evidence and reproduction](phase13-results.md).
+
 ## 2026-12-12 ? Phase 14 single-worker security
 
 [Results and recovery](phase14-results.md), [inventory](phase14-inventory.md), [ADR 0020](decisions/0020-phase14-security.md). Repaired migrations and replaced browser bearer storage. Regression caught a deletion import error, empty-study compatibility and timing assumptions in browser fixtures. Restored those behaviors. An explicit PostgreSQL fixture ID collided with the test sequence. Using a generated ID fixed the fixture. Query parameters are now hidden in SQLAlchemy errors. No private database, deployment, training or backup change.

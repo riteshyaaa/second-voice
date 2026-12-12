@@ -1,5 +1,6 @@
 """Audio validation + private storage with retention metadata."""
 import os
+import hashlib
 import time
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
@@ -122,11 +123,26 @@ def validate_audio(filename: str, mime: str, size: int) -> None:
         raise HTTPException(status_code=415, detail="Unsupported audio type.")
 
 
+def _object_id(data: bytes) -> str:
+    nonce = uuid4().hex
+    return nonce + "_sv13_" + hashlib.sha256(nonce.encode()+data).hexdigest()
+
+
+def _verify_object(path: str, data: bytes):
+    # Older flat object names have no digest. Never invent one during a read.
+    stem = os.path.splitext(os.path.basename(path))[0]
+    if "_sv13_" in stem:
+        prefix, checksum = stem.rsplit("_sv13_", 1)
+        nonce = prefix.rsplit("_", 1)[-1]
+        if hashlib.sha256(nonce.encode()+data).hexdigest() != checksum:
+            raise HTTPException(409, "Recording integrity check failed.")
+
+
 def save_audio(user_id: int, session_id: int, data: bytes, mime: str) -> tuple[str, float]:
     validate_audio("", mime, len(data))
     kind = audio_format(data, mime)
     ext = "." + kind
-    path = os.path.join(storage_dir(), f"u{user_id}_s{session_id}_{uuid4().hex}{ext}")
+    path = os.path.join(storage_dir(), f"u{user_id}_s{session_id}_{_object_id(data)}{ext}")
     try:
         with open(path, "xb") as f:
             f.write(data)
@@ -172,6 +188,7 @@ def load_audio(path: str, retention_days: int, created_at: datetime | None = Non
         data = f.read(MAX_BYTES + 1)
     if len(data) > MAX_BYTES:
         raise HTTPException(413, "Stored audio exceeds size limit")
+    _verify_object(path, data)
     return data
 
 
@@ -279,11 +296,13 @@ def derive_normalized(db, asset, quality: dict | None = None):
     if existing is not None and existing.status == "ready" and existing.file_path and os.path.isfile(existing.file_path):
         return existing
     with open(private_path(asset.file_path), "rb") as f:
-        original = f.read()
+        original = f.read(MAX_BYTES+1)
+    if len(original) > MAX_BYTES:
+        raise ValueError("Oversized recording")
+    _verify_object(asset.file_path, original)
     before = len(original)
     wav = normalize_to_wav16k(original, asset.mime or "audio/wav")
-    base, _ = os.path.splitext(asset.file_path)
-    path = f"{base}_normalized_16k_{uuid4().hex}.wav"
+    path = os.path.join(storage_dir(), f"a{asset.id}_normalized_16k_{_object_id(wav)}.wav")
     try:
         with open(path, "xb") as f:
             f.write(wav)

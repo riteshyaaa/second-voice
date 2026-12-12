@@ -1,5 +1,7 @@
 # Initial security threat model
 
+**2026-12-12 | Phase 13 update.** PostgreSQL compromise or rollback can revive credentials or deleted authority. Purge credential and ticket state before restore and reconcile durable denials. Do not accept arbitrary forwarded client addresses. Protect database access, socket and files as one trust domain. Lock timeout denies authority. Recheck on publication. Missed notifications cannot confer authorization. [Evidence and reproduction](phase13-results.md).
+
 2026-12-12 ? [Phase 14 prioritized findings](phase14-results.md) supersede historical authentication assumptions. Trust boundaries include the JS origin, HttpOnly cookie, browser marker, worker, process registry, database and filesystem, provider response streams, proxy and backups. Account switching, stolen credentials, corrupt storage references and asynchronous revocation are separate threats. Treat the [inventory](phase14-inventory.md) and [future partner design](phases/phase-12-partner.md) as review inputs. No public release assurance.
 
 **2026-12-12 · Phase 11.** Treat persistent workers, restored pages, shared settings, tokens and mutable caches as separate risks. See [storage, controls and residual risks](phase11-results.md#storage-and-risks). A compromised delivery origin or local device remains outside the protection of the writing page. Keep Phase 14 mandatory.

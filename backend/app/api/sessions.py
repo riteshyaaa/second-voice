@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from .. import models, schemas
 from ..core.database import get_db
-from ..core.deps import current_user
+from ..core.deps import current_user, expensive_operation
 from ..services import audio_intelligence
 
 router = APIRouter(prefix="/api/v1", tags=["sessions"])
@@ -27,25 +27,26 @@ def download_audio(session_id: int, audio_id: int, user: models.User = Depends(c
     Full clip only — per-segment replay needs word timings no provider
     exposes. Expired audio 410s via load_audio; never the AI text.
     """
-    from fastapi.responses import FileResponse
+    from fastapi.responses import Response
 
     from ..services import audio_service
 
     s = db.query(models.CommSession).filter(models.CommSession.id == session_id, models.CommSession.user_id == user.id).first()
     if s is None:
         raise HTTPException(status_code=404, detail="Session not found")
-    audio = db.query(models.AudioAsset).filter(models.AudioAsset.id == audio_id, models.AudioAsset.session_id == session_id).first()
+    audio = db.query(models.AudioAsset).filter(models.AudioAsset.id == audio_id, models.AudioAsset.session_id == session_id).with_for_update().first()
     if audio is None:
         raise HTTPException(status_code=404, detail="Audio not found")
     if not audio.consent_stored:
         raise HTTPException(status_code=410, detail="Audio is not retained with storage consent.")
     prefs = db.query(models.UserPreference).filter(models.UserPreference.user_id == user.id).first()
-    audio_service.load_audio(audio.file_path, prefs.audio_retention_days if prefs else 30, audio.created_at)
-    return FileResponse(audio.file_path, media_type=audio.mime or "audio/wav", filename=f"secondvoice_orig_{audio_id}.wav")
+    data = audio_service.load_audio(audio.file_path, prefs.audio_retention_days if prefs else 30, audio.created_at)
+    return Response(data, media_type=audio.mime or "audio/wav",
+                    headers={"Content-Disposition": f'attachment; filename="secondvoice_orig_{audio_id}.wav"'})
 
 
 @router.post("/audio/sessions/{session_id}/audio")
-async def upload_audio(session_id: int, request: Request, user: models.User = Depends(current_user), db: Session = Depends(get_db),
+async def upload_audio(session_id: int, request: Request, user: models.User = Depends(expensive_operation), db: Session = Depends(get_db),
                        storage_consent: str | None = Header(default=None, alias="X-Audio-Storage-Consent"),
                        pause_tolerance_s: Annotated[float, Query(ge=0.2, le=10.0)] = 2.0):
     from ..services import audio_service
@@ -104,7 +105,7 @@ def revoke_audio_storage(session_id: int, audio_id: int, user: models.User = Dep
 
     audio = db.query(models.AudioAsset).join(models.CommSession).filter(
         models.AudioAsset.id == audio_id, models.AudioAsset.session_id == session_id,
-        models.CommSession.user_id == user.id).first()
+        models.CommSession.user_id == user.id).with_for_update(of=models.AudioAsset).first()
     if audio is None:
         raise HTTPException(status_code=404, detail="Audio not found")
     if not audio.consent_stored:
@@ -140,7 +141,7 @@ def normalize_audio(session_id: int, audio_id: int, user: models.User = Depends(
     s = db.query(models.CommSession).filter(models.CommSession.id == session_id, models.CommSession.user_id == user.id).first()
     if s is None:
         raise HTTPException(status_code=404, detail="Session not found")
-    audio = db.query(models.AudioAsset).filter(models.AudioAsset.id == audio_id, models.AudioAsset.session_id == session_id).first()
+    audio = db.query(models.AudioAsset).filter(models.AudioAsset.id == audio_id, models.AudioAsset.session_id == session_id).with_for_update().first()
     if audio is None:
         raise HTTPException(status_code=404, detail="Audio not found")
     if not audio.consent_stored:
@@ -161,7 +162,7 @@ def normalize_audio(session_id: int, audio_id: int, user: models.User = Depends(
 @router.get("/audio/sessions/{session_id}/audio/{audio_id}/derivatives/{derivative_id}")
 def download_derivative(session_id: int, audio_id: int, derivative_id: int, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
     """CLARIS P1: replay a processing derivative (ownership + retention checked)."""
-    from fastapi.responses import FileResponse
+    from fastapi.responses import Response
 
     from ..services import audio_service
 
@@ -170,14 +171,15 @@ def download_derivative(session_id: int, audio_id: int, derivative_id: int, user
         raise HTTPException(status_code=404, detail="Session not found")
     d = db.query(models.AudioDerivative).join(models.AudioAsset).filter(
         models.AudioDerivative.id == derivative_id, models.AudioDerivative.parent_asset_id == audio_id,
-        models.AudioAsset.session_id == session_id).first()
+        models.AudioAsset.session_id == session_id).with_for_update().first()
     if d is None:
         raise HTTPException(status_code=404, detail="Derivative not found")
     if not d.parent.consent_stored:
         raise HTTPException(status_code=410, detail="Audio is not retained with storage consent.")
     prefs = db.query(models.UserPreference).filter(models.UserPreference.user_id == user.id).first()
-    audio_service.load_audio(d.file_path, prefs.audio_retention_days if prefs else 30, d.parent.created_at)
-    return FileResponse(d.file_path, media_type=d.mime or "audio/wav", filename=f"secondvoice_{d.kind}_{derivative_id}.wav")
+    data = audio_service.load_audio(d.file_path, prefs.audio_retention_days if prefs else 30, d.parent.created_at)
+    return Response(data, media_type=d.mime or "audio/wav",
+                    headers={"Content-Disposition": f'attachment; filename="secondvoice_{d.kind}_{derivative_id}.wav"'})
 
 
 @router.get("/sessions")
@@ -191,8 +193,12 @@ def session_detail(session_id: int, user: models.User = Depends(current_user), d
     s = db.query(models.CommSession).filter(models.CommSession.id == session_id, models.CommSession.user_id == user.id).first()
     if s is None:
         raise HTTPException(status_code=404, detail="Session not found")
+    from sqlalchemy.orm import selectinload
+    audios = db.query(models.AudioAsset).filter_by(session_id=s.id).options(
+        selectinload(models.AudioAsset.derivatives),
+        selectinload(models.AudioAsset.transcripts).selectinload(models.Transcript.suggestions)).all()
     items = []
-    for audio in s.audios:
+    for audio in audios:
         for t in audio.transcripts:
             items.append({
                 "audio_id": audio.id, "transcript_id": t.id, "original": t.text_original,
@@ -208,5 +214,5 @@ def session_detail(session_id: int, user: models.User = Depends(current_user), d
             })
     approved = db.query(models.ApprovedMessage).filter(models.ApprovedMessage.session_id == session_id).all()
     return {"id": s.id, "title": s.title, "language": s.language, "items": items,
-            "stored_audio": [{"id": a.id, "created_at": a.created_at} for a in s.audios if a.consent_stored],
+            "stored_audio": [{"id": a.id, "created_at": a.created_at} for a in audios if a.consent_stored],
             "approved": [{"id": a.id, "text": a.final_text, "language": a.language} for a in approved]}

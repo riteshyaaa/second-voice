@@ -1,5 +1,7 @@
 # Current system design (Phase 0 snapshot)
 
+**2026-12-12 | Phase 13 update.** PostgreSQL is the sole shared authority. Separate connection pools isolate authorization traffic. Shared private files require one protected host. Stateless HTTP replicas coexist with socket-local audio, a bounded Linux ASR process and fenced synthetic job attempts. [Evidence and reproduction](phase13-results.md).
+
 2026-12-12 ? [ADR 0020](decisions/0020-phase14-security.md) establishes a single-worker security boundary. See [session, migration and authorization contracts](phase14-results.md) and [data inventory](phase14-inventory.md).
 
 **Phase 11 addition, 2026-12-12.** [ADR 0018](decisions/0018-phase11-offline.md) isolates a self-contained public document from Next account routes. Only reviewed, bundled bytes enter the worker cache. Browser activation waits for old clients to exit. No runtime response caching, deferred transmission, offline identity, speech grant or Python inference in the browser. See [data flow and limits](phase11-results.md).

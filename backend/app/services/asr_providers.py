@@ -406,7 +406,12 @@ def local_provider() -> LocalWhisperProvider:
     if not model_id:
         raise ValueError("LOCAL_ASR_MODEL not set — local Whisper unconfigured")
     if model_id not in _LOCAL:
-        _LOCAL[model_id] = LocalWhisperProvider(model_id)
+        from ..core.coordination import shared
+        if shared:
+            from .asr_socket import SocketProvider
+            _LOCAL[model_id] = SocketProvider(model_id)
+        else:
+            _LOCAL[model_id] = LocalWhisperProvider(model_id)
     return _LOCAL[model_id]
 
 

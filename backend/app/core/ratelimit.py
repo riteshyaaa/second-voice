@@ -1,4 +1,4 @@
-"""Tiny in-memory sliding-window rate limiter (per user + route)."""
+"""Sliding window by source and route, shared on PostgreSQL."""
 import time
 from collections import defaultdict
 
@@ -13,6 +13,9 @@ def rate_limit(request: Request) -> None:
     for prefix, (limit, window) in LIMITS.items():
         if path.startswith(prefix):
             key = f"{prefix}:{request.client.host if request.client else '?'}"
+            from . import coordination
+            if coordination.shared:
+                return coordination.rate("provider", key, limit)
             now = time.time()
             bucket = [t for t in _hits[key] if now - t < window]
             _hits[key] = bucket

@@ -1,5 +1,9 @@
 # Acceptance criteria and release gates
 
+**Focused runtime verification | 2026-12-12.** Scoped Linux evidence covers one native slot, two overlapping real batch requests, queue rejection, stale stream suppression, cross-worker privacy and recovery. No deployed or physical-device latency acceptance, 50-session verification, AI effectiveness or production approval. Preserve every original criterion. [Runtime evidence](phase13-results.md).
+
+**2026-12-12 | Phase 13 update.** Additional evidence applies only to the specific two-process synthetic checks. All original 13 and 14 requirements remain. Connected sockets and synthetic PCM do not establish the 50 concurrent streaming sessions, first partial under one second or short final under three seconds. [Evidence and reproduction](phase13-results.md).
+
 2026-12-12 ? [Phase 14 local evidence](phase14-results.md) covers expiring sessions, CSRF, bounded processing, ownership and migration regression. Partial evidence only. Preserve every criterion below. Gate A stands. Gate B, Gate C, full 14, 12B and 13 remain outstanding.
 
 ## Phase 11 evidence · 2026-12-12

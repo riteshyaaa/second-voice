@@ -22,7 +22,7 @@ class Settings(BaseSettings):
     META_RETRY_BACKOFF_S: float = Field(default=1.0, ge=0, le=10)
     META_TIMEOUT_S: float = Field(default=30.0, gt=0, le=180)
 
-    RATE_LIMIT_PER_MINUTE: int = Field(default=120, ge=1, le=10000)  # single-process
+    RATE_LIMIT_PER_MINUTE: int = Field(default=120, ge=1, le=10000)  # shared on PostgreSQL
 
     SECOND_ASR_ENABLED: bool = False
     SECOND_ASR_PROVIDER: str = ""

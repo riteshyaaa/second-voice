@@ -13,6 +13,7 @@ from ..core.security import consume_ticket, issue_ticket, identity
 from sqlalchemy.orm import Session
 
 from .. import models
+from ..core import coordination as coord
 from ..core.config import settings
 from ..core.database import SessionLocal, get_db
 from ..core.security import account_tag
@@ -25,7 +26,7 @@ RATE = 16000
 MAX_AUDIO = audio_service.MAX_DECODED_BYTES
 MAX_CHUNK = 32000  # one second, mono signed 16-bit PCM
 MAX_MESSAGE = 45000
-MAX_CONNECTIONS = 4  # per process; deployment must also cap upstream WebSocket frames
+MAX_CONNECTIONS = 4  # shared on PostgreSQL; deployment must also cap upstream WebSocket frames
 IDLE_SECONDS = 30
 _active: dict[int, "StreamSession"] = {}
 
@@ -113,15 +114,23 @@ class StreamSession:
         self.provisional = ""
         self.assembly = TranscriptAssembly()
         self.closed = False
+        self.lease = ""
+        self.ingesting = False
         self.started = time.monotonic()
         self.language = "auto"
         self.allow_external = False
         self.pause_tolerance = 4.0
 
+    def authorized(self, renew=False):
+        if not coord.shared:
+            return identity(self.key) == (self.user_id, self.account)
+        with coord.transaction() as conn:
+            return coord.stream_valid(conn, self.key, self.user_id, self.account, self.lease, renew)
+
     async def emit(self, kind: str, **fields):
         if self.closed:
             return
-        if identity(self.key) != (self.user_id, self.account):
+        if not self.authorized():
             self.closed = True
             await self.ws.close(code=1008)
             return
@@ -143,6 +152,8 @@ class StreamSession:
         start = max(0, end - 8 * RATE * 2)
         window = bytes(self.pcm[start:end])
         try:
+            from ..services.asr_socket import partial
+            partial.set(True)  # scoped to this provisional task
             provider = asr_providers.local_provider()
             result = await asr_orchestration._execute(provider, _wav(window), "audio/wav", self.language, [])
         except ValueError:
@@ -203,6 +214,12 @@ class StreamSession:
                 raise ValueError("INVALID_PAUSE_TOLERANCE")
             if not isinstance(m.get("allow_external_processing", False), bool):
                 raise ValueError("INVALID_PERMISSION")
+            if coord.shared:
+                try:
+                    coord.reserve("recording", self.user_id, self.key, 12, MAX_CONNECTIONS, 1, self.lease)
+                    self.ingesting = True
+                except HTTPException:
+                    raise ValueError("LIMIT") from None
             self.language, self.pause_tolerance = language, float(tolerance)
             self.allow_external = m.get("allow_external_processing", False)
             self.state = "RECORDING"
@@ -241,6 +258,11 @@ class StreamSession:
                 self.closed = True
                 await self.ws.close(code=1009)
                 return
+            if coord.shared:
+                try:
+                    coord.rate("chunk", self.account, 1500)
+                except HTTPException:
+                    raise ValueError("LIMIT") from None
             self.pcm.extend(data)
             self.sequence = seq
             await self.emit("chunk_ack", seq=seq, accepted_bytes=len(self.pcm))
@@ -252,6 +274,9 @@ class StreamSession:
         if kind == "finalize":
             if self.state not in {"RECORDING", "PAUSED"} or not self.pcm:
                 raise ValueError("INVALID_STATE")
+            if self.ingesting:
+                coord.release("recording", self.lease)
+                self.ingesting = False
             self.state = "FINALIZING"
             self.revision += 1
             await self.emit("processing_state", state=self.state)
@@ -292,6 +317,8 @@ class StreamSession:
                     models.CommSession.user_id == self.user_id).first()
                 still_user = db.query(models.User.password_hash).filter(models.User.id == self.user_id).scalar()
                 if not still_user or account_tag(still_user) != self.account or not still_owned or identity(self.key) is None:
+                    raise ValueError("SESSION_UNAVAILABLE")
+                if coord.shared and not coord.stream_valid(db, self.key, self.user_id, self.account, self.lease):
                     raise ValueError("SESSION_UNAVAILABLE")
                 asset = models.AudioAsset(session_id=self.session_id, file_path="", mime="audio/wav",
                                           duration_s=quality["duration_s"], quality=quality, consent_stored=False)
@@ -335,7 +362,11 @@ async def stream(ws: WebSocket, session_id: int):
     if len(protocols) != 2 or protocols[0] != "sv-stream-v1" or not protocols[1].startswith("ticket."):
         await ws.close(code=1008)
         return
-    decoded = consume_ticket(protocols[1][7:], session_id)
+    try:
+        decoded = consume_ticket(protocols[1][7:], session_id)
+    except HTTPException:
+        await ws.close(code=1013)
+        return
     if decoded is None:
         await ws.close(code=1008)
         return
@@ -348,22 +379,39 @@ async def stream(ws: WebSocket, session_id: int):
             or len(_active) >= MAX_CONNECTIONS or user_id in _active):
         await ws.close(code=1008)
         return
-    await ws.accept(subprotocol="sv-stream-v1")
     current = StreamSession(ws, user_id, session_id, tag, key)
+    if coord.shared:
+        try:
+            current.lease = coord.reserve("stream", user_id, key, 12, MAX_CONNECTIONS, 1)
+        except HTTPException:
+            await ws.close(code=1013)
+            return
     _active[user_id] = current
     try:
+        await ws.accept(subprotocol="sv-stream-v1")
+        heartbeat = idle = time.monotonic()
         await current.emit("session_ready", state=current.state, format="pcm_s16le", sample_rate=RATE,
                            max_audio_bytes=MAX_AUDIO, max_chunk_bytes=MAX_CHUNK,
                            incremental_provider="local-whisper" if settings.LOCAL_ASR_MODEL else None)
         while not current.closed:
             try:
-                frame = await asyncio.wait_for(ws.receive(), timeout=IDLE_SECONDS)
+                if coord.shared and time.monotonic() - heartbeat >= 1:
+                    if not current.authorized(renew=True):
+                        break
+                    heartbeat = time.monotonic()
+                try:
+                    frame = await asyncio.wait_for(ws.receive(), timeout=1 if coord.shared else IDLE_SECONDS)
+                except asyncio.TimeoutError:
+                    if coord.shared and time.monotonic() - idle < IDLE_SECONDS:
+                        continue
+                    raise
+                idle = time.monotonic()
                 if frame["type"] == "websocket.disconnect":
                     break
                 raw = frame.get("text")
                 if not isinstance(raw, str):
                     raise ValueError("INVALID_PROTOCOL")
-                if identity(key) != (user_id, tag):
+                if not current.authorized():
                     break
                 await current.handle(_message(raw))
             except asyncio.TimeoutError:
@@ -372,7 +420,7 @@ async def stream(ws: WebSocket, session_id: int):
             except ValueError as exc:
                 await current.error(str(exc), terminal=True)
                 break
-    except (WebSocketDisconnect, RuntimeError):
+    except (WebSocketDisconnect, RuntimeError, HTTPException):
         pass
     finally:
         current.closed = True
@@ -384,6 +432,12 @@ async def stream(ws: WebSocket, session_id: int):
             current.final_task.cancel()
         if _active.get(user_id) is current:
             _active.pop(user_id, None)
+        if current.lease:
+            try:
+                coord.release("recording", current.lease)
+                coord.release("stream", current.lease)
+            except HTTPException:
+                pass  # expires independently
         try:
             await ws.close(code=1000)
         except RuntimeError:

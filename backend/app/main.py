@@ -10,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from .api import adaptation, calibration, auth, cards, evaluation, feedback, languages, memory, reconstruction, restoration, sessions, settings, speech, streaming, transcription
 from .core.config import settings as cfg
 from .core.database import SessionLocal, engine, init_db
+from .core import coordination
 from .core.logging import log, new_trace
 from .core.errors import error_response, http_error, validation_error, internal_error
 from .middleware.rate_limit import AuthRateLimitMiddleware
@@ -35,7 +36,7 @@ app.add_middleware(
     allow_origins=[o.strip() for o in cfg.CORS_ORIGINS.split(",")],
     allow_credentials=True,
     allow_methods=["GET", "POST", "DELETE", "PATCH", "PUT"],
-    allow_headers=["Authorization", "Content-Type", "X-SV-Session", "X-SV-Browser", "X-Audio-Storage-Consent"],
+    allow_headers=["Authorization", "Content-Type", "X-SV-Session", "X-SV-Browser", "X-Audio-Storage-Consent", "Idempotency-Key"],
 )
 app.add_middleware(AuthRateLimitMiddleware)
 app.add_middleware(UploadLimitsMiddleware)
@@ -64,8 +65,13 @@ async def trace(request, call_next):
     key = getattr(request.state, "session_key", None)
     if key and route not in {"logout", "delete_all"} and 200 <= response.status_code < 300:
         from .core.security import identity
-        if identity(key) is None:
-            response = error_response(request, 401, "SESSION_REVOKED", "Sign in again.")
+        try:
+            active = await asyncio.to_thread(identity, key)
+        except HTTPException:
+            response = error_response(request, 503, "AUTH_UNAVAILABLE", "Please retry.")
+        else:
+            if active is None:
+                response = error_response(request, 401, "SESSION_REVOKED", "Sign in again.")
     if route in {"login", "register", "logout", "export_all", "delete_all", "patch_prefs"}:
         log.info("audit action=%s status=%d request=%s", route, response.status_code, trace_id)
     response.headers["X-Content-Type-Options"] = "nosniff"
@@ -87,7 +93,8 @@ def startup():
         assert_storage_consent_integrity(db)
         purged = purge_expired_audio(db)
         from .services.adaptation import recover_interrupted
-        recover_interrupted(db)
+        if not coordination.shared:
+            recover_interrupted(db)
     if purged:
         log.info("Expired consented recordings removed: %s", purged)
     if cfg.JWT_SECRET == "dev-only-secret-change-me-32-chars-minimum":
@@ -111,10 +118,25 @@ async def start_retention_worker():
             except Exception:
                 log.error("audio_retention_cleanup_failed")
 
+    async def dispatch_loop():
+        from .services.adaptation import dispatch_once
+        while True:
+            try:
+                await asyncio.to_thread(dispatch_once)
+            except Exception:
+                log.error("adaptation_dispatch_failed")
+            await asyncio.sleep(2)
+
+    if coordination.shared and cfg.APP_ENV != "production":
+        app.state.dispatch = asyncio.create_task(dispatch_loop())
     app.state.retention_task = asyncio.create_task(retention_loop())
 
 
 async def stop_retention_worker():
+    dispatcher = getattr(app.state, "dispatch", None)
+    if dispatcher:
+        dispatcher.cancel()
+        await asyncio.gather(dispatcher, return_exceptions=True)
     task = getattr(app.state, "retention_task", None)
     if task is not None:
         task.cancel()
@@ -122,6 +144,7 @@ async def stop_retention_worker():
             await task
         except asyncio.CancelledError:
             pass
+    coordination.pool.dispose()
     engine.dispose()
 
 

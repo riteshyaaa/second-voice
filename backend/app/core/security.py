@@ -1,4 +1,4 @@
-"""Single-worker opaque sessions + bcrypt password hashing."""
+"""PostgreSQL or SQLite development opaque sessions + bcrypt password hashing."""
 import hmac
 import hashlib
 import secrets
@@ -9,6 +9,8 @@ import bcrypt
 from fastapi import HTTPException
 
 from .config import settings
+from . import coordination as coord
+from sqlalchemy import text
 
 _dummy = bcrypt.hashpw(secrets.token_bytes(32), bcrypt.gensalt())
 
@@ -38,6 +40,10 @@ def marker(secret: str) -> str:
 
 def create_token(user_id: int, password_hash: str) -> str:
     secret = secrets.token_urlsafe(32)
+    if coord.shared:
+        coord.reserve("session", user_id, account_tag(password_hash), settings.SESSION_MINUTES * 60,
+                      10000, token=marker(secret))
+        return secret
     with _lock:
         now = time.monotonic()
         for key, (_, _, expiry) in list(_sessions.items()):
@@ -50,6 +56,9 @@ def create_token(user_id: int, password_hash: str) -> str:
 
 
 def identity(key: str) -> tuple[int, str] | None:
+    if coord.shared:
+        with coord.transaction() as conn:
+            return coord.lookup(conn, key)
     with _lock:
         entry = _sessions.get(key)
         if entry and entry[2] > time.monotonic():
@@ -61,6 +70,8 @@ _writes: dict[str, tuple[float, int]] = {}
 
 
 def check_write_budget(tag: str):
+    if coord.shared:
+        return coord.rate("write", tag, settings.WRITES_PER_MINUTE)
     with _lock:
         now = time.monotonic()
         start, count = _writes.get(tag, (now, 0))
@@ -78,11 +89,18 @@ def check_write_budget(tag: str):
 
 
 def revoke(key: str):
+    if coord.shared:
+        return coord.release("session", key)
     with _lock:
         _sessions.pop(key, None)
 
 
 def revoke_account(user_id: int, tag: str):
+    if coord.shared:
+        with coord.transaction() as conn:
+            conn.execute(text("DELETE FROM sv_coord WHERE scope='session' AND owner=:uid AND binding=:tag"),
+                         dict(uid=user_id, tag=tag))
+        return
     with _lock:
         for key, entry in list(_sessions.items()):
             if entry[:2] == (user_id, tag):
@@ -90,6 +108,10 @@ def revoke_account(user_id: int, tag: str):
 
 
 def issue_ticket(key: str, session_id: int) -> str:
+    if coord.shared:
+        ticket = secrets.token_urlsafe(32)
+        coord.reserve("ticket", session_id, key, 60, 10000, token=marker(ticket))
+        return ticket
     with _lock:
         now = time.monotonic()
         for digest, (_, _, expiry) in list(_tickets.items()):
@@ -103,6 +125,8 @@ def issue_ticket(key: str, session_id: int) -> str:
 
 
 def consume_ticket(raw: str, session_id: int):
+    if coord.shared:
+        return coord.redeem(marker(raw), session_id)
     with _lock:
         entry = _tickets.pop(marker(raw), None)
         if entry and entry[1] == session_id and entry[2] > time.monotonic():

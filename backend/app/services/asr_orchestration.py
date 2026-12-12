@@ -46,6 +46,21 @@ def _failure(exc: Exception) -> asr_providers.ASRFailure:
 
 async def _execute(provider: asr_providers.ASRProvider, data: bytes, mime: str,
                    language_hint: str, keywords: list[str] | None) -> dict:
+    from ..core import coordination
+    if not coordination.shared:
+        return await _run_provider(provider, data, mime, language_hint, keywords)
+    try:
+        token = coordination.reserve("asr", None, None, int(settings.ASR_TIMEOUT_S)+15, 5)
+    except HTTPException as exc:
+        raise asr_providers.ASRFailure("ASR_BUSY", "Recognition unavailable. Retry or type.",
+                                       retryable=True) from exc
+    try:
+        return await _run_provider(provider, data, mime, language_hint, keywords)
+    finally:
+        coordination.release("asr", token)
+
+
+async def _run_provider(provider, data, mime, language_hint, keywords):
     name = provider.name
     count, until = _failures.get(name, (0, 0.0))
     if count >= settings.ASR_CIRCUIT_FAILURES and time.monotonic() < until:

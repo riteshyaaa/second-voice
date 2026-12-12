@@ -1,10 +1,12 @@
 ﻿# Phase 13 — Production backend/distributed systems
 
+**Focused runtime verification | 2026-12-12.** Focused Linux runtime checks passed following the container deletion fix. Earlier Docker availability blocker cleared. Remaining verification includes long-running job coverage, artifact recovery, representative scheduling and deployment controls. No change to acceptance thresholds. [Runtime evidence](../phase13-results.md).
+
 ## Phase 14 prerequisite decision, 2026-12-12
 
-Blocked pending authorization and security review. [Phase 14 results](../phase14-results.md) apply to one worker. Require shared authoritative expiration and revocation, atomic ticket consumption, global user and ingress limits, connection ownership, fail-closed partitions, generation fencing, job and file cleanup coordination and deletion propagation. Exercise restart, replay, stale confirmations, revocation during work, worker loss and isolation before capacity claims. Keep the existing cap and Phase 17 target. No distributed implementation here.
+Engineering authorized under [ADR 0021](../decisions/0021-phase13.md). Full security acceptance remains open. [Phase 14 results](../phase14-results.md) apply to one worker. Require shared authoritative expiration and revocation, atomic ticket consumption, global user and ingress limits, connection ownership, fail-closed partitions, generation fencing, job and file cleanup coordination and deletion propagation. Exercise restart, replay, stale confirmations, revocation during work, worker loss and isolation before capacity claims. Keep the existing cap and Phase 17 target.
 
-**Priority/class:** M / critical for distributed streaming; medium for other measured scale work. **Prerequisites/dependencies:** 1, functional Phase 7A streaming and security/privacy requirements in 14. **Status:** NOT STARTED.
+**Priority/class:** M / critical for distributed streaming; medium for other measured scale work. **Prerequisites/dependencies:** 1, functional Phase 7A streaming and security/privacy requirements in 14. **Status:** IN PROGRESS.
 
 ## Objective and technical requirements
 
@@ -37,8 +39,8 @@ Durable jobs, replica consistency, private storage, load report. The detailed ac
 
 ## Actual implementation findings
 
-No v3 implementation work has begun. Existing components listed above are reusable but do not satisfy v3 acceptance criteria by themselves.
+[Implementation, tests and limits](../phase13-results.md) | [State and job lifecycle](../phase13-state.md) | [Local runbook](../phase13-local.md).
 
-**Changed implementation files:** none for v3 Phase 13. **Database changes:** none. **Phase-specific tests and benchmarks:** pending unless recorded in ../baseline-evaluation.md. Replace this section with actual dated files, test commands/results, measurements, security/accessibility checks and unresolved issues as work progresses.
+Complete the remaining provider interruption, artifact reconciliation, cancellation, load and release-security matrix before accepting this phase. Preserve every original criterion.
 
 **Accepted capacity assignment, 2026-12-06:** Under [ADR 0013](../decisions/0013-phase7-capacity-verification-proposal.md), Phase 13 owns distributed session coordination and scalability implementation: global admission limits, cross-worker ticket replay protection, cancellation coordination, and horizontal scaling. The current single-process four-connection limit remains the supported boundary until implemented and verified. This phase does not change or satisfy the original 50-concurrent-streaming-session target; Phase 17 owns its verification after these controls exist. All original latency, reliability, security and effectiveness requirements remain in force.

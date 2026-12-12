@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from .. import models, schemas
 from ..core.config import settings
 from ..core.database import get_db
-from ..core.deps import current_user
+from ..core.deps import current_user, expensive_operation
 from ..core.ratelimit import rate_limit
 from ..services import personalization_service, audio_intelligence, audio_service, language_service, meta_asr_service, uncertainty_service
 from ..services.asr_providers import ASRFailure
@@ -46,6 +46,8 @@ async def _do_transcribe(body: schemas.TranscribeIn, user: models.User, db: Sess
     audio_id, quality, mime = audio.id, audio.quality, audio.mime
     result_data = await _recognize(data, mime, quality, body.language_hint,
                                    body.keywords, body.allow_external_processing, user, db)
+    if not db.query(models.AudioAsset.id).filter_by(id=audio_id, consent_stored=True).with_for_update().first():
+        raise HTTPException(410, "Recording consent changed. Result discarded.")
     t = models.Transcript(audio_id=audio_id, **result_data["transcript"])
     db.add(t)
     db.commit()
@@ -141,6 +143,8 @@ async def transcribe_compare(body: schemas.CompareIn, request: Request, user: mo
         status = 403 if exc.code == "EXTERNAL_PROCESSING_CONSENT_REQUIRED" else (422 if exc.code == "ASR_UNSUPPORTED_LANGUAGE" else 503)
         raise HTTPException(status_code=status, detail={"code": exc.code, "message": exc.message,
                                                        "retryable": exc.retryable}) from exc
+    if not db.query(models.AudioAsset.id).filter_by(id=body.audio_id, consent_stored=True).with_for_update().first():
+        raise HTTPException(410, "Recording consent changed. Result discarded.")
     out["uncertainty"] = uncertainty_service.summarize(out["primary"], out["comparison"], quality)
     return out
 
@@ -187,7 +191,7 @@ def transcribe_manual(manual_transcript: str | None = None, audio_id: int | None
 async def transcribe_file(request: Request, session_id: int, language_hint: str = "auto",
                           allow_external_processing: bool = False,
                           pause_tolerance_s: Annotated[float, Query(ge=0.2, le=10.0)] = 2.0,
-                          user: models.User = Depends(current_user), db: Session = Depends(get_db)):
+                          user: models.User = Depends(expensive_operation), db: Session = Depends(get_db)):
     """Request-scoped audio processing; persist only the derived transcript, never recording bytes."""
     form = None
     try:

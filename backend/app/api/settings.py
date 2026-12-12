@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 
 from .. import models, schemas
 from ..core.database import get_db
-from ..core.deps import current_user
+from ..core.deps import current_user, expensive_operation
 from ..core.security import revoke_account, account_tag
 from ..services import audio_service
 
@@ -39,7 +39,7 @@ def patch_prefs(body: schemas.PreferencesIn, user: models.User = Depends(current
 
 
 @router.post("/account/data")
-def export_all(user: models.User = Depends(current_user), db: Session = Depends(get_db)):
+def export_all(user: models.User = Depends(expensive_operation), db: Session = Depends(get_db)):
     from .memory import export_memory
 
     from .calibration import _view
@@ -68,6 +68,9 @@ def delete_all(user: models.User = Depends(current_user), db: Session = Depends(
     """Remove this account's active rows and private files; a failed file unlink is retryable."""
     from ..services.adaptation import revoke_user
     deleted_id, deleted_tag = user.id, account_tag(user.password_hash)
+    from ..core import coordination
+    if coordination.shared:
+        coordination.begin_deletion(db, deleted_id, deleted_tag)
     revoke_user(db, user.id, delete=True)
     sessions = db.query(models.CommSession).filter(models.CommSession.user_id == user.id).all()
     session_ids = [s.id for s in sessions]
@@ -115,6 +118,11 @@ def delete_all(user: models.User = Depends(current_user), db: Session = Depends(
                       models.CommCard, models.ProfileRevision, models.UserPreference):
             db.query(model).filter(model.user_id == user.id).delete(synchronize_session=False)
         db.query(models.User).filter(models.User.id == user.id).delete(synchronize_session=False)
+        if coordination.shared:
+            from sqlalchemy import event
+            db.info["fence"](db)
+            event.remove(db, "before_commit", db.info["fence"])
+            coordination.finish_deletion(db, deleted_id)
         db.commit()
     except OSError as exc:
         db.rollback()
@@ -123,5 +131,6 @@ def delete_all(user: models.User = Depends(current_user), db: Session = Depends(
     except Exception:
         db.rollback()
         raise
-    revoke_account(deleted_id, deleted_tag)
+    if not coordination.shared:
+        revoke_account(deleted_id, deleted_tag)
     return {"deleted": True}

@@ -1,5 +1,7 @@
 # Data inventory and lifecycle, 2026-12-12
 
+**2026-12-12 | Phase 13 update.** PostgreSQL stores session and ticket digests, account bindings, rate events, expiring ownership tokens, keyed request digests, job deadlines and durable deletion denial. These may enter restricted backups. The private Unix socket transmits audio and vocabulary only for processing. Files stay in one private volume. [Evidence and reproduction](phase13-results.md).
+
 Owners are the authenticated speaker unless stated otherwise. All account content is private. DB means PostgreSQL or the local SQLite database. Owner-only API access also requires the resource's parent chain. Operators require restricted filesystem, database and log access. The service has no delegated role. Export means POST /api/v1/account/data, a JSON snapshot. Deletion means successful DELETE on that route. Neither covers downloaded copies.
 
 | Data and sensitivity | Location, use and permission | Retention and removal | Access and export | Backup implications |

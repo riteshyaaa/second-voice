@@ -7,7 +7,7 @@ from sqlalchemy.orm.attributes import flag_modified as attributes_flag_modified
 from .. import models, schemas
 from ..core.database import get_db
 from ..core.config import settings
-from ..core.deps import current_user
+from ..core.deps import current_user, expensive_operation
 from ..services import clarification_service, language_service, muse_wonder_service, personalization_service, reconstruction_service, uncertainty_service
 
 router = APIRouter(prefix="/api/v1", tags=["reconstruction"])
@@ -41,7 +41,7 @@ def _owned_transcript(db: Session, user_id: int, transcript_id: int) -> models.T
 
 @router.post("/reconstruction")
 async def reconstruct(body: schemas.ReconstructIn, request: Request,
-                      user: models.User = Depends(current_user), db: Session = Depends(get_db)):
+                      user: models.User = Depends(expensive_operation), db: Session = Depends(get_db)):
     t = _owned_transcript(db, user.id, body.transcript_id)
     if settings.META_API_KEY and not body.allow_external_processing:
         raise HTTPException(status_code=403, detail={"code": "EXTERNAL_PROCESSING_CONSENT_REQUIRED",
@@ -68,10 +68,13 @@ async def reconstruct(body: schemas.ReconstructIn, request: Request,
     reliability = uncertainty_service.reliability_text(t.provider, t.model_version, t.language, indicators, t.confidence)
     transcript_id, original_text, language = t.id, t.text_original, t.language
     # The row is a durable ordering token. Pending work is never confirmable.
+    db.query(models.Transcript.id).filter_by(id=transcript_id).with_for_update().one()
     row = models.Suggestion(transcript_id=transcript_id, proposed_text="", status="processing")
     db.add(row)
     db.commit()
     request_row_id = row.id
+    key = (user.id, transcript_id)
+    db.rollback()
 
     async def disconnected() -> None:
         while True:
@@ -81,7 +84,6 @@ async def reconstruct(body: schemas.ReconstructIn, request: Request,
 
     provider = asyncio.create_task(reconstruction_service.suggest(
         original_text, vocab, history, language, body.user_request, reliability, context=ctx))
-    key = (user.id, transcript_id)
     older = _active_reconstructions.get(key)
     if older is not None and not older.done():
         older.cancel()  # includes work queued on the provider semaphore
@@ -116,6 +118,7 @@ async def reconstruct(body: schemas.ReconstructIn, request: Request,
         if _active_reconstructions.get(key) is provider:
             _active_reconstructions.pop(key, None)
 
+    db.query(models.Transcript.id).filter_by(id=transcript_id).with_for_update().one()
     db.refresh(row)
     newest_id = (db.query(models.Suggestion.id)
                  .filter(models.Suggestion.transcript_id == transcript_id)

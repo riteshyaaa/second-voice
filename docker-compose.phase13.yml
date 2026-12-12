@@ -1,0 +1,82 @@
+name: secondvoice-phase13
+x-api: &api
+  image: secondvoice-backend:latest
+  build:
+    context: .
+    dockerfile: backend/Dockerfile
+  environment: &env
+    DATABASE_URL: postgresql+psycopg2://sv:${SV13_PASSWORD:?set random alphanumeric password}@db/sv13
+    JWT_SECRET: ${SV13_SECRET:?set independent random secret}
+    CORS_ORIGINS: http://localhost:13000
+    PRIMARY_ASR_PROVIDER: ${SV13_PROVIDER:-meta-asr}
+    LOCAL_ASR_MODEL: ${SV13_MODEL:-}
+    STORAGE_DIR: /data/audio
+  volumes:
+    - private:/data/audio
+    - socket:/run/sv:ro
+  depends_on:
+    migrate:
+      condition: service_completed_successfully
+  command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--no-access-log", "--ws-max-size", "45000", "--no-proxy-headers", "--timeout-graceful-shutdown", "20"]
+  stop_grace_period: 30s
+  cpus: 1
+  mem_limit: 1g
+  healthcheck:
+    test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/readyz')"]
+    interval: 10s
+    timeout: 4s
+    retries: 6
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: sv
+      POSTGRES_PASSWORD: ${SV13_PASSWORD:?set password}
+      POSTGRES_DB: sv13
+    volumes:
+      - pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "sv", "-d", "sv13"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+  migrate:
+    image: secondvoice-backend:latest
+    environment: *env
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["python", "-m", "app.core.init_db"]
+  api1:
+    <<: *api
+    ports: ["127.0.0.1:18000:8000"]
+  api2:
+    <<: *api
+    ports: ["127.0.0.1:18001:8000"]
+  asr:
+    profiles: ["local-asr"]
+    image: secondvoice-phase13-asr:local
+    build:
+      context: .
+      dockerfile: backend/Dockerfile.asr-bench
+    network_mode: none
+    environment:
+      LOCAL_ASR_MODEL: /models/whisper-small-hindi-ct2
+      OMP_NUM_THREADS: 3
+    volumes:
+      - socket:/run/sv
+      - ./models/whisper-small-hindi-ct2:/models/whisper-small-hindi-ct2:ro
+    command: ["uvicorn", "app.asr_worker:app", "--uds", "/run/sv/asr.sock", "--no-access-log", "--limit-concurrency", "8"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import httpx;httpx.Client(transport=httpx.HTTPTransport(uds='/run/sv/asr.sock')).get('http://worker/ready').raise_for_status()"]
+      interval: 10s
+      timeout: 4s
+      retries: 6
+    cpus: 3
+    mem_limit: 4g
+    stop_grace_period: 100s
+volumes:
+  pg:
+  private:
+  socket:

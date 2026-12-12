@@ -92,8 +92,9 @@ def training_consent(clip_id: int, body: schemas.TrainingConsentIn,
             raise HTTPException(409, "Recording integrity changed; review a new reference")
     clip.training_consent = body.granted
     clip.consent_updated_at = datetime.now(timezone.utc)
-    db.commit()
-    if not body.granted:
+    if body.granted:
+        db.commit()
+    else:
         from ..services.adaptation import revoke_user
         revoke_user(db, user.id)
     return _view(clip)

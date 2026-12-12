@@ -18,6 +18,7 @@ def _owned_suggestion(db: Session, user_id: int, suggestion_id: int) -> models.S
         .join(models.AudioAsset, models.Transcript.audio_id == models.AudioAsset.id)
         .join(models.CommSession, models.AudioAsset.session_id == models.CommSession.id)
         .filter(models.Suggestion.id == suggestion_id, models.CommSession.user_id == user_id)
+        .with_for_update(of=models.Suggestion)
         .first()
     )
     if s is None:
@@ -37,6 +38,7 @@ def confirm(body: schemas.ConfirmIn, user: models.User = Depends(current_user), 
             raise HTTPException(status_code=409, detail={
                 "code": "SUGGESTION_REJECTED" if s.status == "rejected" else "SUGGESTION_NOT_PENDING",
                 "message": "This proposal is no longer available for confirmation."})
+        db.query(models.Transcript.id).filter_by(id=s.transcript_id).with_for_update().one()
         newest_id = (db.query(models.Suggestion.id).filter(
             models.Suggestion.transcript_id == s.transcript_id)
             .order_by(models.Suggestion.id.desc()).limit(1).scalar())

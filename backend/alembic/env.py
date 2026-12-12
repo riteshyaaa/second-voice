@@ -38,7 +38,23 @@ def run_migrations_online():
         if sqlite:
             # Explicit BEGIN keeps batch DDL and the revision marker atomic.
             connection.exec_driver_sql("BEGIN IMMEDIATE")
-        context.configure(connection=connection, target_metadata=target_metadata,
+        metadata = target_metadata
+        if connection.dialect.name == "postgresql":
+            import sqlalchemy as sa
+            metadata = sa.MetaData()
+            for table in target_metadata.tables.values():
+                table.to_metadata(metadata)
+            jobs = metadata.tables["adaptation_jobs"]
+            for column in ("dispatch_at", "lease_until"):
+                jobs.append_column(sa.Column(column, sa.DateTime(timezone=True)))
+            sa.Index("sv_dispatch", jobs.c.dispatch_at, postgresql_where=jobs.c.status == "queued")
+            state = sa.Table("sv_coord", metadata,
+                sa.Column("scope", sa.String(32), primary_key=True),
+                sa.Column("token", sa.String(64), primary_key=True),
+                sa.Column("owner", sa.BigInteger), sa.Column("binding", sa.String(64)),
+                sa.Column("expires", sa.DateTime(timezone=True), nullable=False))
+            sa.Index("sv_expiry", state.c.scope, state.c.expires)
+        context.configure(connection=connection, target_metadata=metadata,
                           compare_server_default=True)
         with context.begin_transaction():
             context.run_migrations()

@@ -1,5 +1,9 @@
 # Prioritized technical debt
 
+**Focused runtime verification | 2026-12-12.** Resolved Linux deletion root detection. Cold lazy initialization separates readiness from first successful inference. Warm finals still waited for provisional work. Measure representative queue fairness and cancellation under load before tuning. Complete durable orphan cleanup, operation-specific concurrency review, remote provider faults, restoration and backup reconciliation and security review. No independent cross-replica stream cancel API exists. [Runtime evidence](phase13-results.md).
+
+**2026-12-12 | Phase 13 update.** Measure synchronous SQL on async paths and scope-lock contention. Replace broad count scans if justified. Finish orphan reconciliation, concurrent deletion and retention fault matrix, stale-provider cancellation, graceful drain, unsupported long-running job types, quota evidence and Linux native failure tests. Preserve Phase 14 advisories and independent review. [Evidence and reproduction](phase13-results.md).
+
 2026-12-12 ? [Phase 14 open register](phase14-results.md) replaces long-lived JWT debt with bounded single-process state. High priorities include cross-worker revocation, in-flight deletion races, export completeness, backup and log retention, deployment redaction and operator file isolation. Keep Torch disabled, verify toolchain updates, complete the ownership matrix and review login accessibility and duplicate-account disclosure.
 
 See [audit](repository-audit.md) for Phase 0 evidence and [ADR 0004](decisions/0004-phase1-boundaries-errors-transactions.md) for Phase 1 dispositions. Phase 1 engineering acceptance is verified under Gate A; this register does not authorize public release.

@@ -121,7 +121,7 @@ def test_sqlite_upgrade_with_records(tmp_path, monkeypatch):
     command.check(cfg)
     with engine.begin() as db:
         assert db.scalar(text("SELECT final_text FROM approved_messages WHERE session_id=9")) == "kept"
-        assert db.scalar(text("SELECT version_num FROM alembic_version")) == "0018_speech"
+        assert db.scalar(text("SELECT version_num FROM alembic_version")) == "0019_coordination"
         assert db.execute(text("PRAGMA foreign_key_check")).first() is None
         assert next(c for c in inspect(db).get_columns("approved_messages") if c["name"] == "session_id")["nullable"]
     engine.dispose()

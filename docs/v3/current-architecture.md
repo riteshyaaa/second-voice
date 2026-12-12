@@ -1,5 +1,7 @@
 # Current architecture: observed v3 Phase 0 baseline
 
+**2026-12-12 | Phase 13 update.** PostgreSQL mode supersedes the historical single-process description for the tested paths. SQLite retains single-worker development semantics. See the linked inventory for durable state, transient coordination, private request data, model ownership and shutdown limits. [Evidence and reproduction](phase13-results.md).
+
 2026-12-12 ? [Phase 14 authentication and lifecycle](phase14-results.md) supersedes historical JWT and SQLite initialization descriptions. One API process owns opaque sessions and tickets. The browser uses a cookie plus a public session marker. No new service or private offline data store.
 
 **Phase 11 addition, 2026-12-12.** Production Next registers a root worker. The public /write route bypasses authenticated layouts and uses only public phrases and in-memory text. Its credential-free health probe cannot authorize account functions. FastAPI responses use no-store. [Mode matrix and storage inventory](phase11-results.md) distinguish browser writing, backend inference and cloud access.

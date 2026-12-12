@@ -1,5 +1,7 @@
 # Dependency-aware implementation roadmap
 
+**2026-12-12 | Phase 13 update.** ADR 0021 permits Phase 13 engineering after local 14 regression. Finish distributed fault and Linux worker verification before accepting either phase. Phase 17 retains all 50-session verification. No Phase 12B or 15 entry. [Evidence and reproduction](phase13-results.md).
+
 2026-12-12 ? [ADR 0020](decisions/0020-phase14-security.md) moves Phase 14 engineering before 13 and 12B. [Local evidence](phase14-results.md) leaves both follow-on phases blocked. No release criteria changed.
 
 2026-12-12 · [ADR 0018](decisions/0018-phase11-offline.md) permits independently tested Phase 11 public writing with continuous security checks before remaining Phase 10 and 14 work. Both prerequisites remain for full acceptance. Phase 12 retains 10, 11 and 14. ADR 0013 still assigns distributed work to Phase 13 and verification of 50 concurrent sessions to Phase 17.

@@ -1,5 +1,9 @@
 # Phase 14 security review and implementation
 
+**Focused runtime verification | 2026-12-12.** The two Linux APIs rejected late results after logout, withdrawal, deletion and lease loss. Verified private cross-replica playback, denial for other owners, interrupted cleanup denial, retry, stale credential rejection and exact confirmed device speech authorization. Fixed a container checkout guard that blocked deletion. These findings extend the earlier Windows authentication, job fencing and replay evidence. No remaining critical exposure confirmed in this sample. Full acceptance requires the operation-by-operation race matrix, orphan and restore reconciliation, credential recovery, log and backup policy, upload scanning disposition, TLS and proxy validation, container and dependency review, independent security testing, accessibility and legal review. Require completed 10, 11 and applicable 14, separate owner approval, partner threat review, identity and object authorization, consent, minimization, confirmed-only sharing, expiry, deletion, audit and live revocation before 12B. [Runtime evidence](phase13-results.md).
+
+**2026-12-12 | Phase 13 update.** Historical single-worker results below remain local evidence. ADR 0021 opens engineering only. PostgreSQL multi-process checks add scoped evidence, with full 14 acceptance and partner access still blocked. [Evidence and reproduction](phase13-results.md).
+
 2026-12-12 · **IN PROGRESS**. [ADR 0020](decisions/0020-phase14-security.md) and [inventory and retention](phase14-inventory.md). This is a defensive source review and disposable regression exercise. No public attack tests, provider submissions, real recordings, production deployments, new models or training.
 
 ## Prioritized findings
@@ -52,4 +56,4 @@ Stop writers, take a restricted consistent snapshot including associated files, 
 
 ## Decision
 
-Local controls implemented with regression evidence. Full Phase 14 remains IN PROGRESS. Before acceptance require exhaustive per-operation and concurrent authorization verification, legacy credential recovery, private file and crash testing, release log and backup controls, upload scanning decision and verification, deployment and image checks, live revocation, accessibility and legal review. No confirmed critical issue is represented as resolved without evidence. [12B](phases/phase-12-partner.md) and [13](phases/phase-13-backend.md) remain blocked. Gate A remains engineering-only. Gates B and C unverified.
+Local controls implemented with regression evidence. Full Phase 14 remains IN PROGRESS. Before acceptance require exhaustive per-operation and concurrent authorization verification, legacy credential recovery, private file and crash testing, release log and backup controls, upload scanning decision and verification, deployment and image checks, live revocation, accessibility and legal review. No confirmed critical issue is represented as resolved without evidence. [12B](phases/phase-12-partner.md) remains blocked. ADR 0021 allows scoped Phase 13 engineering. Gate A remains engineering-only. Gates B and C unverified.

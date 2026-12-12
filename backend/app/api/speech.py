@@ -27,6 +27,15 @@ TIMEOUT = 15
 
 @contextmanager
 def admission(uid):
+    from ..core import coordination
+    if coordination.shared:
+        coordination.rate("speech-rate", str(uid), 60, 600)
+        token = coordination.reserve("speech", uid, None, 120, 4, 1)
+        try:
+            yield
+        finally:
+            coordination.release("speech", token)
+        return
     with _lock:
         now = time.monotonic()
         while _recent and _recent[0][0] < now - 60:

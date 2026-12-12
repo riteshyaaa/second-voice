@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 from .. import models, schemas
 from ..core.config import SUPPORTED_LANGUAGES
 from ..core.database import get_db
-from ..core.deps import current_user
+from ..core.deps import current_user, expensive_operation
 from ..services import language_service, muse_spark_service, tts_service
 from ..core.config import settings
 from ..core.providers import meta_available
@@ -57,11 +57,12 @@ def transliterate(body: schemas.TransliterateIn, user: models.User = Depends(cur
 
 
 @router.post("/translate")
-async def translate(body: schemas.TranslateIn, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
+async def translate(body: schemas.TranslateIn, user: models.User = Depends(expensive_operation), db: Session = Depends(get_db)):
     """Explicit translation. Original is preserved; caller confirms which to speak."""
     if body.target not in SUPPORTED_LANGUAGES:
         raise HTTPException(status_code=422, detail="Unsupported target language.")
     if body.allow_external_processing and meta_available(settings.META_API_KEY):
+        db.rollback()
         try:
             text, status = await muse_spark_service.translate(body.text, body.target)
             return {"original": body.text, "translated": text, "provider": status.name, "target": body.target,

@@ -13,7 +13,8 @@ class Base(DeclarativeBase):
 
 def _engine():
     url = settings.DATABASE_URL
-    kwargs: dict = {"pool_pre_ping": True}
+    kwargs: dict = dict(pool_pre_ping=True, pool_size=6, max_overflow=2, pool_timeout=2,
+                        connect_args=dict(connect_timeout=3, options="-c lock_timeout=1500 -c statement_timeout=10000"))
     if url.startswith("sqlite"):
         kwargs = {"connect_args": {"check_same_thread": False}}
         path = url.replace("sqlite:///", "")

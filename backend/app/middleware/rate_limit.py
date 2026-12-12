@@ -1,10 +1,11 @@
 """Brute-force guard for auth endpoints: per-IP fixed window.
 
-Single-process in-memory scope: correct for the shipped single-node Docker
-Compose deployment; a multi-replica setup would need a shared store (Redis)
-and must not rely on this.
+PostgreSQL sliding window or SQLite development memory.
 """
 import time
+import asyncio
+from fastapi import HTTPException
+from ..core import coordination
 
 from starlette.middleware.base import BaseHTTPMiddleware
 
@@ -26,6 +27,13 @@ class AuthRateLimitMiddleware(BaseHTTPMiddleware):
         if limit <= 0:
             return await call_next(request)
         ip = request.client.host if request.client else "unknown"
+        if coordination.shared:
+            try:
+                await asyncio.to_thread(coordination.rate, "auth", ip, limit)
+            except HTTPException as exc:
+                return error_response(request, exc.status_code, "RATE_LIMITED" if exc.status_code == 429 else
+                                      "AUTH_UNAVAILABLE", exc.detail, retryable=True)
+            return await call_next(request)
         now = time.monotonic()
         if ip not in _hits and len(_hits) >= 4096:
             for key, hits in list(_hits.items()):
