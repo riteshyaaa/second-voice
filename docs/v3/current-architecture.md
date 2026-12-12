@@ -31,3 +31,11 @@ This reuses the existing owner joins, consent preferences, approved context retr
 ## Phase 8 architecture update, 2026-12-06
 
 The existing ASR registry exposes accepted hints and capability evidence; transcription keeps reported utterance language distinct from user selection. `language_service` returns unknown lexical states and a separate NFC/whitespace display/model policy. Phase 3 scoring retains its own policy. Explicit translation is a permissioned request into an editable draft. Browser recognition, advisory script and confirmed speech choices are separate; the server confirmation event still authorizes exact speech text. No migration, provider, model or infrastructure was added. See [ADR 0015](decisions/0015-phase8-language-evidence-and-consent.md).
+
+## Phase 9 speech update · 2026-12-12
+
+This supersedes the baseline speech row. [ADR 0016](decisions/0016-phase9-speech.md) adds purpose and account-bound authentication, exact event binding and single-controller browser playback. [Provider inventory](tts-capabilities.md) lists local device selection and optional consented Google/Azure batch paths. No placeholder, retained playback or automatic cloud failover. [API](../api.md) and [results](phase9-results.md) record migration and limits.
+
+## Phase 10 client · 2026-12-12
+
+The shared layout uses semantic Tailwind colors, local system font fallbacks, skip navigation and a native settings dialog. No remote font stylesheet is required. The Header restores account display choices through preferences. Four validated browser layout values are separate from authentication and contain no messages. The workspace retains Recorder, LiveRecorder, review and playback services. Typed Show message is ephemeral component state. Explicit typed speech uses the authored endpoint with an exact response check. Board selection uses the existing card contract. Generated text still requires a bound approval. See [design](accessibility-guidelines.md) and [results](phase10-results.md).

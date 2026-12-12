@@ -21,8 +21,9 @@ class UploadLimitsMiddleware:
 
     async def __call__(self, scope, receive, send):
         path = scope.get("path", "")
+        speech = path.startswith("/api/v1/speech/") or path == "/api/v1/transcription/manual"
         protected = scope.get("type") == "http" and scope.get("method") == "POST" and (
-            path == "/api/v1/transcription/file" or
+            speech or path == "/api/v1/transcription/file" or
             (path.startswith("/api/v1/audio/sessions/") and path.endswith("/audio")))
         if not protected:
             return await self.app(scope, receive, send)
@@ -38,11 +39,13 @@ class UploadLimitsMiddleware:
             return await reject(429, "UPLOAD_BUSY", "Too many audio uploads. Retry shortly.")
         try:
             limit = MAX_BYTES + (self.MAX_MULTIPART_OVERHEAD if path == "/api/v1/transcription/file" else 0)
+            if speech:
+                limit = 64 * 1024
             content_length = next((v for k, v in scope.get("headers", []) if k.lower() == b"content-length"), None)
             if content_length is not None:
                 try:
                     if int(content_length) > limit:
-                        return await reject(413, "UPLOAD_TOO_LARGE", "Audio request exceeds the size limit.")
+                        return await reject(413, "UPLOAD_TOO_LARGE", "Request exceeds the size limit.")
                 except ValueError:
                     return await reject(400, "INVALID_LENGTH", "Invalid Content-Length header.")
             body = bytearray()
@@ -59,9 +62,10 @@ class UploadLimitsMiddleware:
                     return
                 if message["type"] != "http.request":
                     continue
-                body.extend(message.get("body", b""))
-                if len(body) > limit:
-                    return await reject(413, "UPLOAD_TOO_LARGE", "Audio request exceeds the size limit.")
+                chunk = message.get("body", b"")
+                if len(body) + len(chunk) > limit:
+                    return await reject(413, "UPLOAD_TOO_LARGE", "Request exceeds the size limit.")
+                body.extend(chunk)
                 if not message.get("more_body", False):
                     break
             served = False

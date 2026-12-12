@@ -1,136 +1,177 @@
-"""Speech synthesis — CONFIRMED TEXT ONLY (server-side gate).
-
-POST /speech/synthesize with an approved_message_id that has NO
-confirmation_events row → 409 UNCONFIRMED. No frontend flag can bypass this.
-"""
+"""Confirmed speech and fixed previews. No durable audio."""
+import asyncio
 import base64
-import os
-import tempfile
+import io
+import time
+from collections import deque
+from contextlib import contextmanager
+from threading import Lock
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException
-from fastapi.responses import Response
-from fastapi.responses import FileResponse
+from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
 from .. import models, schemas
 from ..core.database import get_db
 from ..core.config import settings
 from ..core.deps import current_user
-from ..services import audio_service, tts_service
+from ..services import tts_service
 
 router = APIRouter(prefix="/api/v1/speech", tags=["speech"])
+_active: set[int] = set()
+_recent: deque[tuple[float, int]] = deque()
+_lock = Lock()
+TIMEOUT = 15
+
+
+@contextmanager
+def admission(uid):
+    with _lock:
+        now = time.monotonic()
+        while _recent and _recent[0][0] < now - 60:
+            _recent.popleft()
+        if uid in _active or len(_active) >= 4 or len(_recent) >= 600 or sum(u == uid for _, u in _recent) >= 60:
+            raise HTTPException(429, "Speech busy. Wait before retrying.")
+        _active.add(uid)
+        _recent.append((now, uid))
+    try:
+        yield
+    finally:
+        with _lock:
+            _active.discard(uid)
 
 
 @router.get("/voices")
 def voices(language: str = "en", user: models.User = Depends(current_user)):
-    return {"language": language, "voices": tts_service.voices_for(language)}
+    return {"language": language, "voices": tts_service.voices_for(language),
+            "registry": tts_service.capabilities()}
+
+
+def authorize(db, uid, mid):
+    msg = db.query(models.ApprovedMessage).join(models.User).populate_existing().filter(
+        models.ApprovedMessage.id == mid, models.User.id == uid).first()
+    if msg is None:
+        raise HTTPException(404, "Approved message not found")
+    event = db.query(models.ConfirmationEvent).populate_existing().filter_by(approved_message_id=mid).first()
+    if (not event or event.language != msg.language or event.binding != tts_service.binding(msg)
+            or (msg.suggestion_id and not db.query(models.Suggestion).filter_by(
+                id=msg.suggestion_id, transcript_id=msg.transcript_id, status=msg.source).first())):
+        raise HTTPException(409, {"code": "UNCONFIRMED", "message": "Review and confirm the message again."})
+    return msg, event
+
+
+async def render(body, text, language):
+    if not text.strip() or len(text) > 1000 or language not in tts_service.PREVIEW_LINES:
+        raise HTTPException(422, "Choose English, Hindi or Hinglish and confirm 1–1000 characters.")
+    device = body.provider == "device" or settings.TTS_PROVIDER == "webspeech-fallback"
+    if body.expected_provider and body.expected_provider != settings.TTS_PROVIDER:
+        raise HTTPException(409, "Speech provider changed. Review permissions and retry.")
+    if not device and not body.allow_external_processing:
+        raise HTTPException(403, {"code": "EXTERNAL_PROCESSING_CONSENT_REQUIRED",
+                                  "message": "Cloud speech requires permission for this request."})
+    if (not device and not tts_service.check_voice(language, body.voice)[0]) or (device and body.voice):
+        raise HTTPException(409, {"code": "VOICE_UNSUPPORTED", "message": "Voice unavailable. Try device speech."})
+    if device:
+        if "<" in text or ">" in text:
+            raise HTTPException(422, "Device speech cannot safely read markup. Show the written message.")
+        return dict(provider="browser-speechSynthesis", voice="", fallback=True, audio_url="")
+    try:
+        with io.BytesIO() as output:
+            info = await asyncio.wait_for(tts_service.synthesize(text, language, body.voice, body.speed, output), TIMEOUT)
+            data = output.getvalue()
+            tts_service.validate_audio(data)
+            return dict(info, audio_url="data:audio/wav;base64," + base64.b64encode(data).decode("ascii"))
+    except (TimeoutError, httpx.TimeoutException):
+        raise HTTPException(504, "Speech timed out. Try device speech or show the message.") from None
+    except (RuntimeError, ValueError, httpx.HTTPError):
+        raise HTTPException(502, {"code": "TTS_ERROR", "message": "Speech unavailable. Try device speech or show the message."}) from None
+
+
+def result(info, text, language, **extra):
+    return JSONResponse(dict(info, confirmed_text=text, confirmed_language=language, **extra),
+                        headers={"Cache-Control": "no-store"})
+
+
+async def speak(db, uid, body):
+    mid = body.approved_message_id
+    msg, event = authorize(db, uid, mid)
+    text, language, identity = msg.final_text, msg.language, (event.id, event.binding)
+    db.rollback()
+    info = await render(body, text, language)
+    _, event = authorize(db, uid, mid)
+    if identity != (event.id, event.binding):
+        raise HTTPException(409, "Confirmation changed.")
+    row = models.TTSRequest(approved_message_id=mid, provider=info["provider"], voice=info["voice"],
+                            language=language, status="authorized" if info["fallback"] else "ready",
+                            audio_path="", fallback=info["fallback"])
+    db.add(row)
+    event.tts_status = row.status
+    db.flush()
+    request_id = row.id
+    db.commit()
+    return result(info, text, language, tts_request_id=request_id)
 
 
 @router.post("/synthesize")
 async def synthesize(body: schemas.SynthesizeIn, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
-    msg = db.query(models.ApprovedMessage).filter(
-        models.ApprovedMessage.id == body.approved_message_id,
-        models.ApprovedMessage.user_id == user.id).first()
-    if msg is None:
-        raise HTTPException(status_code=404, detail="Approved message not found")
-    conf = db.query(models.ConfirmationEvent).filter(
-        models.ConfirmationEvent.approved_message_id == msg.id).first()
-    if conf is None:
-        # THE gate: unconfirmed text can never be spoken through this API.
-        raise HTTPException(status_code=409, detail={
-            "code": "UNCONFIRMED", "message": "This text was never confirmed. Confirm it first."})
-    if settings.TTS_PROVIDER in {"google", "azure", "elevenlabs"} and not body.allow_external_processing:
-        raise HTTPException(status_code=403, detail={"code": "EXTERNAL_PROCESSING_CONSENT_REQUIRED",
-            "message": "Cloud speech synthesis requires separate permission for this request."})
-    prefs = db.query(models.UserPreference).filter(models.UserPreference.user_id == user.id).first()
-    voice = body.voice or (prefs.tts_voice if prefs else "")
-    message_id, user_id, text, language = msg.id, user.id, msg.final_text, msg.language
-    ok, supported = tts_service.check_voice(language, voice)
-    if not ok:
-        raise HTTPException(status_code=409, detail={
-            "code": "VOICE_UNSUPPORTED", "message": "Voice is unavailable for this language.",
-            "supported_voices": supported})
-    db.rollback()  # release read transaction before the provider call
-    with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
-        path = tmp.name
-    try:
-        info = await tts_service.synthesize(text, language, voice, body.speed, path)
-        if info.get("fallback", False):
-            audio_url = ""
-        else:
-            if os.path.getsize(path) > audio_service.MAX_BYTES:
-                raise RuntimeError("Synthesized audio exceeds the response limit")
-            with open(path, "rb") as output:
-                audio_url = "data:audio/wav;base64," + base64.b64encode(output.read()).decode("ascii")
-    except (RuntimeError, ValueError, httpx.HTTPError) as exc:
-        raise HTTPException(status_code=502, detail={"code": "TTS_ERROR",
-            "message": "Speech synthesis is unavailable. Try browser speech or the communication board.",
-            "retryable": True}) from exc
-    finally:
-        audio_service.revoke_audio(path)
-    # Confirmation and ownership may have changed while synthesis ran.
-    confirmed = db.query(models.ConfirmationEvent).join(models.ApprovedMessage).filter(
-        models.ConfirmationEvent.approved_message_id == message_id,
-        models.ApprovedMessage.user_id == user_id).first()
-    if confirmed is None:
-        raise HTTPException(status_code=409, detail={"code": "UNCONFIRMED",
-            "message": "Confirmation is no longer available."})
-    tts = models.TTSRequest(approved_message_id=message_id, provider=info["provider"], voice=info["voice"],
-                            language=language, status="ready", audio_path="", fallback=info.get("fallback", False))
-    db.add(tts)
-    confirmed.tts_status = "done"
-    db.commit()
-    db.refresh(tts)
-    return {"tts_request_id": tts.id, "provider": tts.provider, "voice": tts.voice,
-            "fallback": tts.fallback, "audio_url": audio_url,
-            "confirmed_text": text, "confirmed_language": language,
-            "note": info.get("note", "")}
+    with admission(user.id):
+        return await speak(db, user.id, body)
+
+
+async def direct(db, uid, text, language, source):
+    if not text.strip() or len(text) > 1000 or language not in tts_service.PREVIEW_LINES:
+        raise HTTPException(422, "Unsupported speech language or length.")
+    with admission(uid):
+        msg = models.ApprovedMessage(user_id=uid, final_text=text, language=language, source=source)
+        db.add(msg)
+        db.flush()
+        mid = msg.id
+        db.add(models.ConfirmationEvent(approved_message_id=mid, language=language, binding=tts_service.binding(msg)))
+        db.commit()
+        return await speak(db, uid, schemas.SynthesizeIn(approved_message_id=mid, provider="device"))
+
+
+@router.post("/authored")
+async def authored(body: schemas.AuthoredIn, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
+    return await direct(db, user.id, body.final_text, body.language, "authored")
 
 
 @router.post("/preview")
-async def preview(body: schemas.PreviewIn, user: models.User = Depends(current_user),
-                  db: Session = Depends(get_db)):
-    """Voice preview with fixed sample lines — no user text enters, so no
-    confirmation is needed and none is bypassed. Voice must be listed for
-    the language under the active provider."""
-    _ = (user, db)
-    language = body.language if body.language in tts_service.PREVIEW_LINES else "en"
-    ok, supported = tts_service.check_voice(language, body.voice)
-    if not ok:
-        raise HTTPException(status_code=409, detail={
-            "code": "VOICE_UNSUPPORTED", "message": f"Voice {body.voice} not available for {language}.",
-            "supported_voices": supported})
-    text = tts_service.PREVIEW_LINES[language]
-    voice = body.voice or supported[0]
-    with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
-        path = tmp.name
-    try:
-        info = await tts_service.synthesize(text, language, voice, body.speed, path)
-        with open(path, "rb") as output:
-            content = output.read(audio_service.MAX_BYTES + 1)
-        if len(content) > audio_service.MAX_BYTES:
-            raise RuntimeError("Voice preview exceeds the response limit")
-    except (RuntimeError, ValueError, httpx.HTTPError) as exc:
-        raise HTTPException(status_code=502, detail={"code": "TTS_ERROR",
-            "message": "Voice preview is unavailable. Try another voice or retry later.",
-            "retryable": True}) from exc
-    finally:
-        audio_service.revoke_audio(path)
-    return Response(content=content, media_type="audio/wav",
-                    headers={"X-TTS-Provider": info["provider"], "X-TTS-Fallback": str(info.get("fallback", False))})
+async def preview(body: schemas.PreviewIn, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
+    uid = user.id
+    db.rollback()
+    with admission(uid):
+        text = tts_service.PREVIEW_LINES[body.language]
+        return result(await render(body, text, body.language), text, body.language, preview=True)
 
 
 @router.get("/audio/{tts_id}")
 def audio(tts_id: int, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
-    tts = (
-        db.query(models.TTSRequest)
-        .join(models.ApprovedMessage, models.TTSRequest.approved_message_id == models.ApprovedMessage.id)
-        .filter(models.TTSRequest.id == tts_id, models.ApprovedMessage.user_id == user.id)
-        .first()
-    )
-    if tts is None:
-        raise HTTPException(status_code=404, detail="Audio not found")
-    if not tts.audio_path:
-        raise HTTPException(status_code=410, detail="Synthesized audio was request-only and is no longer stored.")
-    return FileResponse(tts.audio_path, media_type="audio/wav", filename=f"secondvoice_{tts_id}.wav")
+    if not db.query(models.TTSRequest).join(models.ApprovedMessage).filter(
+            models.TTSRequest.id == tts_id, models.ApprovedMessage.user_id == user.id).first():
+        raise HTTPException(404, "Audio not found")
+    raise HTTPException(410, "Confirm again to generate new speech.")
+
+
+# Public examples are fixed records. No text or provider choice is accepted.
+EXAMPLES = {
+    'hero': ('hinglish', 'मुझे पानी चाहिए. I would like some water, please.'),
+    'hinglish': ('hi', 'मुझे पानी चाहिए, कृपया थोड़ा जल्दी दीजिए।'),
+    'hindi': ('hi', 'कृपया मुझे एक कप गर्म चाय दीजिए।'),
+    'english': ('en', 'Please contact the attending physician immediately.'),
+    'Aen': ('en', 'I need a glass of water, please right away.'),
+    'Ahi': ('hi', 'मुझे कृपया तुरंत एक गिलास पानी चाहिए।'),
+    'Ben': ('en', 'I have finished my sync report and pushed the latest updates to repository.'),
+    'Bhi': ('hi', 'मैंने अपनी सिंक रिपोर्ट पूरी कर ली है और कोड पुश कर दिया है।'),
+    'Cen': ('en', 'Is it time for my afternoon medication after lunch?'),
+    'Chi': ('hi', 'क्या दोपहर के भोजन के बाद की दवा लेने का समय हो गया है?'),
+}
+
+
+@router.get("/examples/{key}")
+def example(key: str):
+    if key not in EXAMPLES:
+        raise HTTPException(404, "Unknown example")
+    language, text = EXAMPLES[key]
+    return result(dict(fallback=True, audio_url=""), text, language, preview=True)

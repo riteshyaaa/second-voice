@@ -10,7 +10,7 @@ from ..services import audio_service
 
 router = APIRouter(prefix="/api/v1", tags=["settings-account"])
 
-EDITABLE = {"preferred_language", "output_language", "script", "tts_voice", "tts_speed",
+EDITABLE = {"preferred_language", "output_language", "script", "tts_voice", "tts_pitch", "tts_volume", "tts_provider", "tts_speed",
             "learning_enabled", "use_personalization", "cloud_personalization", "save_rejections", "use_history", "audio_retention_days",
             "font_scale", "reduced_motion", "high_contrast"}
 
@@ -47,6 +47,8 @@ def export_all(user: models.User = Depends(current_user), db: Session = Depends(
 @router.delete("/account/data")
 def delete_all(user: models.User = Depends(current_user), db: Session = Depends(get_db)):
     """Remove this account's active rows and private files; a failed file unlink is retryable."""
+    from ..services.adaptation import revoke_user
+    revoke_user(db, user.id, delete=True)
     sessions = db.query(models.CommSession).filter(models.CommSession.user_id == user.id).all()
     session_ids = [s.id for s in sessions]
     assets = db.query(models.AudioAsset).filter(models.AudioAsset.session_id.in_(session_ids)).all()

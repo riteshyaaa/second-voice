@@ -21,9 +21,9 @@ export default function Footer() {
           </div>
           <div className="flex flex-col gap-space-sm">
             <span className="font-label-md text-label-md text-on-surface font-semibold uppercase tracking-wider">Accessibility</span>
-            <Link data-path="accessibility-statement" className="font-body-sm text-body-sm text-on-surface-variant hover:text-on-surface" href="/settings">Accessibility Statement</Link>
-            <Link data-path="multilingual" className="font-body-sm text-body-sm text-on-surface-variant hover:text-on-surface" href="/#interactive-demo">Language Packs</Link>
-            <Link data-path="settings" className="font-body-sm text-body-sm text-on-surface-variant hover:text-on-surface" href="/settings">Calibration &amp; Dwell</Link>
+            <Link data-path="accessibility-statement" className="font-body-sm text-body-sm text-on-surface-variant hover:text-on-surface" href="/settings">Accessibility settings</Link>
+            <Link data-path="multilingual" className="font-body-sm text-body-sm text-on-surface-variant hover:text-on-surface" href="/#interactive-demo">Language demo</Link>
+            <Link data-path="settings" className="font-body-sm text-body-sm text-on-surface-variant hover:text-on-surface" href="/calibration">Optional calibration</Link>
           </div>
         </div>
       </div>

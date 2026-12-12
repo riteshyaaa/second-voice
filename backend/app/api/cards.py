@@ -17,9 +17,9 @@ from sqlalchemy.orm import Session
 
 from .. import models, schemas
 from ..core.database import get_db
-from ..core.config import settings
+
 from ..core.deps import current_user
-from .speech import synthesize as _synthesize
+from .speech import direct
 
 router = APIRouter(prefix="/api/v1/cards", tags=["cards"])
 
@@ -55,7 +55,7 @@ def seed_defaults(db: Session, user_id: int) -> None:
     if db.query(models.CommCard).filter(models.CommCard.user_id == user_id).first():
         return
     for label, native, lang, emoji, cat, phrase in SEEDS:
-        db.add(models.CommCard(user_id=user_id, label=label, label_native=native, language=lang,
+        db.add(models.CommCard(user_id=user_id, label=label, label_native=native, language="en",
                                emoji=emoji, category=cat, phrase=phrase))
     db.commit()
 
@@ -121,31 +121,16 @@ def delete_card(card_id: int, user: models.User = Depends(current_user), db: Ses
 
 
 @router.post("/{card_id}/speak")
-async def speak_card(card_id: int, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
+async def speak_card(card_id: int, review: schemas.CardReview | None = None, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
     """Tap-to-speak: the tap IS the confirmation (explicit selection), so
     this mints the ApprovedMessage + ConfirmationEvent and reuses the
     standard synthesis path — the gate still sees a confirmed row."""
     c = db.query(models.CommCard).filter(models.CommCard.id == card_id, models.CommCard.user_id == user.id).first()
     if c is None:
         raise HTTPException(status_code=404, detail="Card not found")
-    msg = models.ApprovedMessage(user_id=user.id, session_id=None, suggestion_id=None,
-                                 transcript_id=None, final_text=c.phrase, language=c.language, source="card")
-    db.add(msg)
-    db.flush()
-    db.add(models.ConfirmationEvent(approved_message_id=msg.id, language=c.language))
-    db.commit()
-    if settings.TTS_PROVIDER in {"google", "azure", "elevenlabs"}:
-        # A card tap confirms the authored phrase, but does not grant cloud
-        # processing permission. Return the confirmed words for device speech.
-        request = models.TTSRequest(approved_message_id=msg.id, provider="browser-speechSynthesis",
-                                    voice="", language=c.language, status="ready", audio_path="", fallback=True)
-        db.add(request)
-        db.commit()
-        return {"tts_request_id": request.id, "provider": request.provider, "voice": "",
-                "fallback": True, "audio_url": "", "confirmed_text": msg.final_text,
-                "confirmed_language": msg.language,
-                "note": "Cloud speech was not requested; device speech uses this confirmed card text."}
-    return await _synthesize(schemas.SynthesizeIn(approved_message_id=msg.id), user, db)
+    if review and (review.phrase != c.phrase or review.language != c.language):
+        raise HTTPException(409, "Card changed. Reload and review the phrase.")
+    return await direct(db, user.id, c.phrase, c.language, "card")
 
 
 @router.post("/{card_id}/illustrate")

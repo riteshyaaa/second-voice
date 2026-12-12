@@ -35,7 +35,7 @@ export default function Learn() {
 
   return (
     <RequireAuth>
-    <div className="space-y-5 max-w-3xl">
+    <div className="space-y-5 shell max-w-3xl">
       <h1 className="font-serif text-3xl">What the system has learned</h1>
       <p className="text-lg">Only from words and corrections you approved. Remove anything, any time.</p>
       <PersonalizationControls />

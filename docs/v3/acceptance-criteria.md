@@ -43,7 +43,7 @@ Gate A authorizes Phase 1 engineering only when its own evidence passes. Gate B 
 | First partial <1 s; short final <3 s | Real microphone/provider, stated hardware/network and p50/p95, no excluded failures | Two-clip offline Linux inference and fixture browser flow completed, but real-microphone p50/p95 target not measured; cold first window took 13.985–20.471 s across the two exploratory configurations |
 | 50 concurrent streaming sessions | Repeatable representative load after Phase 13 distributed controls; error/reliability, p50/p95/p99 and resources | Phase 7A current per-process cap is 4; target remains unmet and assigned to Phase 17 verification |
 | Critical-module coverage >=90% | Defined critical module set and coverage report | Not measured; test counts are not coverage |
-| WCAG 2.2 AA | Automated checks plus manual keyboard/screen-reader/motor review | Not assessed |
+| WCAG 2.2 AA | Automated checks plus manual keyboard/screen-reader/motor review | [Partial browser evidence](phase10-results.md), human review open |
 | Pilot 99.9% availability objective | Defined SLO window/monitoring and observed uptime | No pilot measurement |
 | Recovery and rollback | Tested restore, migration rollback and incident runbook | Historical restore only; fresh v3 check pending |
 | Reproducible AI evaluation | Licensed manifest, versioned model/data, splits, metrics and raw report | Typical-speech archived results only |
@@ -82,3 +82,11 @@ Consent-aware manifests, immutable configuration, synthetic subprocess execution
 ## Phase 8 evidence update, 2026-12-06
 
 The [engineering checks](phase8-results.md) cover language selection, unknown states, permissioned explicit translation, capability labelling, Unicode guards and exact confirmed browser speech. Two archived typical-speech clips do not satisfy English/Hindi/Hinglish effectiveness, critical-entity retention, code-switch boundary, transliteration, pronunciation or target-speaker requirements. Every original Phase 8 target remains mandatory; Gate B/C remain unverified.
+
+## Phase 9 evidence · 2026-12-12
+
+The [criterion-by-criterion assessment](phase9-results.md) distinguishes engineering tests, real engine output, muted browser callbacks and physical listening. Original multilingual quality, dictionary, accessibility and target-speaker requirements remain. ADR 0016 only changes engineering entry. Gates B and C remain unverified. ADR 0013 retains the original 50 concurrent streaming sessions for Phase 13 implementation and Phase 17 verification.
+
+## Phase 10 engineering evidence · 2026-12-12
+
+[Individual assessments](phase10-results.md) cover the six original outcomes and sixteen engineering criteria. Browser-level keyboard, viewport, safety and automated results support independent development under [ADR 0017](decisions/0017-phase10-accessibility.md). Full WCAG assessment, assistive technology, motor, physical device, multilingual and consenting participant requirements remain mandatory. Gates B and C remain unverified.

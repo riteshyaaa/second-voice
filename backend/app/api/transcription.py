@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Request, Query
+from fastapi import Body, APIRouter, Depends, HTTPException, Request, Query
 from typing import Annotated
 import asyncio
 from starlette.datastructures import UploadFile
@@ -146,13 +146,15 @@ async def transcribe_compare(body: schemas.CompareIn, request: Request, user: mo
 
 
 @router.post("/transcription/manual")
-def transcribe_manual(manual_transcript: str, audio_id: int | None = None, session_id: int | None = None, language: str = "en",
-                      user: models.User = Depends(current_user), db: Session = Depends(get_db)):
+def transcribe_manual(manual_transcript: str | None = None, audio_id: int | None = None, session_id: int | None = None, language: str = "en",
+                      typed_text: str | None = Body(None, embed=True, max_length=5000), user: models.User = Depends(current_user), db: Session = Depends(get_db)):
     """Honest manual path for dev-fallback / mic-less demos. Labelled provider."""
     if (audio_id is None) == (session_id is None):
         raise HTTPException(status_code=422, detail="Provide exactly one of audio_id or session_id")
-    text = " ".join(manual_transcript.split())
-    if not text:
+    if manual_transcript is not None and typed_text is not None:
+        raise HTTPException(422, "Provide one message")
+    text = typed_text if typed_text is not None else " ".join((manual_transcript or "").split())
+    if not text.strip():
         raise HTTPException(status_code=422, detail="manual_transcript is empty")
     if audio_id is not None:
         audio = _session_owned(db, user.id, audio_id)

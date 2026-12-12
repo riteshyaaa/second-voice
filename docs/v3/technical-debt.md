@@ -60,3 +60,13 @@ Sequence: accepted ADR 0003 opens Phase 1 after verified Phase 0 **Gate A**. AI 
 ## Phase 8 debt update, 2026-12-06
 
 The unknown-script-to-language default and unpermissioned Spark translation route were corrected. High-priority remaining debt: no authorized Hinglish/code-switch corpus, word-level language ground truth, balanced model comparison, accurate bidirectional Devanagari/Roman transliteration, live multilingual provider proof or mixed-language pronunciation evaluation. The two-clip typical-speech probe and synthetic lexical flags cannot establish target-speaker effectiveness. See [results](phase8-results.md) and [capabilities](language-capabilities.md). All prior Phase 7/5C/6B debt remains open.
+
+## Phase 9 · 2026-12-12
+
+High priority remains physical stop timing, browser and OS differences, accessible keyboard and screen-reader trials, Hindi installation and listening, named-entity and mixed-language accuracy. Legacy cards may have English phrases tagged hi. Review language before reuse. Legacy query-based manual entry clients must migrate to JSON. Existing deployment access logs require separate retention review. Vendor formats, licensing, latency and external cancellation are unverified. Canonical WAV rejection may exclude otherwise playable variants. Re-enable ElevenLabs only with audited voice IDs and format validation. Cross-tab coordination, distributed quotas, provider benchmarks under ASR contention, phonetic contracts and personalization safeguards remain outstanding. See [evidence](phase9-results.md).
+
+## Phase 10 · 2026-12-12
+
+1. Before accessibility acceptance run the [owner protocol](phase10-manual.md), resolve incomplete color checks including disabled, translucent and custom OS states, inspect focus and reading order across browsers and verify screen readers, switch scanning, one-hand reach and mobile input methods. Confirm layout at browser zoom and with a real virtual keyboard.
+2. Before multilingual or effectiveness claims verify Hindi, Roman Hindi, mixed speech and script quality with qualified listeners and intended users. UI instructions remain English. Preserve Phase 7–9 microphone, latency, listening and physical stop measurements and original scale targets.
+3. Verify slow preference loads, shared-device layout implications, interrupted storage requests and retained replay on real devices. Test production-like memory, repeated long sessions, interaction delay and layout shift. Current measurements are single local observations. Track React 18 and Vite CJS deprecation warnings separately. No dependency upgrade or offline work is authorized here.

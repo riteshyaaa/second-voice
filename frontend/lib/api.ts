@@ -20,6 +20,7 @@ export function apiErrorMessage(data: unknown, status: number): string {
 
 export function setToken(t: string | null) {
   if (typeof window === "undefined") return;
+  if (token() !== t) window.dispatchEvent(new Event("sv-account-change"));
   if (t) localStorage.setItem("sv_token", t);
   else localStorage.removeItem("sv_token");
 }
@@ -35,20 +36,28 @@ async function req(path: string, opts: RequestInit = {}) {
   if (opts.body && typeof opts.body === "string" && !headers["Content-Type"]) {
     headers["Content-Type"] = "application/json";
   }
-  const res = await fetch(`${API_URL}${path}`, { ...opts, headers });
-  if (res.status === 401 && typeof window !== "undefined") {
+  const res = await fetch(`${API_URL}${path}`, { ...opts, headers }).catch(() => {
+    if (opts.signal?.aborted) throw new DOMException("Cancelled", "AbortError");
+    throw new Error("Connection unavailable. Check your network and try again.");
+  });
+  if (res.status === 401 && t && token() === t && typeof window !== "undefined") {
     setToken(null);
-    if (!window.location.pathname.startsWith("/login")) window.location.href = "/login";
+    if (!window.location.pathname.startsWith("/login")) window.location.href = "/login?expired=1";
   }
   const text = await res.text();
+  if (t && token() !== t) throw new Error("Account changed. Reopen your session.");
   let data: unknown = null;
   try {
     data = text ? JSON.parse(text) : null;
   } catch {
-    data = { raw: text };
+    if (res.ok) throw new Error("Unexpected response. Please retry.");
   }
   if (!res.ok) {
-    throw new Error(apiErrorMessage(data, res.status));
+    throw new Error(res.status === 401 ? "Please check your sign-in details and try again."
+      : res.status === 403 ? "Permission unavailable. Check your settings before retrying."
+      : res.status === 422 ? "Check the entered values and try again."
+      : res.status === 429 ? "Too many requests. Please try again shortly."
+      : "Request failed. Check your connection and try again.");
   }
   return data as never;
 }
@@ -61,34 +70,35 @@ export const api = {
   me: () => req("/api/v1/auth/me"),
   createSession: (title: string, language = "en") =>
     req("/api/v1/audio/sessions", { method: "POST", body: JSON.stringify({ title, language }) }),
-  uploadAudio: async (sessionId: number, blob: Blob, storageConsent: boolean, pauseToleranceS = 2) => {
-    if (!storageConsent) throw new Error("Recording storage requires your permission.");
+  streamTicket: (sessionId: number) =>
+    req(`/api/v1/audio/sessions/${sessionId}/stream-ticket`, { method: "POST" }),
+  originalAudio: async (path: string, signal: AbortSignal) => {
     const t = token();
-    const res = await fetch(`${API_URL}/api/v1/audio/sessions/${sessionId}/audio?pause_tolerance_s=${pauseToleranceS}`, {
-      method: "POST",
-      headers: { ...(t ? { Authorization: `Bearer ${t}` } : {}), "Content-Type": blob.type || "audio/wav",
-        "X-Audio-Storage-Consent": "true" },
-      body: blob,
-    });
-    if (!res.ok) {
-      let data: unknown;
-      try { data = await res.json(); } catch { data = null; }
-      throw new Error(apiErrorMessage(data, res.status));
-    }
-    return res.json();
+    if (!t || !/^\/api\/v1\/audio\/sessions\/\d+\/audio\/\d+$/.test(path)) throw new Error("Unavailable");
+    const response = await fetch(API_URL + path, { signal, redirect: "error", cache: "no-store",
+      headers: { Authorization: "Bearer " + t } });
+    if (!response.ok || token() !== t) throw new Error("Unavailable");
+    return response.blob();
   },
-  transcribeFile: (sessionId: number, blob: Blob, languageHint = "auto", allowExternalProcessing = false, pauseToleranceS = 2) => {
+  uploadAudio: async (sessionId: number, blob: Blob, storageConsent: boolean, pauseToleranceS = 2, signal?: AbortSignal) => {
+    if (!storageConsent) throw new Error("Recording storage requires your permission.");
+    return req(`/api/v1/audio/sessions/${sessionId}/audio?pause_tolerance_s=${pauseToleranceS}`, {
+      method: "POST", signal, body: blob,
+      headers: { "Content-Type": blob.type || "audio/wav", "X-Audio-Storage-Consent": "true" },
+    }) as Promise<{audio_id:number; audio_quality?:{advice?:string[]}}>;
+  },
+  transcribeFile: (sessionId: number, blob: Blob, languageHint = "auto", allowExternalProcessing = false, pauseToleranceS = 2, signal?: AbortSignal) => {
     const form = new FormData();
     form.append("file", blob, "recording.wav");
     return req(`/api/v1/transcription/file?session_id=${sessionId}&language_hint=${encodeURIComponent(languageHint)}&allow_external_processing=${allowExternalProcessing}&pause_tolerance_s=${pauseToleranceS}`, {
-      method: "POST", body: form,
+      method: "POST", signal, body: form,
     });
   },
-  transcribe: (audio_id: number, language_hint = "auto", allowExternalProcessing = false) =>
-    req("/api/v1/transcription", { method: "POST", body: JSON.stringify({ audio_id, language_hint,
+  transcribe: (audio_id: number, language_hint = "auto", allowExternalProcessing = false, signal?: AbortSignal) =>
+    req("/api/v1/transcription", { signal, method: "POST", body: JSON.stringify({ audio_id, language_hint,
       allow_external_processing: allowExternalProcessing }) }),
-  transcribeManual: (audioId: number | null, manualTranscript: string, language = "en", sessionId?: number) =>
-    req(`/api/v1/transcription/manual?${audioId === null ? `session_id=${sessionId}` : `audio_id=${audioId}`}&manual_transcript=${encodeURIComponent(manualTranscript)}&language=${language}`, { method: "POST" }),
+  transcribeManual: (audioId: number | null, manualTranscript: string, language = "en", sessionId?: number, signal?: AbortSignal) =>
+    req(`/api/v1/transcription/manual?${audioId === null ? `session_id=${sessionId}` : `audio_id=${audioId}`}&language=${language}`, { method: "POST", signal, body: JSON.stringify({typed_text: manualTranscript}) }),
   revokeAudioStorage: (sessionId: number, audioId: number) =>
     req(`/api/v1/audio/sessions/${sessionId}/audio/${audioId}/storage`, { method: "DELETE" }),
   reconstruct: (transcript_id: number, user_request = "", allowExternalProcessing = false, signal?: AbortSignal) =>
@@ -102,23 +112,12 @@ export const api = {
   feedback: (payload: { suggestion_id?: number; transcript_id?: number; final_text: string; kind?: string; save?: boolean }) =>
     req("/api/v1/feedback", { method: "POST", body: JSON.stringify(payload) }),
   stats: () => req("/api/v1/feedback/stats"),
-  synthesize: (approved_message_id: number, voice = "", speed = 1.0, allowExternalProcessing = false) =>
-    req("/api/v1/speech/synthesize", { method: "POST", body: JSON.stringify({ approved_message_id, voice, speed,
-      allow_external_processing: allowExternalProcessing }) }),
-  previewVoice: async (language: string, voice = "", speed = 1.0) => {
-    const t = token();
-    const res = await fetch(`${API_URL}/api/v1/speech/preview`, {
-      method: "POST",
-      headers: { ...(t ? { Authorization: `Bearer ${t}` } : {}), "Content-Type": "application/json" },
-      body: JSON.stringify({ language, voice, speed }),
-    });
-    if (!res.ok) {
-      let data: unknown;
-      try { data = await res.json(); } catch { data = null; }
-      throw new Error(apiErrorMessage(data, res.status));
-    }
-    return { blobUrl: URL.createObjectURL(await res.blob()), provider: res.headers.get("X-TTS-Provider") };
-  },
+  speech: (body: SpeechOptions, signal: AbortSignal) =>
+    req(body.approved_message_id ? "/api/v1/speech/synthesize" : "/api/v1/speech/preview",
+      { method: "POST", body: JSON.stringify(body), signal }),
+  authored: (final_text: string, language: string, signal: AbortSignal) =>
+    req("/api/v1/speech/authored", { method: "POST", signal, body: JSON.stringify({ final_text, language, confirm: true }) }),
+  example: (key: string, signal: AbortSignal) => req("/api/v1/speech/examples/" + encodeURIComponent(key), {signal}),
   voices: (language: string) => req(`/api/v1/speech/voices?language=${language}`),
   sessions: () => req("/api/v1/sessions"),
   sessionDetail: (id: number) => req(`/api/v1/sessions/${id}`),
@@ -154,7 +153,8 @@ export const api = {
   patchCard: (id: number, payload: Record<string, unknown>) =>
     req(`/api/v1/cards/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
   delCard: (id: number) => req(`/api/v1/cards/${id}`, { method: "DELETE" }),
-  speakCard: (id: number) => req(`/api/v1/cards/${id}/speak`, { method: "POST" }),
+  speakCard: (id: number, phrase: string, language: string, signal?: AbortSignal) =>
+    req(`/api/v1/cards/${id}/speak`, { signal, method: "POST", body: JSON.stringify({phrase, language}) }),
   questions: (suggestion_id: number) => req(`/api/v1/reconstruction/questions/${suggestion_id}`),
   answerQuestion: (suggestion_id: number, payload: { question_id: string; kind: string; value?: string }) =>
     req(`/api/v1/reconstruction/questions/${suggestion_id}/answer`, { method: "POST", body: JSON.stringify(payload) }),
@@ -215,25 +215,12 @@ export function pickBrowserVoice(voices: BrowserVoiceLike[], tag: string): Brows
   return best;
 }
 
-export function speakBrowser(text: string, lang = "en", rate = 1.0): SpeakResult {
-  const tag = speechLang(lang);
-  if (typeof window === "undefined" || !("speechSynthesis" in window))
-    return { ok: false, voiceMatched: null, lang: tag };
-  window.speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(text);
-  u.lang = tag;
-  u.rate = rate;
-  // Explicit voice beats lang-tag guessing: Chrome silently drops Devanagari
-  // text on many default English voices, which is why Hindi went quiet.
-  const vs = window.speechSynthesis.getVoices();
-  const match = pickBrowserVoice(vs, tag);
-  if (match) u.voice = match as SpeechSynthesisVoice;
-  window.speechSynthesis.speak(u);
-  // Empty list means voices haven't loaded yet (Chrome loads async) — unknown,
-  // not absent. Only report a miss when the list is populated.
-  return { ok: true, voiceMatched: vs.length === 0 ? null : !!match, lang: tag };
-}
-
-export function stopBrowserSpeech() {
-  if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
-}
+export type SpeechOptions = {
+  provider: "device" | "configured";
+  expected_provider?: string;
+  voice: string;
+  speed: number;
+  allow_external_processing: boolean;
+  approved_message_id?: number;
+  language?: string;
+};

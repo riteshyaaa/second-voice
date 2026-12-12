@@ -10,8 +10,10 @@ async function main() {
     await context.addInitScript(() => {
       window.__spoken = [];
       Object.defineProperty(window, 'speechSynthesis', { configurable: true, value: {
-        getVoices: () => [{ name: 'Synthetic Hindi voice', lang: 'hi-IN' }],
-        speak: (utterance) => window.__spoken.push(utterance.text), cancel: () => {},
+        getVoices: () => [{ localService: true, name: 'Synthetic Hindi voice', lang: 'hi-IN' }, { localService: true, name: 'Synthetic English voice', lang: 'en-IN' }],
+        speak: (utterance) => { window.__spoken.push(utterance.text); window.__last = utterance; utterance.onstart(); },
+        cancel: () => { window.__cancelled = true; },
+        pause: () => window.__last.onpause(), resume: () => window.__last.onresume(),
       } });
       window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
     });
@@ -46,11 +48,33 @@ async function main() {
     await page.getByText(/Translated suggestion from phrasebook/).waitFor();
     const translated = await page.getByLabel('Edit suggestion').inputValue();
     assert.match(translated, /मुझे/);
+    await page.getByRole('button', {name: /Show Roman spelling/}).click();
+    await page.getByText(/Spelling preview: mujhe madad chahiye/i).waitFor();
+    assert.equal(await page.getByLabel('Edit suggestion').inputValue(), translated);
+    assert.equal(await page.getByRole('button', {name: /locked until confirmed/}).isDisabled(), true);
     await page.getByRole('button', { name: /Confirm my edit/ }).click();
     await page.getByText(/Confirmed — only this text can be spoken/).waitFor();
     await page.getByRole('button', { name: 'Speak confirmed text', exact: true }).click();
     await page.waitForFunction(() => window.__spoken.length > 0);
     assert.deepEqual(await page.evaluate(() => window.__spoken), [translated]);
+    const button = name => page.getByRole('button', {name, exact:true});
+    await button("Pause speech").click();
+    await button("Resume speech").click();
+    await button("Stop").click();
+    assert.ok(await page.evaluate(() => window.__cancelled));
+    await button("Repeat confirmed message").click();
+    await page.waitForFunction(() => window.__spoken.length === 2);
+    assert.deepEqual(await page.evaluate(() => window.__spoken), [translated, translated]);
+    await button("Stop").click();
+    await button("Preview fixed sample").click();
+    await page.waitForFunction(() => window.__spoken.length === 3);
+    assert.notEqual(await page.evaluate(() => window.__spoken[2]), translated);
+    await button("Stop").click();
+    await page.goto(frontend + "/board");
+    await page.getByRole("button", {name:/Speak: I need water/}).first().click();
+    await page.waitForFunction(() => window.__spoken[0] === "I need water.");
+    await button("Stop speech").click();
+    console.log("PASS spelling, lock, pause/resume, stop, repeat, preview and board");
     const approved = await page.request.get(`${backend}/api/v1/sessions/${sid}`, {
       headers: { Authorization: `Bearer ${token}` },
     });

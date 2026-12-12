@@ -1,33 +1,46 @@
 "use client";
 import RequireAuth from "@/components/RequireAuth";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { api } from "@/lib/api";
 
 type S = { id: number; title: string; language: string };
 
 export default function History() {
+  const [message, setMessage] = useState("Loading history…");
+  const selected = useRef(0);
   const [sessions, setSessions] = useState<S[]>([]);
   const [detail, setDetail] = useState<{ items: { original: string; suggestions: { proposed: string; status: string }[] }[]; approved: { text: string }[] } | null>(null);
 
   useEffect(() => {
-    api.sessions().then((s) => setSessions(s as S[])).catch(() => {});
+    api.sessions().then((s) => { setSessions(s as S[]); setMessage(""); }).catch(() => setMessage("History unavailable. Check your connection and reload."));
   }, []);
 
   return (
     <RequireAuth>
-    <div className="space-y-4">
+    <div className="shell stack">
       <h1 className="font-serif text-3xl">Conversation history</h1>
+      <p role="status">{message}</p>
       <div className="grid md:grid-cols-2 gap-4">
         <ul className="space-y-2">
           {sessions.map((s) => (
             <li key={s.id}>
-              <button className="card w-full text-left text-lg" onClick={() => api.sessionDetail(s.id).then((d) => setDetail(d as never)).catch(() => {})}>
+              <button className="card w-full text-left text-lg" onClick={async () => {
+                const current = ++selected.current;
+                setMessage("Loading conversation…");
+                setDetail(null);
+                try {
+                  const result = await api.sessionDetail(s.id);
+                  if (current === selected.current) { setDetail(result); setMessage("Conversation loaded."); }
+                } catch {
+                  if (current === selected.current) setMessage("Conversation unavailable. Select it again to retry.");
+                }
+              }}>
                 <span className="underline">{s.title}</span> <span className="opacity-70 text-base">· {s.language}</span>
               </button>
             </li>
           ))}
-          {sessions.length === 0 && <li className="text-lg opacity-70">No sessions yet.</li>}
+          {!message && sessions.length === 0 && <li className="text-lg opacity-70">No sessions yet.</li>}
         </ul>
         <div className="card">
           {!detail ? <p className="text-lg opacity-70">Select a session to see the full audit trail.</p> : (

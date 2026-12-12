@@ -62,3 +62,29 @@ describe("Recorder cancellation", () => {
     }
   });
 });
+
+describe("Batch recording recovery", () => {
+  it("releases a disconnected microphone and settles an interrupted stop", async () => {
+    const track = { stop: vi.fn(), onended: () => {} };
+    vi.stubGlobal("navigator", {mediaDevices: {getUserMedia: async () => ({getTracks: () => [track]})}});
+    vi.stubGlobal("MediaRecorder", class {
+      static isTypeSupported() { return true; }
+      state = "inactive";
+      start() { this.state = "recording"; }
+      stop() { this.state = "inactive"; }
+    });
+    try {
+      const recorder = new Recorder();
+      const disconnected = vi.fn();
+      await recorder.start(disconnected);
+      track.onended();
+      expect(disconnected).toHaveBeenCalledOnce();
+      expect(recorder.state).toBe("idle");
+      await recorder.start();
+      const stop = recorder.stop();
+      recorder.cancel();
+      await expect(stop).rejects.toMatchObject({name:"AbortError"});
+      expect(track.stop).toHaveBeenCalledTimes(2);
+    } finally { vi.unstubAllGlobals(); }
+  });
+});

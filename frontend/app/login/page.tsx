@@ -1,14 +1,16 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { api, setToken } from "@/lib/api";
 
 export default function Login() {
   const router = useRouter();
-  const [email, setEmail] = useState("demo@secondvoice.app");
-  const [password, setPassword] = useState("demo1234");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [err, setErr] = useState("");
+
+  useEffect(() => { if (location.search.includes("expired=1")) setErr("Your session expired. Log in again to continue."); }, []);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -28,11 +30,11 @@ export default function Login() {
       <form onSubmit={submit} className="mt-4 space-y-4">
         <label className="block">
           <span className="text-lg">Email</span>
-          <input aria-label="Email" className="mt-1 w-full text-lg border rounded-lg px-4 py-3" value={email} onChange={(e) => setEmail(e.target.value)} type="email" required />
+          <input aria-label="Email" className="mt-1 w-full text-lg border rounded-lg px-4 py-3" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" type="email" required />
         </label>
         <label className="block">
           <span className="text-lg">Password</span>
-          <input aria-label="Password" className="mt-1 w-full text-lg border rounded-lg px-4 py-3" value={password} onChange={(e) => setPassword(e.target.value)} type="password" required />
+          <input aria-label="Password" className="mt-1 w-full text-lg border rounded-lg px-4 py-3" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" type="password" required />
         </label>
         {err && <p role="alert" className="text-red-800 text-lg">{err}</p>}
         <button className="btn-big w-full bg-accent text-white hover:bg-accentdark" type="submit">Log in</button>

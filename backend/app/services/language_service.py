@@ -181,7 +181,7 @@ def transliterate_preview(text: str, target_script: str) -> dict:
     mapping = _HINGLISH_TO_HI if target_script == "native" else {v: k for k, v in _HINGLISH_TO_HI.items()}
     parts = []
     last = 0
-    for match in re.finditer(r"[A-Za-z]+|[\u0900-\u097F]+", text):
+    for match in re.finditer(r"[A-Za-z]+|[\u0900-\u0963\u0970-\u097F]+", text):
         parts.append(text[last:match.start()])
         replacement = mapping.get(match.group().casefold() if target_script == "native" else match.group())
         if replacement is None:

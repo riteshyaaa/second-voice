@@ -18,7 +18,7 @@ def register(body: schemas.RegisterIn, db: Session = Depends(get_db)):
     db.flush()
     db.add(models.UserPreference(user_id=user.id))
     db.commit()
-    return {"access_token": create_token(user.id)}
+    return {"access_token": create_token(user.id, user.password_hash)}
 
 
 @router.post("/login", response_model=schemas.TokenOut)
@@ -26,7 +26,7 @@ def login(body: schemas.LoginIn, db: Session = Depends(get_db)):
     user = db.query(models.User).filter(models.User.email == body.email.lower()).first()
     if user is None or not verify_password(body.password, user.password_hash):
         raise HTTPException(status_code=401, detail="Invalid email or password")
-    return {"access_token": create_token(user.id)}
+    return {"access_token": create_token(user.id, user.password_hash)}
 
 
 @router.get("/me")

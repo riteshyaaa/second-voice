@@ -1,4 +1,4 @@
-import { API_URL, api, confirmedSpeechText, speakBrowser, type ConfirmedSpeechResponse } from "./api";
+import { API_URL, api, confirmedSpeechText, type ConfirmedSpeechResponse } from "./api";
 
 export type Card = {
   id: number; label: string; label_native: string | null; language: string;
@@ -24,18 +24,9 @@ export function resolveAudioUrl(audio_url: string): string {
   return audio_url.startsWith("http") || audio_url.startsWith("data:audio/") ? audio_url : `${API_URL}${audio_url}`;
 }
 
-/** Tap-to-speak through the audited server path. Returns the audio URL to
- *  play; falls back to device speech only for already-confirmed card text. */
-export async function tapToSpeak(
-  card: Card,
-  play: (url: string) => void,
-): Promise<{ phrase: string; fallback: boolean }> {
-  const r = (await api.speakCard(card.id)) as ConfirmedSpeechResponse;
-  const phrase = confirmedSpeechText(r);
-  if (r.fallback || !r.audio_url) {
-    speakBrowser(phrase, r.confirmed_language);
-    return { phrase, fallback: true };
-  }
-  play(resolveAudioUrl(r.audio_url));
-  return { phrase, fallback: false };
+export async function tapToSpeak(card: Card, signal?: AbortSignal) {
+  const r = await api.speakCard(card.id, card.phrase, card.language, signal) as ConfirmedSpeechResponse;
+  if (confirmedSpeechText(r) !== card.phrase || r.confirmed_language !== card.language || !r.fallback || r.audio_url)
+    throw new Error("Card changed. Reload and review before speaking.");
+  return r;
 }

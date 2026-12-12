@@ -1,6 +1,7 @@
 datasets/
 private-datasets/
 research-artifacts/
+adaptation-artifacts/
 models/
 data/
 backups/

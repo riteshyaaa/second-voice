@@ -14,7 +14,7 @@ export default function CandidatesPanel({ candidates, onUse }: Props) {
     <section aria-label="Where the suggestion came from" className="bg-surface-container rounded-xl p-space-lg flex flex-col gap-space-sm">
       <h2 className="font-label-lg text-label-lg font-bold text-on-surface">Where this came from</h2>
       <p className="font-body-sm text-body-sm text-on-surface-variant">
-        Each reading is labelled. Flagged ones stay visible with the reason — nothing is hidden.
+        Choose a reading to put it in the editor. Check every change before confirming.
       </p>
       {usable.length > 0 && (
         <ul className="flex flex-col gap-2">
@@ -26,7 +26,7 @@ export default function CandidatesPanel({ candidates, onUse }: Props) {
               {c.kind === "text" && (
                 <button
                   type="button"
-                  onClick={() => onUse(c.text)}
+                  aria-label={`Use this text (still needs confirming) — ${c.text}`} onClick={() => onUse(c.text)}
                   className="min-h-[48px] px-4 rounded-lg bg-surface-container-high text-on-surface font-semibold self-start"
                 >
                   Use this text (still needs confirming)
@@ -39,7 +39,7 @@ export default function CandidatesPanel({ candidates, onUse }: Props) {
       {flagged.length > 0 && (
         <ul className="flex flex-col gap-2" aria-label="Flagged readings">
           {flagged.map((c, i) => (
-            <li key={`f-${i}`} className="bg-surface-container-lowest rounded-lg p-space-md opacity-80">
+            <li key={`f-${i}`} className="bg-surface-container-lowest rounded-lg p-space-md">
               <span className="font-label-sm text-label-sm font-bold text-on-surface-variant">
                 {sourceLabel(c.source)} — not usable: {(c.guards || []).join("; ") || "withheld"}
               </span>

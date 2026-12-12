@@ -1,4 +1,5 @@
 "use client";
+import { stopSpeech } from "@/lib/playback";
 import { useState } from "react";
 
 type Props = {
@@ -56,7 +57,7 @@ export default function AudioPlayer({ src, label, kind, audioRef, autoPlay }: Pr
         src={src}
         autoPlay={autoPlay}
         aria-label={label}
-        onPlay={() => setPlaying(true)}
+        onPlay={() => { stopSpeech(); setPlaying(true); }}
         onPause={() => setPlaying(false)}
         onEnded={() => setPlaying(false)}
         onTimeUpdate={(e) => setT(e.currentTarget.currentTime)}

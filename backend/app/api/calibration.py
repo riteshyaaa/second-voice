@@ -93,6 +93,9 @@ def training_consent(clip_id: int, body: schemas.TrainingConsentIn,
     clip.training_consent = body.granted
     clip.consent_updated_at = datetime.now(timezone.utc)
     db.commit()
+    if not body.granted:
+        from ..services.adaptation import revoke_user
+        revoke_user(db, user.id)
     return _view(clip)
 
 
@@ -107,4 +110,6 @@ def delete_clip(clip_id: int, user: models.User = Depends(current_user), db: Ses
         revoke_audio_storage(audio.session_id, audio.id, user, db)
     db.delete(clip)
     db.commit()
+    from ..services.adaptation import revoke_user
+    revoke_user(db, user.id)
     return {"deleted": clip_id}

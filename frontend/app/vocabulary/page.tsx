@@ -2,7 +2,8 @@
 import RequireAuth from "@/components/RequireAuth";
 import PersonalizationControls from "@/components/PersonalizationControls";
 import { useEffect, useState } from "react";
-import { api, speakBrowser } from "@/lib/api";
+import { playSpeech, usePlayback, stopSpeech } from "@/lib/playback";
+import { api } from "@/lib/api";
 type V = { id: number; term: string; language: string; category: string; status: string; version: number };
 const AAC = ["I need water", "Please wait for me", "I want to say something", "I need a break", "Thank you very much", "Call my caregiver immediately"];
 export default function Vocabulary() {
@@ -16,6 +17,7 @@ export default function Vocabulary() {
   const [busy, setBusy] = useState(false);
   const [query, setQuery] = useState("");
   const [staging, setStaging] = useState("I want to say something");
+  const playback = usePlayback(staging);
   async function refresh() { setRows(await api.vocab() as V[]); }
   useEffect(() => { refresh().catch(e => setMessage(e.message)); }, []);
   async function save() {
@@ -31,14 +33,19 @@ export default function Vocabulary() {
     } catch (e) { setMessage((e as Error).message); }
     finally { setBusy(false); }
   }
-  return <RequireAuth><div className="max-w-3xl space-y-6">
+  return <RequireAuth><div className="shell max-w-3xl space-y-6">
     <h1 className="text-3xl">Personal vocabulary</h1>
     <PersonalizationControls />
     <section className="card space-y-3" aria-label="Direct communication">
       <h2 className="text-2xl">Say a phrase</h2><p>These are standard communication shortcuts, not learned words.</p>
       <div className="flex flex-wrap gap-2">{AAC.map(text => <button className="btn-big border" key={text} onClick={() => setStaging(text)}>{text}</button>)}</div>
       <label className="block">Your message<textarea className="w-full border rounded p-3" value={staging} onChange={e => setStaging(e.target.value)} /></label>
-      <button className="btn-big border" onClick={() => { const result = speakBrowser(staging, /[\u0900-\u097F]/.test(staging) ? "hi" : "en"); if (!result.ok) setMessage("Device speech is unavailable."); }} disabled={!staging.trim()}>Speak this message</button>
+      <p>Confirming saves these words in your account and requests local speech.</p>
+      <button className="btn-big border" onClick={() => playSpeech(signal =>
+        api.authored(staging, /[\u0900-\u097F]/.test(staging) ? "hi" : "en", signal), playback.report)}
+        disabled={!staging.trim() || playback.busy}>Confirm and speak this message</button>
+      <button className="btn-big border" onClick={stopSpeech}>Stop</button>
+      <span role="status">{playback.status}</span>
     </section>
     <section className="card space-y-3">
       <h2 className="text-2xl">{edit === null ? "Add approved vocabulary" : "Edit vocabulary"}</h2>

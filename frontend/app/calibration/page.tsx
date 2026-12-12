@@ -52,7 +52,7 @@ export default function Calibration() {
       const raw = await recorder.current!.stop();
       const wav = await toWav16kBlob(raw);
       if (generation.current === current) { setBlob(wav); setState("idle"); setConfirmed(false); }
-    } catch (e) { if (generation.current === current) { setMessage((e as Error).message); setState("idle"); } }
+    } catch (e) { if (generation.current === current) { setMessage("Could not read this recording. Try recording again."); setState("idle"); } }
     finally { if (generation.current === current) setBusy(false); }
   }
   async function start() {
@@ -60,11 +60,15 @@ export default function Calibration() {
     setBusy(true); setBlob(null); setConfirmed(false); setMessage("");
     recorder.current = new Recorder();
     try {
-      await recorder.current.start();
+      await recorder.current.start(() => {
+        if (current !== generation.current) return;
+        cancel();
+        setMessage("Microphone disconnected. Reconnect and record again when ready.");
+      });
       if (generation.current !== current) return;
       setState("recording");
       timer.current = setTimeout(() => { void stop(); }, 55000);
-    } catch (e) { if (generation.current === current) setMessage((e as Error).message); }
+    } catch (e) { if (generation.current === current) setMessage("Microphone unavailable. Check browser permission or type instead."); }
     finally { if (generation.current === current) setBusy(false); }
   }
   async function save() {
@@ -89,7 +93,7 @@ export default function Calibration() {
       setMessage((e as Error).message + cleanup);
     } finally { setBusy(false); setSaving(false); }
   }
-  return <RequireAuth><div className="max-w-3xl space-y-5">
+  return <RequireAuth><div className="shell max-w-3xl space-y-5">
     <h1 className="text-3xl">Optional speaker calibration</h1>
     <p>Record a short phrase, listen, and confirm what you actually said. This saves a reference for possible future work; it does not train a model or guarantee better recognition.</p>
     <Link className="underline" href="/communicate">Communicate without calibration</Link>

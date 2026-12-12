@@ -1,5 +1,11 @@
 # API Reference (`/api/v1/*`)
 
+## Phase 5B adaptation infrastructure
+
+All routes require the account bearer token. `GET /api/v1/adaptation/eligibility` reports the count of saved training-permission flags and `real_training_available:false`; the count is not verified dataset eligibility or an acoustic suitability score. `GET /jobs`, `GET /jobs/{id}`, `POST /jobs/{id}/cancel`, and `GET /models` return only owner-scoped status/metadata. `DELETE /models/{id}` removes a private test artifact and is retryable; `POST /models/deactivate` selects baseline. Activation and rollback endpoints fail closed. No API returns source paths, private manifests, reference transcripts, raw logs or model bytes.
+
+In development/test only, `POST /datasets` accepts `{train:[clip IDs],validation:[clip IDs],final_test:[clip IDs]}` and returns a revision/counts. `POST /jobs` accepts the strict versioned `TrainingConfig` defined in `app/services/adaptation.py`; `POST /jobs/{id}/execute` runs the fixed `test_only` worker. Production rejects those test operations. These endpoints do not train a model or enable personalized inference. See [Phase 5B lifecycle](v3/phase5b-lifecycle.md) for states and an example configuration.
+
 Auth: `Authorization: Bearer <JWT>`. Phase 1 errors use
 `{"error":{"code":"NOT_FOUND","message":"Resource not found","request_id":"...","retryable":false,"details":[...]},"detail":"..."}`.
 `details` is optional and validation entries contain only `field` and `type`, never input values.
@@ -38,7 +44,7 @@ Phase 4 configuration may select `PRIMARY_ASR_PROVIDER=local-whisper` with a com
 `allow_external_processing` is per-request permission for any Meta audio transfer; local recognition does not require it. A selected unsupported language returns 422 `ASR_UNSUPPORTED_LANGUAGE`, missing local artifacts/runtime return 503 `ASR_MODEL_UNAVAILABLE`, and timeout/busy/circuit/provider failures carry specific structured codes. A configured Meta key without this permission returns 403 unless the explicitly configured local fallback can run. No failed provider yields a fabricated transcript. The selected language is kept in the application record; detected language may appear in candidate evidence as a separate observation. `hinglish` uses automatic Whisper language detection and is not a validated Hinglish-quality claim.
 - `POST /api/v1/transcription {audio_id, language_hint, keywords[]}` → `{transcript_id, text_original, language, provider, detection, audio_quality, rerecord_suggested, uncertainty[]}` (evidence package persisted on the transcript row)
   - 409 `ASR_FALLBACK_NO_KEY` when no `META_API_KEY` — use manual entry.
-- `POST /api/v1/transcription/manual?audio_id=&manual_transcript=&language=` (labelled `manual-entry`; stores a `manual_entry` evidence package)
+- `POST /api/v1/transcription/manual?audio_id=&language= with JSON {typed_text}` (labelled `manual-entry`; stores a `manual_entry` evidence package)
 - `POST /api/v1/transcription/file?session_id=&language_hint=&pause_tolerance_s=` (multipart request-only upload + transcribe, also returns `audio_quality`; closes the upload spool)
 - Stored ASR evidence includes `audio_representation` with original source, the provider-declared input representation and normalization version where known, plus explicit false segmentation/enhancement/restored-audio flags. Provider entries also label their input representation; unknown provider inputs remain `unknown`.
 - Evidence now also carries source-labelled `candidates[]` with original provider text, model ID/revision when known, language, optional word timestamps, raw provider confidence or segment log probabilities, and `routing_decisions[]`. `comparison` includes word differences, missing-word groups, number/capitalized-token/negation flags. These are review prompts; no correctness probability is calibrated. The original transcript column and authorized original recording are never overwritten by secondary output.
@@ -57,14 +63,27 @@ Phase 4 configuration may select `PRIMARY_ASR_PROVIDER=local-whisper` with a com
 - `GET /api/v1/reconstruction/questions/{suggestion_id}` → `{questions[{id, target, question, options[{id, label, source}], allows, severity, reason}], answers, unresolved_blockers[], audio_url}` · `POST .../answer {question_id, kind: select|type|saved_phrase|skip, value?}`
 - `POST /api/v1/feedback {suggestion_id?, final_text, kind: edit|reject|accept, save?}`
 - `GET /api/v1/feedback/stats` (personalization dashboard incl. Phase 5 profile + Phase 6 reuse/false-personalization metrics)
+
+### Phase 7A streaming protocol v1
+
+`POST /api/v1/audio/sessions/{session_id}/stream-ticket` requires the normal bearer token and owner access; it returns a 60-second purpose-scoped ticket. Connect to `WS /api/v1/audio/sessions/{session_id}/stream` with exact configured Origin and subprotocols `sv-stream-v1`, `ticket.<ticket>`. The connection returns `session_ready` with opaque `session_id`, `generation`, `event_seq`, format `pcm_s16le`, sample rate 16000, and limits. Client JSON events use `v:1`, `type`, `session_id`, and `generation`; `audio_chunk` adds increasing `seq` and base64 PCM bytes. Supported client types: `start` (`format`, `sample_rate`, `language`, `pause_tolerance_s`, `allow_external_processing`), `audio_chunk`, `pause`, `resume`, `ping`, `finalize`, `cancel`. Server types: `session_ready`, `processing_state`, `chunk_ack` (including duplicate flag), `provisional_transcript` (revision, time interval, provider/model, unconfirmed stable segments), `final_transcript` (existing transcript ID and original text), `recoverable_error`, `terminal_error`, `pong`, `cancelled`. All server events carry monotonically increasing `event_seq` and the session generation. The client rejects stale IDs/generations/event sequences.
+
+During `finalize`, an active local provisional inference may continue until its native call releases the single model lock. The server waits up to 25 seconds; if that work does not finish, it emits a terminal `ASR_BUSY` error and the user can restart or use batch recording, typing, or the board. Cancelling a coroutine does not guarantee native computation stops. Stream tickets expire after 60 seconds and are single-use within one worker; expired replay records are pruned without clearing unexpired records. Cross-worker replay coordination remains a deployment requirement.
+
+Maximum decoded audio is 60 seconds / 1,920,000 bytes, chunk 32,000 bytes, JSON message 45,000 bytes after receipt; idle close is 30 seconds. A chunk sequence gap is terminal; a duplicate sequence is acknowledged without adding audio. The server never trusts ownership claims in messages. Streaming audio is request-only, even when the batch storage option is selected. Finalization creates pathless audio metadata plus a transcript; reconstruction and confirmation use the existing HTTP endpoints. There is no resume token: on loss, restart and record again or use batch/typing/board. A proxy frame-size limit is required before public deployment. Native inference cancellation and cross-worker connection limits are not proven by this API.
 - `GET /api/v1/learning` · `DELETE /api/v1/learning/{id}` · `GET /api/v1/learning/patterns` (Phase 5: recurring user-approved correction pairs with counts, sources, `ambiguous` flag)
 
-## Speech (confirmed text ONLY)
-- `GET /api/v1/speech/voices?language=`
-- `POST /api/v1/speech/synthesize {approved_message_id, voice?, speed?}` → `{audio_url, provider, fallback}`
-  - 409 `UNCONFIRMED` if no confirmation row — the server-side gate.
-  - 409 `VOICE_UNSUPPORTED` with `supported_voices` list.
-- `GET /api/v1/speech/audio/{tts_id}` (WAV)
+## Speech · Phase 9
+
+Under /api/v1, authenticated except the fixed public examples. Reauthenticate after upgrading. Old tokens lack the account and access-purpose binding.
+
+- GET /speech/voices?language=hi returns candidate names and registry. GET /languages embeds the same registry under tts. Device inventory is browser-only.
+- POST /speech/synthesize accepts approved_message_id, optional provider (device or configured, default configured for legacy callers), voice (cloud candidate or empty), speed (0.5–2), allow_external_processing (strict boolean, default false) and optional expected_provider (google or azure). The workspace pins the named cloud provider. Device requests use empty voice and apply controls locally. No caller text. Only en, hi and hinglish, 1–1000 nonblank characters. Confirmations include a digest covering owner, message, source IDs, source status, exact words and language. Reconfirm legacy unbound text via new review.
+- POST /speech/preview uses language instead of approved_message_id. Clients must migrate from WAV or tone to JSON and render the returned fixed sample only. Extra text rejected. GET /speech/examples/{key} is a fixed device-only public catalog with no arbitrary text.
+- POST /speech/authored requires final_text, language and confirm=true. This explicit vocabulary shortcut creates a durable approved account message and event. POST /cards/{id}/speak accepts optional reviewed phrase and language for stale-card rejection. Both use device speech only.
+- Successful synthesis returns confirmed_text, confirmed_language, fallback, provider, voice, audio_url and tts_request_id. Device fallback=true means local authorization and empty URL. Cloud returns a WAV data URI. Fixed samples carry preview=true without request ID. No-store responses. GET /speech/audio/{id} returns 410 for owned records and 404 otherwise. Repeat via a new synthesis request.
+- 401 invalid session, 403 missing external permission, 404 unknown or foreign approval, 409 missing or changed confirmation, provider or voice mismatch, 413 body too large, 422 invalid request, 429 busy, 502 invalid response or provider failure, 504 timeout.
+- PATCH /preferences adds tts_provider (device default or configured), tts_pitch (0.5–2), tts_volume (0–1) and validates tts_speed (0.5–2), tts_voice (120 characters maximum, empty for automatic, checked against inventory at use). No stored external permission. POST /transcription/manual now accepts typed_text in JSON. Legacy query clients should migrate immediately to keep private text out of access logs.
 
 ## Language
 - `GET /api/v1/languages` · `POST /api/v1/languages/detect?text=` → `{language, confidence_note, code_switch, spans[{lang: hi|mr|en, tokens[]}], languages_present[], ambiguous, script}` (Phase 4: Devanagari lexicons + ळ decide hi-vs-mr, never script alone)

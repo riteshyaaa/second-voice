@@ -5,7 +5,7 @@ from sqlalchemy import update
 from .. import models, schemas
 from ..core.database import get_db
 from ..core.deps import current_user
-from ..services import personalization_service
+from ..services import personalization_service, tts_service
 from ..services.personalization_service import normalize_term
 
 router = APIRouter(prefix="/api/v1", tags=["confirmation-feedback"])
@@ -28,6 +28,8 @@ def _owned_suggestion(db: Session, user_id: int, suggestion_id: int) -> models.S
 @router.post("/confirmation")
 def confirm(body: schemas.ConfirmIn, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
     """User authority: creates the approved message + confirmation event (audit)."""
+    if not body.final_text.strip():
+        raise HTTPException(422, "A nonblank message is required.")
     session_id, transcript_id, suggestion_id = None, body.transcript_id, body.suggestion_id
     if suggestion_id is not None:
         s = _owned_suggestion(db, user.id, suggestion_id)
@@ -88,11 +90,11 @@ def confirm(body: schemas.ConfirmIn, user: models.User = Depends(current_user), 
             raise HTTPException(status_code=409, detail={"code": "SUGGESTION_NOT_PENDING",
                 "message": "This proposal changed while you were reviewing it."})
     msg = models.ApprovedMessage(user_id=user.id, session_id=session_id, suggestion_id=suggestion_id,
-                                 transcript_id=transcript_id, final_text=body.final_text.strip(),
+                                 transcript_id=transcript_id, final_text=body.final_text,
                                  language=body.language, source=next_status)
     db.add(msg)
     db.flush()
-    db.add(models.ConfirmationEvent(approved_message_id=msg.id, language=body.language))
+    db.add(models.ConfirmationEvent(approved_message_id=msg.id, binding=tts_service.binding(msg), language=body.language))
     if body.save_as_learning:
         _learn(db, user.id, suggestion_id, transcript_id, body.final_text)
     db.commit()

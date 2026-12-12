@@ -25,7 +25,7 @@ async function main() {
     window.__speechCalls = [];
     window.__speechCancels = 0;
     Object.defineProperty(window, 'speechSynthesis', { configurable: true, value: {
-      getVoices: () => [{ name: 'Gate A simulated voice', lang: 'en-IN' }],
+      getVoices: () => [{ localService: true, name: 'Gate A simulated voice', lang: 'en-IN' }],
       speak: (u) => window.__speechCalls.push(u.text),
       cancel: () => { window.__speechCancels += 1; },
     }});
@@ -68,18 +68,19 @@ async function main() {
   });
   await check('recording cancel leaves no upload', async () => {
     const before = responses.length;
-    await page.getByRole('button', { name: 'Start recording' }).click();
+    await page.getByRole('button', { name: 'Start batch recording' }).click();
     await page.getByRole('button', { name: 'Cancel recording' }).click();
     await page.getByText(/Recording cancelled/).waitFor();
     assert.equal(responses.length, before);
   });
   await check('unconsented simulated recording and labelled ASR failure', async () => {
+    await page.getByText('Recording options and permissions').click();
     assert.equal(await page.getByLabel(/Keep my next recording/).isChecked(), false);
-    await page.getByRole('button', { name: 'Start recording' }).click();
+    await page.getByRole('button', { name: 'Start batch recording' }).click();
     await page.getByRole('button', { name: 'Stop recording' }).waitFor();
     await page.waitForTimeout(850);
     await page.getByRole('button', { name: 'Stop recording' }).click();
-    await page.getByText(/Transcription failed:.*META_API_KEY is not configured.*Your recording was not kept/s).waitFor({ timeout: 30000 });
+    await page.getByText(/Transcription failed.*Your recording was not kept/s).waitFor({ timeout: 30000 });
     assert.ok(responses.some(r => r.url.includes('/transcription/file') && r.status === 409), JSON.stringify(responses));
     const detail = await (await api(page, `/api/v1/sessions/${sessionId}`)).json();
     assert.equal(detail.stored_audio.length, 0);
@@ -95,7 +96,7 @@ async function main() {
       data: { approved_message_id: 99999999, voice: '', speed: 1 } })).status(), 404);
   });
   await check('reject and edit preserve original; confirmation allows speech', async () => {
-    await page.getByRole('button', { name: 'Keep original' }).click();
+    await page.getByRole('button', { name: 'Reject suggestion' }).click();
     await page.getByText(/Rejected\. Your original words are kept/).waitFor();
     assert.equal(await page.getByRole('button', { name: 'Speak (locked until confirmed)' }).isDisabled(), true);
     await page.getByRole('textbox', { name: 'Type your sentence' }).fill('Please bring water');
@@ -118,7 +119,7 @@ async function main() {
   });
   await check('consented upload and revocation', async () => {
     await page.getByLabel(/Keep my next recording/).check();
-    await page.getByRole('button', { name: 'Start recording' }).click();
+    await page.getByRole('button', { name: 'Start batch recording' }).click();
     await page.getByRole('button', { name: 'Stop recording' }).waitFor();
     await page.waitForTimeout(850);
     await page.getByRole('button', { name: 'Stop recording' }).click();
@@ -137,6 +138,7 @@ async function main() {
   await check('communication board fallback and logout', async () => {
     await page.getByRole('link', { name: 'Communication board' }).click();
     await page.waitForURL(/\/board/);
+    await page.getByText('More',{exact:true}).click();
     await page.getByRole('button', { name: 'Log out' }).click();
     await page.goto('/communicate');
     await page.waitForURL(/\/login/);

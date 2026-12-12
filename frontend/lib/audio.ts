@@ -85,9 +85,10 @@ export class Recorder {
   private stream: MediaStream | null = null;
   private meterCtx: AudioContext | null = null;
   private generation = 0;
+  private rejectStop?: (error: Error) => void;
   state: RecState = "idle";
 
-  async start(): Promise<void> {
+  async start(onDisconnect?: () => void): Promise<void> {
     const generation = ++this.generation;
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     if (generation !== this.generation) {
@@ -95,12 +96,25 @@ export class Recorder {
       throw new DOMException("Recording cancelled", "AbortError");
     }
     this.stream = stream;
+    for (const track of stream.getTracks()) {
+      track.onended = () => {
+        if (this.generation === generation && this.state !== "idle") {
+          this.cancel();
+          onDisconnect?.();
+        }
+      };
+    }
     try {
       const mime = MediaRecorder.isTypeSupported("audio/webm") ? "audio/webm" : "";
       this.mr = mime ? new MediaRecorder(this.stream, { mimeType: mime }) : new MediaRecorder(this.stream);
       this.chunks = [];
       this.mr.ondataavailable = (e) => {
         if (e.data.size > 0) this.chunks.push(e.data);
+      };
+      this.mr.onerror = () => {
+        if (this.generation !== generation || this.state === "idle") return;
+        this.cancel();
+        onDisconnect?.();
       };
       this.mr.start(250);
       this.state = "recording";
@@ -129,11 +143,17 @@ export class Recorder {
   stop(): Promise<Blob> {
     return new Promise((resolve, reject) => {
       if (!this.mr) return reject(new Error("Not recording"));
+      this.rejectStop = reject;
       this.mr.onstop = () => {
+        this.rejectStop = undefined;
         this.stream?.getTracks().forEach((t) => t.stop());
         this.disposeMeter();
         this.state = "idle";
-        resolve(new Blob(this.chunks, { type: this.mr?.mimeType || "audio/webm" }));
+        const blob = new Blob(this.chunks, { type: this.mr?.mimeType || "audio/webm" });
+        this.chunks = [];
+        this.mr = null;
+        this.stream = null;
+        resolve(blob);
       };
       this.mr.stop();
     });
@@ -141,6 +161,8 @@ export class Recorder {
 
   cancel(): void {
     this.generation += 1;
+    this.rejectStop?.(new DOMException("Recording cancelled", "AbortError"));
+    this.rejectStop = undefined;
     if (this.mr && this.state !== "idle") {
       this.mr.ondataavailable = null;
       this.mr.onstop = null;

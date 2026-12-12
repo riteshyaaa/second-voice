@@ -21,7 +21,7 @@ export default function Waveform({ analyser, active, label, bars = 48 }: Props) 
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+    const reduced = document.documentElement.classList.contains("reduced-motion") || (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false);
     let raf = 0;
     const data = analyser ? new Uint8Array(analyser.frequencyBinCount) : new Uint8Array(0);
 

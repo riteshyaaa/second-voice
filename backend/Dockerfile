@@ -9,5 +9,5 @@ COPY infrastructure/scripts ./scripts
 COPY infrastructure/bench-clips ./bench-clips
 ENV PYTHONUNBUFFERED=1 STORAGE_DIR=/data/audio
 EXPOSE 8000
-CMD ["sh", "-c", "python -m app.core.init_db && uvicorn app.main:app --host 0.0.0.0 --port 8000"]
+CMD ["sh", "-c", "python -m app.core.init_db && uvicorn app.main:app --host 0.0.0.0 --port 8000 --ws-max-size 45000"]
 # Seed demo account (optional): docker compose exec backend python scripts/seed_demo.py

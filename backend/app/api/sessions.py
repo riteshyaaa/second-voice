@@ -119,6 +119,8 @@ def revoke_audio_storage(session_id: int, audio_id: int, user: models.User = Dep
         audio.consent_stored = False
         audio_service.revoke_calibration(db, audio.id)
         db.commit()
+        from ..services.adaptation import cleanup_revoked
+        cleanup_revoked(db, user.id)
     except OSError:
         db.rollback()
         raise HTTPException(status_code=500, detail={"code": "STORAGE_REVOKE_FAILED",

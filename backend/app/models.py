@@ -3,7 +3,7 @@ suggestions, approvals, corrections, vocabulary, memory, learning,
 confirmations, TTS. Mirrored by alembic 0001_init.py."""
 from datetime import datetime
 
-from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint, func
+from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .core.database import Base
@@ -28,6 +28,9 @@ class UserPreference(Base):
     output_language: Mapped[str] = mapped_column(String(16), default="en")
     script: Mapped[str] = mapped_column(String(16), default="native")  # native|roman|mixed
     tts_voice: Mapped[str] = mapped_column(String(120), default="")
+    tts_pitch: Mapped[float] = mapped_column(Float, default=1.0, server_default="1")
+    tts_volume: Mapped[float] = mapped_column(Float, default=1.0, server_default="1")
+    tts_provider: Mapped[str] = mapped_column(String(16), default="device", server_default="device")
     tts_speed: Mapped[float] = mapped_column(Float, default=1.0)
     learning_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     use_personalization: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")
@@ -253,12 +256,68 @@ class CalibrationClip(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class AdaptationDataset(Base):
+    """Private, immutable membership snapshot; current consent is checked at every use."""
+    __tablename__ = "adaptation_datasets"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    revision: Mapped[str] = mapped_column(String(64), unique=True)
+    manifest_checksum: Mapped[str] = mapped_column(String(64))
+    membership: Mapped[dict] = mapped_column(JSON)
+    status: Mapped[str] = mapped_column(String(20), default="ready")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class AdaptationJob(Base):
+    __tablename__ = "adaptation_jobs"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    dataset_id: Mapped[int] = mapped_column(ForeignKey("adaptation_datasets.id", ondelete="RESTRICT"), index=True)
+    config: Mapped[dict] = mapped_column(JSON)
+    config_checksum: Mapped[str] = mapped_column(String(64))
+    status: Mapped[str] = mapped_column(String(20), default="queued", index=True)
+    step: Mapped[int] = mapped_column(Integer, default=0)
+    attempt: Mapped[int] = mapped_column(Integer, default=0)
+    error_code: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    artifact_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+Index("uq_adaptation_one_running", AdaptationJob.status, unique=True,
+      sqlite_where=AdaptationJob.status == "running",
+      postgresql_where=AdaptationJob.status == "running")
+
+
+class AdaptationModel(Base):
+    __tablename__ = "adaptation_models"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    job_id: Mapped[int] = mapped_column(ForeignKey("adaptation_jobs.id", ondelete="RESTRICT"), unique=True)
+    dataset_revision: Mapped[str] = mapped_column(String(64))
+    base_model: Mapped[str] = mapped_column(String(160))
+    base_revision: Mapped[str] = mapped_column(String(80))
+    trainer: Mapped[str] = mapped_column(String(40))
+    format: Mapped[str] = mapped_column(String(40))
+    checksum: Mapped[str] = mapped_column(String(64))
+    size_bytes: Mapped[int] = mapped_column(Integer)
+    storage_key: Mapped[str] = mapped_column(String(128), unique=True)
+    status: Mapped[str] = mapped_column(String(24), default="test_only", index=True)
+    version: Mapped[int] = mapped_column(Integer)
+    evaluation: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    __table_args__ = (UniqueConstraint("user_id", "version", name="uq_adaptation_model_version"),)
+
+
 class ConfirmationEvent(Base):
     __tablename__ = "confirmation_events"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     approved_message_id: Mapped[int] = mapped_column(ForeignKey("approved_messages.id", ondelete="CASCADE"), unique=True)
     confirmed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     language: Mapped[str] = mapped_column(String(16), default="en")
+    binding: Mapped[str | None] = mapped_column(String(64), nullable=True)
     tts_status: Mapped[str] = mapped_column(String(24), default="pending")
 
 

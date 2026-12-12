@@ -233,6 +233,8 @@ def purge_expired_audio(db, now: datetime | None = None, user_id: int | None = N
         asset.consent_stored = False
         revoke_calibration(db, asset.id)
         db.commit()
+        from .adaptation import cleanup_revoked
+        cleanup_revoked(db, asset.session.user_id)
         expired += 1
     return expired
 
@@ -438,6 +440,17 @@ def normalize_to_wav16k(data: bytes, mime: str) -> bytes:
 def revoke_calibration(db, audio_id: int):
     """Storage withdrawal/expiry also removes reference text and training permission."""
     from .. import models
+    user_ids = [row[0] for row in db.query(models.CalibrationClip.user_id).filter_by(audio_id=audio_id).distinct()]
+    if user_ids:
+        from .adaptation import _now
+        db.query(models.AdaptationJob).filter(models.AdaptationJob.user_id.in_(user_ids),
+            models.AdaptationJob.status.in_(["queued", "running"])).update(
+            {"status": "revoked", "error_code": "SOURCE_RECORDING_REVOKED", "completed_at": _now()},
+            synchronize_session=False)
+        db.query(models.AdaptationDataset).filter(models.AdaptationDataset.user_id.in_(user_ids)).update(
+            {"status": "revoked"}, synchronize_session=False)
+        db.query(models.AdaptationModel).filter(models.AdaptationModel.user_id.in_(user_ids)).update(
+            {"status": "revoked"}, synchronize_session=False)
     db.query(models.CalibrationClip).filter_by(audio_id=audio_id).update({
         "consent_granted": False, "training_consent": False, "status": "released",
         "reference_text": "", "prompt_text": "", "checksum": "",

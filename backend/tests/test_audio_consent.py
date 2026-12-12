@@ -189,8 +189,9 @@ def test_unconsented_legacy_audio_is_inaccessible_but_not_auto_deleted(tmp_path,
 def test_tts_temp_file_removed_after_success_and_failure(tmp_path, monkeypatch):
     from app.api import speech
 
-    original_temp = speech.tempfile.NamedTemporaryFile
-    monkeypatch.setattr(speech.tempfile, "NamedTemporaryFile",
+    import tempfile
+    original_temp = tempfile.NamedTemporaryFile
+    monkeypatch.setattr(tempfile, "NamedTemporaryFile",
                         lambda **kw: original_temp(dir=tmp_path, **kw))
     monkeypatch.setattr(settings, "TTS_PROVIDER", "webspeech-fallback")
     h = _auth("consent-tts@test.app")
@@ -207,11 +208,11 @@ def test_tts_temp_file_removed_after_success_and_failure(tmp_path, monkeypatch):
     assert list(tmp_path.iterdir()) == []
 
     async def partial_failure(_text, _language, _voice, _speed, path):
-        with open(path, "wb") as output:
-            output.write(b"partial")
+        path.write(b"partial")
         raise RuntimeError("provider unavailable")
     monkeypatch.setattr(speech.tts_service, "synthesize", partial_failure)
-    failed = client.post("/api/v1/speech/synthesize", json={"approved_message_id": mid}, headers=h)
+    monkeypatch.setattr(settings, "TTS_PROVIDER", "google")
+    failed = client.post("/api/v1/speech/synthesize", json={"approved_message_id": mid, "allow_external_processing": True}, headers=h)
     assert failed.status_code == 502 and failed.json()["detail"]["code"] == "TTS_ERROR"
     assert list(tmp_path.iterdir()) == []
 

@@ -2,7 +2,8 @@
 import { useState } from "react";
 import Link from "next/link";
 import { LANG_DATA, type LangKey } from "@/lib/design-system";
-import { speakBrowser } from "@/lib/api";
+import { playSpeech, usePlayback, stopSpeech } from "@/lib/playback";
+import { api } from "@/lib/api";
 
 const STAGES = [
   { n: "01", icon: "record_voice_over", h: "Speak Naturally", p: "No forced cadence or robotic pronunciation. Use your natural breath pattern." },
@@ -16,31 +17,23 @@ const STAGES = [
 
 export default function Overview() {
   const [confirmed, setConfirmed] = useState(false);
-  const [speaking, setSpeaking] = useState("");
+  const { status: speaking, report, busy: streaming } = usePlayback();
   const [lang, setLang] = useState<LangKey>("hinglish");
-  const [streaming, setStreaming] = useState(false);
+
   const d = LANG_DATA[lang];
 
-  // Same fixed voice path as the workspace: language tag + explicit voice
-  // pick, otherwise Devanagari demo lines go silent on default voices.
   function heroSpeak() {
-    if (!confirmed) return;
-    setSpeaking("Playing fixed example...");
-    setTimeout(() => {
-      setSpeaking("Example playback requested");
-      speakBrowser("मुझे पानी चाहिए. I would like some water, please.", "hinglish", 0.95);
-      setTimeout(() => setSpeaking(""), 2000);
-    }, 1200);
+    if (confirmed) void playSpeech(signal => api.example("hero", signal), report);
   }
 
   function demoSpeak() {
-    setStreaming(true);
-    speakBrowser(d.clean.replace(/[""]/g, ""), lang === "hindi" ? "hi" : lang === "english" ? "en" : "hinglish", 0.95);
-    setTimeout(() => setStreaming(false), 1500);
+    void playSpeech(signal => api.example(lang, signal), report);
   }
 
   return (
     <div className="flex flex-col w-full">
+      {streaming && <button className="btn-big sticky top-0 z-50 bg-surface" onClick={stopSpeech}>Stop sample</button>}
+      <p className="text-center" role="status">{speaking !== "Idle" && speaking}</p>
       {/* HERO */}
       <section className="relative w-full overflow-hidden bg-surface py-space-xl lg:py-28 px-margin">
         <div className="absolute -top-32 left-1/2 -translate-x-1/2 w-[720px] h-[360px] bg-primary/10 rounded-full blur-[120px] pointer-events-none" />
@@ -60,7 +53,7 @@ export default function Overview() {
               <Link href="#interactive-demo" className="min-h-[56px] px-space-xl inline-flex items-center justify-center gap-space-sm rounded-full bg-primary text-on-primary font-label-lg text-label-lg font-bold">Experience Second Voice <span className="material-symbols-outlined text-[20px]">arrow_forward</span></Link>
               <Link href="#how-it-works" className="min-h-[56px] px-space-xl inline-flex items-center justify-center gap-space-sm rounded-full bg-surface-container-high text-on-surface font-label-lg text-label-lg"><span className="material-symbols-outlined text-[20px]">play_circle</span>See how it works</Link>
             </div>
-            <div className="grid grid-cols-3 gap-space-md pt-space-lg max-w-xl">
+            <div className="grid sm:grid-cols-3 gap-space-md pt-space-lg max-w-xl">
               <div className="flex flex-col"><span className="text-display-lg-mobile text-primary font-bold">Review</span><span className="font-label-sm text-label-sm text-on-surface-variant">Before speaking</span></div>
               <div className="flex flex-col"><span className="text-display-lg-mobile text-on-surface font-bold">Type</span><span className="font-label-sm text-label-sm text-on-surface-variant">When speech is unavailable</span></div>
               <div className="flex flex-col"><span className="text-display-lg-mobile text-on-surface font-bold">Choose</span><span className="font-label-sm text-label-sm text-on-surface-variant">What to keep</span></div>
@@ -107,9 +100,9 @@ export default function Overview() {
                 </div>
                 <p className="font-body-sm text-body-sm text-on-surface-variant">This is fixed demo text, not a transcript or live AI result. Check the box to enable sample playback.</p>
               </div>
-              <button onClick={heroSpeak} disabled={!confirmed} id="heroSpeakBtn" type="button" className={`w-full min-h-[56px] px-space-lg font-label-lg text-label-lg font-bold rounded-full flex items-center justify-center gap-space-sm ${confirmed ? "bg-primary text-on-primary" : "opacity-40 cursor-not-allowed bg-surface-container-high text-on-surface-variant"}`}>
+              <button onClick={streaming ? stopSpeech : heroSpeak} disabled={!confirmed} id="heroSpeakBtn" type="button" className={`w-full min-h-[56px] px-space-lg font-label-lg text-label-lg font-bold rounded-full flex items-center justify-center gap-space-sm ${confirmed ? "bg-primary text-on-primary" : "opacity-40 cursor-not-allowed bg-surface-container-high text-on-surface-variant"}`}>
                 <span className="material-symbols-outlined text-[24px]">volume_up</span>
-                <span>{speaking || "Speak Verified Message"}</span>
+                <span>{streaming ? "Stop example" : "Play confirmed example"}</span>
               </button>
             </div>
           </div>
@@ -131,7 +124,7 @@ export default function Overview() {
                 <span className="material-symbols-outlined text-primary text-[28px]">lightbulb</span>
                 <div className="flex flex-col gap-space-xs">
                   <span className="font-label-lg text-label-lg text-on-surface font-semibold">Human Agency Above Automated Guesswork</span>
-                  <p className="font-body-sm text-body-sm text-on-surface-variant">Second Voice listens for your individual acoustic anchors and phonemic habits. We train the AI to bridge into your unique motor-speech cadence — not force you to fit an algorithm.</p>
+                  <p className="font-body-sm text-body-sm text-on-surface-variant">Review and edit the words you want to say. Voice training is optional and requires separate permission.</p>
                 </div>
               </div>
             </div>
@@ -152,7 +145,7 @@ export default function Overview() {
           <div className="flex flex-col gap-space-xs text-center items-center max-w-2xl mx-auto">
             <span className="font-label-sm text-label-sm uppercase font-semibold text-primary tracking-widest">Architectural Integrity</span>
             <h2 className="font-headline-lg text-headline-lg text-on-surface">The 7-Stage Communication Pipeline</h2>
-            <p className="font-body-md text-body-md text-on-surface-variant">From natural acoustic vocalization to room-filling, verified speech. Every stage is engineered for transparency and safety.</p>
+            <p className="font-body-md text-body-md text-on-surface-variant">Review each suggestion against your original words before choosing speech output.</p>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-7 gap-space-sm items-stretch">
             {STAGES.map((s) => (
@@ -180,9 +173,9 @@ export default function Overview() {
               <h2 className="font-headline-lg text-headline-lg text-on-surface">Multilingual Live Switcher Demo</h2>
               <p className="font-body-md text-body-md text-on-surface-variant">These fixed text examples illustrate the review flow. They do not demonstrate speech recognition or measured accuracy.</p>
             </div>
-            <div className="flex items-center gap-space-xs bg-surface-container p-1 rounded-full overflow-x-auto" role="tablist" aria-label="Language">
+            <div className="flex items-center gap-space-xs bg-surface-container p-1 rounded-xl flex-wrap" role="group" aria-label="Language">
               {(Object.keys(LANG_DATA) as LangKey[]).map((k) => (
-                <button key={k} role="tab" aria-selected={lang === k} onClick={() => setLang(k)} className={`lang-tab px-space-md py-space-sm rounded-full font-label-md text-label-md font-semibold capitalize ${lang === k ? "bg-primary text-on-primary" : "text-on-surface-variant hover:text-on-surface"}`}>{k === "hinglish" ? "Hinglish" : k === "hindi" ? "हिंदी (Hindi)" : "English"}</button>
+                <button key={k} aria-pressed={lang === k} onClick={() => setLang(k)} className={`lang-tab px-space-md py-space-sm rounded-full font-label-md text-label-md font-semibold capitalize ${lang === k ? "bg-primary text-on-primary" : "text-on-surface-variant hover:text-on-surface"}`}>{k === "hinglish" ? "Hinglish" : k === "hindi" ? "हिंदी (Hindi)" : "English"}</button>
               ))}
             </div>
           </div>
@@ -195,7 +188,7 @@ export default function Overview() {
                 <div className="h-10 flex items-center justify-center gap-1.5 overflow-hidden mt-2" aria-hidden>{[4, 8, 6, 10, 7, 3, 9, 5, 4].map((h, i) => <span key={i} className="w-1 bg-primary rounded-full animate-pulse" style={{ height: `${h * 3}px` }} />)}</div>
               </div>
               <p className="font-headline-sm text-headline-sm text-on-surface font-mono bg-surface-container-lowest p-space-md rounded-lg italic">{d.raw}</p>
-              <p className="flex items-center gap-space-sm text-on-surface-variant font-body-sm text-body-sm"><span className="material-symbols-outlined text-[18px]">info</span>These examples are written text; no speech provider was called.</p>
+              <p className="flex items-center gap-space-sm text-on-surface-variant font-body-sm text-body-sm"><span className="material-symbols-outlined text-[18px]">info</span>Playing a fixed example requires an installed local voice.</p>
             </div>
             <div className="lg:col-span-6 bg-surface-container-high rounded-xl p-space-lg flex flex-col justify-between gap-space-lg">
               <span className="font-label-sm text-label-sm font-semibold uppercase tracking-wider text-primary">Illustrative edited text</span>
@@ -206,8 +199,8 @@ export default function Overview() {
               </div>
               <div className="flex flex-wrap gap-space-xs">{d.alternates.map((a) => <span key={a} className="px-space-md py-space-xs bg-surface-container rounded-full text-on-surface font-label-sm text-label-sm">{a}</span>)}</div>
               <div className="flex flex-col sm:flex-row items-center gap-space-sm">
-                <button onClick={demoSpeak} type="button" className={`w-full sm:w-auto min-h-[56px] px-space-lg font-label-lg text-label-lg font-bold rounded-full flex items-center justify-center gap-space-sm ${streaming ? "animate-pulse bg-primary text-on-primary" : "bg-primary text-on-primary"}`}>
-                  <span className="material-symbols-outlined text-[20px]">volume_up</span><span>{streaming ? "Playing sample..." : "Play fixed example"}</span>
+                <button onClick={streaming ? stopSpeech : demoSpeak} type="button" className={`w-full sm:w-auto min-h-[56px] px-space-lg font-label-lg text-label-lg font-bold rounded-full flex items-center justify-center gap-space-sm ${streaming ? "animate-pulse bg-primary text-on-primary" : "bg-primary text-on-primary"}`}>
+                  <span className="material-symbols-outlined text-[20px]">volume_up</span><span>{streaming ? "Stop sample" : "Play fixed example"}</span>
                 </button>
                 <span className="flex items-center gap-space-xs text-on-surface-variant font-label-sm text-label-sm"><span className="material-symbols-outlined text-[18px]">info</span>Fixed demo text only</span>
               </div>

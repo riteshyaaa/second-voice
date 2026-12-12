@@ -32,11 +32,11 @@ export default function Register() {
         </label>
         <label className="block">
           <span className="text-lg">Email</span>
-          <input aria-label="Email" className="mt-1 w-full text-lg border rounded-lg px-4 py-3" value={email} onChange={(e) => setEmail(e.target.value)} type="email" required />
+          <input aria-label="Email" className="mt-1 w-full text-lg border rounded-lg px-4 py-3" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" type="email" required />
         </label>
         <label className="block">
           <span className="text-lg">Password (8+ characters)</span>
-          <input aria-label="Password" className="mt-1 w-full text-lg border rounded-lg px-4 py-3" value={password} onChange={(e) => setPassword(e.target.value)} type="password" minLength={8} required />
+          <input aria-label="Password" className="mt-1 w-full text-lg border rounded-lg px-4 py-3" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" type="password" minLength={8} required />
         </label>
         {err && <p role="alert" className="text-red-800 text-lg">{err}</p>}
         <button className="btn-big w-full bg-accent text-white hover:bg-accentdark" type="submit">Create account</button>

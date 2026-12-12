@@ -28,7 +28,8 @@ def test_voices_follow_active_provider(monkeypatch):
     assert tts_service.voices_for("hi")[0].startswith("hi-IN-")
     assert "mr" not in tts_service.GOOGLE_VOICES and "mr" not in tts_service.VOICES
     monkeypatch.setattr(settings, "TTS_PROVIDER", "webspeech-fallback")
-    assert tts_service.voices_for("hi")[0].startswith("hi-IN-")
+    assert not tts_service.voices_for("hi")
+    monkeypatch.setattr(settings, "TTS_PROVIDER", "azure")
     assert "SwaraNeural" in tts_service.voices_for("hi")[0]
 
 
@@ -49,8 +50,17 @@ class _FakeResp:
         self.status_code = status_code
         self._payload = payload or {}
 
-    def json(self):
-        return self._payload
+    headers = {}
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *args):
+        pass
+
+    async def aiter_raw(self, size):
+        import json
+        yield json.dumps(self._payload).encode()
 
 
 def _fake_client_factory(seen, resp):
@@ -64,8 +74,8 @@ def _fake_client_factory(seen, resp):
         async def __aexit__(self, *a):
             return False
 
-        async def post(self, url, params=None, json=None, **k):
-            seen.update(url=url, params=params, json=json)
+        def stream(self, method, url, params=None, json=None, **k):
+            seen.update(url=url, headers=k["headers"], json=json)
             return resp
 
     return FakeClient
@@ -83,18 +93,23 @@ def test_google_synthesize_writes_16k_wav(monkeypatch, tmp_path):
 
     seen = {}
     pcm = _pcm()
+    data = io.BytesIO()
+    with wave.open(data, "wb") as w:
+        w.setparams((1, 2, 16000, 0, "NONE", "NONE"))
+        w.writeframes(pcm)
     monkeypatch.setattr(httpx, "AsyncClient",
-                        _fake_client_factory(seen, _FakeResp(200, {"audioContent": base64.b64encode(pcm).decode()})))
+                        _fake_client_factory(seen, _FakeResp(200, {"audioContent": base64.b64encode(data.getvalue()).decode()})))
     monkeypatch.setattr(settings, "TTS_PROVIDER", "google")
     monkeypatch.setattr(settings, "GOOGLE_TTS_API_KEY", "test-key")
-    out = str(tmp_path / "g.wav")
+    out = io.BytesIO()
     info = asyncio.run(tts_service.synthesize("नमस्ते", "hi", "hi-IN-Wavenet-D", 1.5, out))
     assert info == {"provider": "google", "voice": "hi-IN-Wavenet-D", "fallback": False}
     assert seen["url"] == "https://texttospeech.googleapis.com/v1/text:synthesize"
-    assert seen["params"] == {"key": "test-key"}
+    assert seen["headers"] == {"Accept-Encoding": "identity", "X-Goog-Api-Key": "test-key"}
     assert seen["json"]["voice"] == {"languageCode": "hi-IN", "name": "hi-IN-Wavenet-D"}
     assert seen["json"]["audioConfig"]["sampleRateHertz"] == 16000
     assert seen["json"]["audioConfig"]["speakingRate"] == 1.5
+    out.seek(0)
     with wave.open(out, "rb") as w:
         assert (w.getnchannels(), w.getsampwidth(), w.getframerate()) == (1, 2, 16000)
         assert w.getnframes() == len(pcm) // 2
@@ -107,7 +122,7 @@ def test_google_errors_are_transparent(monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "TTS_PROVIDER", "google")
     monkeypatch.setattr(settings, "GOOGLE_TTS_API_KEY", "k")
     monkeypatch.setattr(httpx, "AsyncClient", _fake_client_factory({}, _FakeResp(401, {})))
-    with pytest.raises(RuntimeError, match="Google TTS error 401"):
+    with pytest.raises(RuntimeError, match="TTS error 401"):
         asyncio.run(tts_service.synthesize("hi", "en", "", 1.0, out))
     monkeypatch.setattr(httpx, "AsyncClient", _fake_client_factory({}, _FakeResp(200, {"nope": 1})))
     with pytest.raises(RuntimeError, match="malformed"):
@@ -122,14 +137,10 @@ def test_google_errors_are_transparent(monkeypatch, tmp_path):
 
 def test_preview_fixed_text_only(monkeypatch):
     h = _auth()
-    # No key configured -> honest fallback tone; still 200 audio/wav.
-    r = client.post("/api/v1/speech/preview", headers=h,
-                    json={"language": "hi", "voice": "", "text": "MALICIOUS IGNORED"})
-    assert r.status_code == 200, r.text
-    assert r.headers["content-type"] == "audio/wav"
-    assert r.headers["X-TTS-Fallback"] == "True"
-    with wave.open(io.BytesIO(r.content), "rb") as w:
-        assert w.getframerate() == 16000
+    assert client.post("/api/v1/speech/preview", headers=h, json={"text": "injection"}).status_code == 422
+    r = client.post("/api/v1/speech/preview", headers=h, json={"language": "hi"})
+    assert r.json()["confirmed_text"] == tts_service.PREVIEW_LINES["hi"]
+    assert r.json()["preview"] and not r.json()["audio_url"]
     # Unknown voice -> clean 409, never a provider call.
     r2 = client.post("/api/v1/speech/preview", headers=h,
                      json={"language": "hi", "voice": "xx-FAKE-1"})
@@ -137,8 +148,8 @@ def test_preview_fixed_text_only(monkeypatch):
     assert r2.json()["detail"]["code"] == "VOICE_UNSUPPORTED"
 
     # Google voice list is served without a key (list is static).
-    # Marathi removed: unknown languages fall back to the English table.
+    # Unknown languages expose no candidates.
     monkeypatch.setattr(settings, "TTS_PROVIDER", "google")
     v = client.get("/api/v1/speech/voices?language=mr", headers=h).json()
     assert v["language"] == "mr"
-    assert all(x.startswith("en-IN-") or x.startswith("en-US-") for x in v["voices"])
+    assert v["voices"] == []

@@ -1,6 +1,6 @@
 ﻿# Phase 10 — Accessible experience
 
-**Priority/class:** M / critical. **Prerequisites/dependencies:** 0, 6, 9. **Status:** NOT STARTED.
+**Priority/class:** M / critical. **Prerequisites/dependencies:** 0, 6, 9. **Status:** IN PROGRESS. Independent engineering permitted by [ADR 0017](../decisions/0017-phase10-accessibility.md).
 
 ## Objective and technical requirements
 
@@ -33,6 +33,6 @@ Keyboard/screen-reader/mobile checks toward WCAG 2.2 AA. The detailed acceptance
 
 ## Actual implementation findings
 
-No v3 implementation work has begun. Existing components listed above are reusable but do not satisfy v3 acceptance criteria by themselves.
+2026-12-12. [Inspection register](../phase10-findings.md) preceded implementation. The communication workspace, board, navigation, guide, settings and shared controls now support device layout choices, account display preferences, separate evidence and review, manual and live capture controls and local written communication. No schema or endpoint change.
 
-**Changed implementation files:** none for v3 Phase 10. **Database changes:** none. **Phase-specific tests and benchmarks:** pending unless recorded in ../baseline-evaluation.md. Replace this section with actual dated files, test commands/results, measurements, security/accessibility checks and unresolved issues as work progresses.
+[Engineering results](../phase10-results.md) include files, risks, regression counts, performance observations and individual acceptance decisions. Apply the [design guidelines](../accessibility-guidelines.md) and complete the [owner protocol](../phase10-manual.md) before reassessment. Keep all original criteria and earlier evidence obligations. No full verification or Phase 11 authorization.

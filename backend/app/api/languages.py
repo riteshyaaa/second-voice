@@ -23,7 +23,7 @@ def supported():
     return {"languages": SUPPORTED_LANGUAGES, "stored_language_codes": SUPPORTED_LANGUAGES,
             "verified_communication_languages": [],
             "scripts": ["native", "roman", "mixed"],
-            "tts": {"provider": settings.TTS_PROVIDER,
+            "tts": {"registry": tts_service.capabilities(), "provider": settings.TTS_PROVIDER,
                     "voice_options": {language: tts_service.voices_for(language) for language in ("en", "hi", "hinglish")},
                     "live_pronunciation_verified": False, "mixed_language_pronunciation_verified": False},
             "capabilities": [{"provider": p.name, "accepted_hints": p.languages,

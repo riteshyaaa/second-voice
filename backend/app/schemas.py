@@ -101,6 +101,12 @@ class MemoryPatch(BaseModel):
     language: str | None = Field(default=None, max_length=16)
 
 
+class CardReview(BaseModel):
+    model_config = {"extra": "forbid"}
+    phrase: str = Field(min_length=1, max_length=500)
+    language: str = Field(min_length=1, max_length=16)
+
+
 class CardIn(BaseModel):
     label: str = Field(min_length=1, max_length=200)
     label_native: str | None = Field(default=None, max_length=200)
@@ -120,17 +126,35 @@ class CardPatch(BaseModel):
     favorite: bool | None = None
 
 
-class SynthesizeIn(BaseModel):
-    approved_message_id: int
-    voice: str = Field(default="", max_length=120)
+class SpeechOptions(BaseModel):
+    model_config = {"extra": "forbid", "strict": True}
+    provider: Literal["device", "configured"] = "configured"
+    expected_provider: Literal["azure", "google"] | None = None
+    voice: str = Field(default="", max_length=120, pattern=r"^[^<>&\x00-\x1f]*$")
     speed: float = Field(default=1.0, ge=0.5, le=2.0)
     allow_external_processing: bool = False
 
 
-class PreviewIn(BaseModel):
-    language: str = Field(default="en", max_length=16)
-    voice: str = Field(default="", max_length=120)
-    speed: float = Field(default=1.0, ge=0.5, le=2.0)
+class SynthesizeIn(SpeechOptions):
+    approved_message_id: int = Field(gt=0)
+
+
+class PreviewIn(SpeechOptions):
+    language: Literal["en", "hi", "hinglish"] = "en"
+
+
+class AuthoredIn(BaseModel):
+    model_config = {"extra": "forbid"}
+    language: Literal["en", "hi", "hinglish"]
+    final_text: str = Field(min_length=1, max_length=1000)
+    confirm: bool = Field(strict=True)
+
+    @field_validator("confirm")
+    @classmethod
+    def require_confirmation(cls, value):
+        if not value:
+            raise ValueError("Confirmation required")
+        return value
 
 
 class TranslateIn(BaseModel):
@@ -148,8 +172,11 @@ class PreferencesIn(BaseModel):
     preferred_language: Literal["auto", "en", "hi", "hinglish", "bn", "ta", "te", "kn", "ml", "gu", "pa"] | None = None
     output_language: Literal["en", "hi", "hinglish", "bn", "ta", "te", "kn", "ml", "gu", "pa"] | None = None
     script: Literal["native", "roman", "mixed"] | None = None
-    tts_voice: str | None = None
-    tts_speed: float | None = None
+    tts_voice: str | None = Field(None, max_length=120, pattern=r"^[^<>&\x00-\x1f]*$")
+    tts_speed: float | None = Field(None, ge=0.5, le=2, strict=True)
+    tts_pitch: float | None = Field(None, ge=0.5, le=2, strict=True)
+    tts_volume: float | None = Field(None, ge=0, le=1, strict=True)
+    tts_provider: Literal["device", "configured"] | None = None
     learning_enabled: bool | None = None
     use_personalization: bool | None = None
     cloud_personalization: bool | None = None

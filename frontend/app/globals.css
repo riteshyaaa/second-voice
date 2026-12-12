@@ -3,19 +3,121 @@
 @tailwind utilities;
 
 :root {
-  --font-scale: 1;
+  --sv-primary: 153 239 227;
+  --sv-on-primary: 0 55 50;
+  --sv-primary-container: 125 211 199;
+  --sv-on-primary-container: 0 91 83;
+  --sv-primary-fixed: 156 242 230;
+  --sv-primary-fixed-dim: 128 214 202;
+  --sv-secondary: 160 208 198;
+  --sv-secondary-container: 33 81 73;
+  --sv-on-secondary-container: 146 194 184;
+  --sv-tertiary: 208 226 240;
+  --sv-tertiary-container: 180 198 211;
+  --sv-surface: 8 21 28;
+  --sv-surface-dim: 8 21 28;
+  --sv-surface-bright: 47 59 67;
+  --sv-surface-container-lowest: 4 15 23;
+  --sv-surface-container-low: 17 29 37;
+  --sv-surface-container: 21 33 41;
+  --sv-surface-container-high: 32 43 52;
+  --sv-surface-container-highest: 42 54 63;
+  --sv-surface-variant: 42 54 63;
+  --sv-on-surface: 215 228 239;
+  --sv-on-surface-variant: 189 201 198;
+  --sv-inverse-surface: 215 228 239;
+  --sv-outline: 136 147 144;
+  --sv-outline-variant: 62 73 71;
+  --sv-error: 255 180 171;
+  --sv-error-container: 147 0 10;
+  --sv-on-error-container: 255 218 214;
+  --sv-background: 8 21 28;
+  --sv-ink: 26 43 38;
+  --sv-paper: 244 241 234;
+  --sv-accent: 14 107 92;
+  --sv-accentdark: 10 79 68;
+  --sv-sand: 231 224 210;
+  color-scheme: dark;
+  font-size: calc(100% * var(--font-scale, 1));
+  --gap: 1rem;
+  --target: 48px;
 }
-
-html.dark body {
-  background: #08151c;
-  color: #d7e4ef;
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+  --sv-primary: 0 100 89;
+  --sv-on-primary: 255 255 255;
+  --sv-primary-container: 7 94 82;
+  --sv-on-primary-container: 255 255 255;
+  --sv-primary-fixed: 0 100 89;
+  --sv-primary-fixed-dim: 0 86 77;
+  --sv-secondary: 18 86 79;
+  --sv-secondary-container: 210 238 231;
+  --sv-on-secondary-container: 16 55 46;
+  --sv-tertiary: 52 73 92;
+  --sv-tertiary-container: 49 67 84;
+  --sv-surface: 243 248 247;
+  --sv-surface-dim: 237 245 242;
+  --sv-surface-bright: 220 235 232;
+  --sv-surface-container-lowest: 255 255 255;
+  --sv-surface-container-low: 245 250 249;
+  --sv-surface-container: 255 255 255;
+  --sv-surface-container-high: 229 239 238;
+  --sv-surface-container-highest: 220 234 232;
+  --sv-surface-variant: 225 239 237;
+  --sv-on-surface: 17 43 48;
+  --sv-on-surface-variant: 52 79 84;
+  --sv-inverse-surface: 19 47 50;
+  --sv-outline: 89 110 113;
+  --sv-outline-variant: 120 142 144;
+  --sv-error: 159 23 39;
+  --sv-error-container: 255 231 229;
+  --sv-on-error-container: 111 12 24;
+  --sv-background: 243 248 247;
+  --sv-ink: 20 44 48;
+  --sv-paper: 255 255 255;
+  --sv-accent: 0 100 89;
+  --sv-accentdark: 0 66 56;
+  --sv-sand: 231 239 237;
+    color-scheme: light;
+  }
 }
-
-body {
-  font-size: calc(1.05rem * var(--font-scale));
-  background: #08151c;
+:root[data-theme="light"] {
+  --sv-primary: 0 100 89;
+  --sv-on-primary: 255 255 255;
+  --sv-primary-container: 7 94 82;
+  --sv-on-primary-container: 255 255 255;
+  --sv-primary-fixed: 0 100 89;
+  --sv-primary-fixed-dim: 0 86 77;
+  --sv-secondary: 18 86 79;
+  --sv-secondary-container: 210 238 231;
+  --sv-on-secondary-container: 16 55 46;
+  --sv-tertiary: 52 73 92;
+  --sv-tertiary-container: 49 67 84;
+  --sv-surface: 243 248 247;
+  --sv-surface-dim: 237 245 242;
+  --sv-surface-bright: 220 235 232;
+  --sv-surface-container-lowest: 255 255 255;
+  --sv-surface-container-low: 245 250 249;
+  --sv-surface-container: 255 255 255;
+  --sv-surface-container-high: 229 239 238;
+  --sv-surface-container-highest: 220 234 232;
+  --sv-surface-variant: 225 239 237;
+  --sv-on-surface: 17 43 48;
+  --sv-on-surface-variant: 52 79 84;
+  --sv-inverse-surface: 19 47 50;
+  --sv-outline: 89 110 113;
+  --sv-outline-variant: 120 142 144;
+  --sv-error: 159 23 39;
+  --sv-error-container: 255 231 229;
+  --sv-on-error-container: 111 12 24;
+  --sv-background: 243 248 247;
+  --sv-ink: 20 44 48;
+  --sv-paper: 255 255 255;
+  --sv-accent: 0 100 89;
+  --sv-accentdark: 0 66 56;
+  --sv-sand: 231 239 237;
+  color-scheme: light;
 }
-
 .btn-big {
   @apply min-h-[56px] px-6 py-3 text-base font-semibold rounded-full;
 }
@@ -53,11 +155,6 @@ body {
 .reduced-motion *, .reduced-motion *::before, .reduced-motion *::after {
   animation: none !important;
   transition: none !important;
-}
-
-.high-contrast body,
-.high-contrast {
-  filter: contrast(1.15);
 }
 
 /* ---- Second Voice motion utilities (calm by default) ---- */
@@ -110,4 +207,105 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   .skeleton { animation: none; background: #202b34; }
+}
+
+:root.high-contrast {
+  color-scheme: dark;
+  --sv-surface: 0 0 0;
+  --sv-surface-container: 0 0 0;
+  --sv-surface-container-low: 0 0 0;
+  --sv-surface-container-lowest: 0 0 0;
+  --sv-surface-container-high: 22 22 22;
+  --sv-surface-container-highest: 38 38 38;
+  --sv-on-surface: 255 255 255;
+  --sv-on-surface-variant: 255 255 255;
+  --sv-outline: 255 255 255;
+  --sv-primary: 255 240 92;
+  --sv-on-primary: 0 0 0;
+  --sv-error: 255 180 184;
+}
+:root[data-spacing="roomy"] { --gap: 1.5rem }
+:root[data-spacing="compact"] { --gap: .75rem }
+:root[data-large="true"], :root[data-simple="true"] { --target: 64px }
+body { overflow-wrap: anywhere; line-height: 1.6 }
+:lang(hi), :lang(hi-Latn), textarea { line-height: 1.75 }
+:where(div, section, article, label, fieldset, form, button, a, details, nav) { min-width: 0 }
+body :is(button, summary, input, textarea, select) {
+  max-width: 100%; border: 1px solid rgb(var(--sv-outline)); border-radius: .75rem;
+  min-height: var(--target); padding: .55rem .9rem; font: inherit; line-height: 1.45;
+}
+body :is(button,summary) { cursor: pointer; font-weight: 600 }
+body button { min-width: min(var(--target), 100%) }
+body :is(input, textarea, select) { background: rgb(var(--sv-surface-container-lowest)); color: rgb(var(--sv-on-surface)) }
+body input[type=checkbox] { min-height: 24px; width: 24px; height: 24px; flex: none; accent-color: rgb(var(--sv-primary)) }
+body label:has(input[type=checkbox]) { display:flex; align-items:center; gap:.8rem; min-height:var(--target); cursor:pointer }
+body input[type=range] { padding: 0; width: 100% }
+body :is(input,textarea)::placeholder { color: rgb(var(--sv-on-surface-variant)) }
+body button:disabled { opacity: .72; cursor: not-allowed; border-style: dashed }
+body button[aria-pressed=true], .action { @apply bg-primary text-on-primary; }
+body button[aria-pressed=true]::before { content: "✓ " / ""; }
+body a { text-decoration: underline; text-underline-offset:.2em }
+body :is(nav, footer, header, .actions) a { display:inline-flex; align-items:center; min-height:var(--target); padding:.4rem .6rem }
+body :focus-visible { outline: 3px solid rgb(var(--sv-primary)) !important; outline-offset: 3px; box-shadow:0 0 0 3px rgb(var(--sv-surface)) }
+:focus { scroll-margin: 1rem }
+.skip { position:absolute; top:-20rem; z-index:60; padding:1rem; background:rgb(var(--sv-surface)) }
+.skip:focus { top: .5rem; left:.5rem }
+.shell { max-width:68rem; margin:auto; padding:clamp(.85rem,3vw,2rem) }
+.stack { display:flex; flex-direction:column; gap:var(--gap) }
+.actions { display:flex; align-items:center; flex-wrap:wrap; gap:.75rem }
+.panel { @apply bg-surface-container rounded-xl; padding:clamp(.85rem,2vw,1.5rem); border:1px solid rgb(var(--sv-outline-variant)) }
+.columns { display:grid; gap:var(--gap); grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr)) }
+.shell h1 { font-size:1.75rem; font-weight:700; line-height:1.3 }
+.shell h2, dialog h2 { font-size:1.25rem; font-weight:650 }
+.shell :is(select, textarea) { display:block; width:100% }
+.notice { @apply bg-surface-container-high; border-inline-start:.3rem solid rgb(var(--sv-primary)); padding:.8rem }
+.message { font-size:1.3rem; white-space:pre-wrap; unicode-bidi:plaintext; line-height:1.7 }
+dialog { margin:auto; width:min(32rem,92vw); max-height:88dvh; overflow:auto; color:inherit }
+dialog::backdrop { background:#0009 }
+body :is(.text-red-800,.text-red-700,.text-red-600) { color:rgb(var(--sv-error)) }
+body .text-ink { color:rgb(var(--sv-on-surface)) }
+body .text-accent { color:rgb(var(--sv-primary)) }
+body .material-symbols-outlined { display:none }
+@media(max-width: 48rem) {
+  body .px-margin { padding-inline: .9rem }
+  body .text-display-lg { font-size:1.85rem; line-height:1.3 }
+  main .flex:not(.flex-col) { flex-wrap:wrap }
+}
+@media(prefers-reduced-motion:reduce) {
+  *,*::before,*::after { animation:none!important; transition:none!important; scroll-behavior:auto!important }
+}
+.reduced-motion * { animation:none!important; transition:none!important }
+@media(forced-colors:active) {
+  body :focus-visible { outline-color:Highlight!important }
+  body button[aria-pressed=true] { border:3px double Highlight }
+}
+
+nav [aria-current=page] { font-weight:700; text-decoration-thickness:3px }
+body .bg-ink { background: #142c30 }
+body .bg-white { background:rgb(var(--sv-surface-container)) }
+body :is(.text-gray-500,.text-gray-600,.text-gray-700,.text-slate-600) { color:rgb(var(--sv-on-surface-variant)) }
+body .text-accentdark { color:rgb(var(--sv-primary)) }
+
+header nav.shell { padding-block:.5rem; gap:.5rem }
+header nav a { text-decoration:none }
+header nav a[aria-current=page] { color:rgb(var(--sv-primary)); text-decoration:underline }
+header .brand { margin-inline-end:auto }
+header details[open] { flex-basis:100% }
+body :is(a,button,summary):hover { text-decoration:underline }
+body .action, body a.action { font-weight:700; min-height:max(var(--target),56px) }
+body details > summary { background-color:rgb(var(--sv-surface-container-low)); }
+body .capture-actions > button { flex:1 1 12rem; min-height:max(var(--target),56px) }
+body .capture-actions { max-width:40rem }
+body .message { font-size:1.25rem }
+body main > .shell { padding-block:1rem 2rem }
+body .selected { border-inline-start: .3rem solid rgb(var(--sv-primary)) }
+body :where(main,header) :is(button,a,summary):focus-visible { scroll-margin-block:5rem }
+body .sticky { max-height:30dvh; overflow:auto }
+@media(max-width:42rem) {
+  header nav.shell { gap:.25rem; padding-inline:.75rem }
+  header nav .brand { flex-basis:100%; min-height:32px; font-size:1.05rem }
+  body header nav a { padding:.3rem }
+  header nav summary { padding-inline:.5rem }
+  body .capture-actions > button { flex-basis:8rem; padding-inline:.4rem }
+  .shell h1 { font-size:1.45rem }
 }

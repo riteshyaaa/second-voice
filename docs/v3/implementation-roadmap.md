@@ -88,4 +88,12 @@ For Phase 4, the owner approved [ADR 0007](decisions/0007-phase4-asr-provider-ro
 Each linked phase file specifies objective, tasks/subtasks, recommended technology, deliverables, risk, external blockers, security/accessibility checks, and acceptance. Before coding, verify provider/library/license claims against official sources and record an ADR for major changes. Each change needs focused tests and an appropriate full regression gate; distinguish mocks from real integrations. Track actual changed files, migration, tests, measured results, and limitations in the phase file and status tracker. The [testing strategy](testing-strategy.md), [security threat model](security-threat-model.md), [AI research plan](ai-research-plan.md), and [deployment strategy](deployment-strategy.md) add cross-phase criteria without changing phase scope.
 ## Phase 8 engineering/effectiveness split, 2026-12-06
 
-[ADR 0014](decisions/0014-phase8-engineering-entry.md) permits independently testable Phase 8 language engineering on the verified Phase 7 transport/privacy/confirmation subset. [Phase 8 results](phase8-results.md) record the current implementation and two-clip typical-speech probe. Phase 8 empirical English/Hindi/Hinglish meaning and language requirements remain open under Gate B; this scheduling adjustment does not complete Phase 7A, 7B, 6B or 5C. Phase 13/17 retain the unchanged 50-session capacity requirement under ADR 0013. Phase 9 has not begun in this work.
+[ADR 0014](decisions/0014-phase8-engineering-entry.md) permits independently testable Phase 8 language engineering on the verified Phase 7 transport/privacy/confirmation subset. [Phase 8 results](phase8-results.md) record the current implementation and two-clip typical-speech probe. Phase 8 empirical English/Hindi/Hinglish meaning and language requirements remain open under Gate B; this scheduling adjustment does not complete Phase 7A, 7B, 6B or 5C. Phase 13/17 retain the unchanged 50-session capacity requirement under ADR 0013. See ADR 0016 below for the later Phase 9 decision.
+
+## Phase 9 engineering entry · 2026-12-12
+
+[ADR 0016](decisions/0016-phase9-speech.md) authorizes the [independent speech subset](phase9-results.md) on tested Phase 6 and 8 engineering. All earlier and original Phase 9 obligations remain. Phase 10 remains out of scope.
+
+## Phase 10 engineering entry · 2026-12-12
+
+[ADR 0017](decisions/0017-phase10-accessibility.md) supersedes only the earlier hold on independent Phase 10 UI work. Keep the original roadmap table, Gates B and C, empirical obligations and Phase 11 prerequisites unchanged. [Results](phase10-results.md) distinguish browser evidence and open manual work.

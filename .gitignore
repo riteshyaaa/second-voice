@@ -18,5 +18,6 @@ dist/
 /datasets/
 /private-datasets/
 /research-artifacts/
+/adaptation-artifacts/
 /.firecrawl/
 backend/**/*.partial

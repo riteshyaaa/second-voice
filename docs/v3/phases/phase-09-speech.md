@@ -1,6 +1,6 @@
 ﻿# Phase 9 — TTS and voice personalization
 
-**Priority/class:** M/O / high. **Prerequisites/dependencies:** 6, 8; voice-owner consent for banking. **Status:** NOT STARTED.
+**Priority/class:** M/O / high. **Prerequisites/dependencies:** 6, 8; voice-owner consent for banking. **Status:** IN PROGRESS under ADR 0016.
 
 ## Objective and technical requirements
 
@@ -33,6 +33,6 @@ Confirmed-only speech, truthful fallback, stop and locale checks. The detailed a
 
 ## Actual implementation findings
 
-No v3 implementation work has begun. Existing components listed above are reusable but do not satisfy v3 acceptance criteria by themselves.
+2026-12-12. [ADR 0016](../decisions/0016-phase9-speech.md) permits engineering only. [Results](../phase9-results.md) assess each of the 13 criteria and give real English measurements and owner listening steps. [Capability registry](../tts-capabilities.md) records provider, pronunciation and banking decisions. [Build log](../build-log.md) records files, migration and test results. No criteria removed.
 
-**Changed implementation files:** none for v3 Phase 9. **Database changes:** none. **Phase-specific tests and benchmarks:** pending unless recorded in ../baseline-evaluation.md. Replace this section with actual dated files, test commands/results, measurements, security/accessibility checks and unresolved issues as work progresses.
+Next evidence needed includes physical listening and stop timing, actual Hindi and mixed synthesis, target-speaker communication effort and a reviewed phonetic provider contract before dictionary implementation. No voice banking authorized. Gates B/C remain open.
