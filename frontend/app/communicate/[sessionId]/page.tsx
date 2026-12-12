@@ -42,6 +42,11 @@ export default function Workspace() {
   const [transcript, setTranscript] = useState("");
   const [typed, setTyped] = useState("");
   const [lang, setLang] = useState("en");
+  const [speechLang, setSpeechLang] = useState("en");
+  const [outputScript, setOutputScript] = useState("mixed");
+  const [allowCloudTranslation, setAllowCloudTranslation] = useState(false);
+  const [translationNote, setTranslationNote] = useState("");
+  const [transliterationPreview, setTransliterationPreview] = useState("");
   const [detectedLang, setDetectedLang] = useState<string | null>(null);
   const languageTouched = useRef(false);
   const [clip, setClip] = useState<ClipKey>("A");
@@ -122,6 +127,8 @@ export default function Workspace() {
     setAccepted(false);
     setApprovedId(null);
     setQuestions([]);
+    setTranslationNote("");
+    setTransliterationPreview("");
     setAnswers({});
     setBlockers([]);
     setReplayUrl("");
@@ -193,10 +200,12 @@ export default function Workspace() {
         setDisplayName(me.display_name || me.email || "");
       } catch {}
       try {
-        const prefs = (await api.prefs()) as { tts_speed?: number; preferred_language?: string };
+        const prefs = (await api.prefs()) as { tts_speed?: number; preferred_language?: string; output_language?: string; script?: string };
         if (typeof prefs.tts_speed === "number") setRate(prefs.tts_speed);
-        if (!languageTouched.current && ["en", "hi", "hinglish"].includes(prefs.preferred_language || ""))
+        if (!languageTouched.current && ["auto", "en", "hi", "hinglish"].includes(prefs.preferred_language || ""))
           setLang(prefs.preferred_language!);
+        if (["en", "hi", "hinglish"].includes(prefs.output_language || "")) setSpeechLang(prefs.output_language!);
+        if (["native", "roman", "mixed"].includes(prefs.script || "")) setOutputScript(prefs.script!);
       } catch {}
       try {
         const v = (await api.vocab()) as unknown[];
@@ -215,13 +224,13 @@ export default function Workspace() {
   useEffect(() => {
     (async () => {
       try {
-        const v = (await api.voices(lang)) as { voices: (string | { id?: string; name?: string })[] };
+        const v = (await api.voices(speechLang)) as { voices: (string | { id?: string; name?: string })[] };
         const names = (v.voices || []).map((x) => (typeof x === "string" ? x : x.name || x.id || "")).filter(Boolean);
         setVoices(names);
         setVoice((prev) => (prev && names.includes(prev) ? prev : names[0] || ""));
       } catch {}
     })();
-  }, [lang]);
+  }, [speechLang]);
 
   useEffect(() => {
     const pending = sessionStorage.getItem("sv_pending_audio");
@@ -230,10 +239,10 @@ export default function Workspace() {
       const { audioId, lang: l } = JSON.parse(pending);
       (async () => {
         try {
-          const t = (await api.transcribe(audioId, l === "en" ? "auto" : l)) as { transcript_id: number; text_original: string; language: string; provider: string; model_version: string; fallback: boolean; uncertainty: AsrInfo["uncertainty"] };
+          const t = (await api.transcribe(audioId, asrLanguageHint(l))) as { transcript_id: number; text_original: string; language: string; reported_language?: string; provider: string; model_version: string; fallback: boolean; uncertainty: AsrInfo["uncertainty"] };
           setTranscript(t.text_original);
           setAsr({ provider: t.provider, model_version: t.model_version, fallback: t.fallback, uncertainty: t.uncertainty });
-          await runPipeline(t.transcript_id, t.language);
+          await runPipeline(t.transcript_id, t.reported_language || t.language);
         } catch (e) {
           setStatus(e instanceof Error ? e.message : "Transcription failed. Type your sentence below instead.");
           setLang(l);
@@ -262,11 +271,11 @@ export default function Workspace() {
   const clipClear = clipLang === "hi" ? CLIP_DATA[clip].clearHi : CLIP_DATA[clip].clearEn;
   const languageHint = asrLanguageHint(lang);
 
-  function selectLanguage(next: "en" | "hi" | "hinglish") {
+  function selectLanguage(next: "auto" | "en" | "hi" | "hinglish") {
     languageTouched.current = true;
     setLang(next);
-    setDetectedLang(null);
-    void api.patchPrefs({ preferred_language: next }).catch(() =>
+    if (next !== "auto") setSpeechLang(next);
+    void api.patchPrefs({ preferred_language: next, ...(next !== "auto" ? { output_language: next } : {}) }).catch(() =>
       showToast("Language selected for this session, but the preference could not be saved."));
   }
 
@@ -274,6 +283,7 @@ export default function Workspace() {
     try {
       if (!recording) {
         setQualityAdvice("");
+        setDetectedLang(null);
         await rec.current.start();
         meterRef.current = rec.current.attachMeter();
         setAnalyser(meterRef.current?.analyser ?? null);
@@ -314,7 +324,7 @@ export default function Workspace() {
           const t = (audioId === null
             ? await api.transcribeFile(Number(sessionId), wav, languageHint, cloudAsrForThisRecording, pauseTolerance)
             : await api.transcribe(audioId, languageHint, cloudAsrForThisRecording)) as {
-              transcript_id: number; text_original: string; language: string;
+              transcript_id: number; text_original: string; language: string; reported_language?: string;
               provider: string; model_version: string; fallback: boolean; uncertainty: AsrInfo["uncertainty"];
               audio_quality?: { advice?: string[] };
             };
@@ -323,7 +333,7 @@ export default function Workspace() {
           setTranscript(t.text_original);
           setAsr({ provider: t.provider, model_version: t.model_version,
             fallback: t.fallback, uncertainty: t.uncertainty });
-          await runPipeline(t.transcript_id, t.language);
+          await runPipeline(t.transcript_id, t.reported_language || t.language);
         } catch (e) {
           setStatus(`Transcription failed: ${e instanceof Error ? e.message : "unknown error"}. ${audioId === null ? "Your recording was not kept." : "Your recording was kept with consent."} Type the sentence below and press Understand.`);
           (window as unknown as { _audioId?: number })._audioId = audioId ?? undefined;
@@ -395,7 +405,7 @@ export default function Workspace() {
     try {
       const finalText = kind === "accept" ? sug.proposed_text : edit;
       const c = (await api.confirm({
-        suggestion_id: sug.suggestion_id, final_text: finalText, language: lang,
+        suggestion_id: sug.suggestion_id, final_text: finalText, language: speechLang,
         source: kind === "accept" ? "accepted" : "edited", save_as_learning: true,
       })) as { approved_message_id: number };
       if (version !== approvalVersion.current) return;
@@ -416,6 +426,42 @@ export default function Workspace() {
     setStatus("Rejected. Your original words are kept; nothing was spoken.");
     setSug(null);
     setAccepted(false);
+  }
+
+  async function translateForReview() {
+    if (!sug || !edit.trim()) return;
+    const version = ++approvalVersion.current;
+    setApprovedId(null); setAccepted(false); setTranslationNote("");
+    try {
+      const result = await api.translate(edit, speechLang, allowCloudTranslation) as {
+        original: string; translated: string; provider: string; translated_available: boolean;
+        guard_warnings: string[];
+      };
+      setAllowCloudTranslation(false);
+      if (version !== approvalVersion.current) return;
+      if (!result.translated_available) {
+        setTranslationNote("Translation is unavailable for this phrase. Your original words remain in the editor.");
+        return;
+      }
+      setEdit(result.translated);
+      setTranslationNote(`Translated suggestion from ${result.provider}. Review the exact text before confirming.${result.guard_warnings.length ? ` Warnings: ${result.guard_warnings.join("; ")}` : ""}`);
+    } catch (e) {
+      setTranslationNote(e instanceof Error ? e.message : "Translation failed. Your words remain unchanged.");
+    }
+  }
+
+  async function showTransliteration() {
+    if (!edit.trim() || outputScript === "mixed") return;
+    const version = approvalVersion.current;
+    try {
+      const result = await api.transliterate(edit, outputScript as "native" | "roman") as {
+        available: boolean; preview: string | null; note: string;
+      };
+      if (version !== approvalVersion.current) return;
+      setTransliterationPreview(result.available && result.preview ? `Spelling preview: ${result.preview}. Review before using. ${result.note}` : result.note);
+    } catch {
+      setTransliterationPreview("Spelling preview unavailable. Your words remain unchanged.");
+    }
   }
 
   async function speak() {
@@ -557,12 +603,34 @@ export default function Workspace() {
                   <span>{recording ? "Recording — live level" : "Sound level (display only)"}</span>
                   <span className="tabular-nums font-bold text-on-surface" aria-label={`Elapsed recording time ${formatElapsed(elapsed)}`}>{formatElapsed(elapsed)}</span>
                 </div>
-                <div className="flex items-center gap-2 px-space-xs" role="group" aria-label="Language you will speak">
+                <div className="flex flex-wrap items-center gap-2 px-space-xs" role="group" aria-label="Language you will speak">
                   <span className="font-label-sm text-label-sm text-on-surface-variant">I speak:</span>
                   {COMMUNICATION_LANGUAGES.map(({ id, label }) => (
                     <button key={id} type="button" onClick={() => selectLanguage(id)} disabled={recording || reconstructing} aria-pressed={lang === id} className={`min-h-[48px] px-4 rounded-full font-semibold text-label-sm font-label-sm disabled:opacity-50 ${lang === id ? "bg-primary text-on-primary" : "bg-surface-container-high text-on-surface-variant"}`}>{label}</button>
                   ))}
                 </div>
+                <details className="text-sm text-on-surface-variant">
+                  <summary className="min-h-[44px] cursor-pointer py-2">Writing and speech preferences</summary>
+                  <div className="flex flex-wrap gap-3 py-2">
+                    <label>Speech language
+                      <select aria-label="Language for confirmed speech" value={speechLang} onChange={(e) => {
+                        setSpeechLang(e.target.value); setVoice("");
+                        void api.patchPrefs({ output_language: e.target.value }).catch(() => showToast("Speech language selected for this session; saving failed."));
+                      }} className="ml-2 min-h-[48px] rounded-lg bg-surface-container-high px-3">
+                        {COMMUNICATION_LANGUAGES.filter((item) => item.id !== "auto").map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
+                      </select>
+                    </label>
+                    <label>Preferred writing script
+                      <select aria-label="Preferred writing script" value={outputScript} onChange={(e) => {
+                        setOutputScript(e.target.value);
+                        void api.patchPrefs({ script: e.target.value }).catch(() => showToast("Writing preference selected for this session; saving failed."));
+                      }} className="ml-2 min-h-[48px] rounded-lg bg-surface-container-high px-3">
+                        <option value="mixed">Keep mixed scripts</option><option value="native">Devanagari preferred</option><option value="roman">Roman preferred</option>
+                      </select>
+                    </label>
+                  </div>
+                  <p>Writing preference is advisory. Review and edit the exact text before confirming speech.</p>
+                </details>
                 <Waveform analyser={analyser} active={recording} label={recording ? "Live microphone level" : "Sound level display"} />
                 <label className="flex items-center gap-2 text-sm text-on-surface-variant">Pause tolerance for activity notes
                   <select value={pauseTolerance} onChange={(event) => setPauseTolerance(Number(event.target.value))} className="min-h-[48px] rounded-lg bg-surface-container-high px-3 text-on-surface">
@@ -630,8 +698,9 @@ export default function Workspace() {
             <article className="bg-surface-container-high rounded-xl p-space-lg flex flex-col gap-space-sm">
               <div className="flex items-center justify-between"><h2 className="font-label-lg text-label-lg font-bold text-primary">Suggested clearer message</h2>{sug && <span className="font-label-sm text-label-sm bg-primary/10 text-primary px-2.5 py-1 rounded-md font-bold">{sug.abstained ? "Unsure — check me" : `${sug.provider} · ${sug.meaning_risk} risk`}</span>}</div>
               <div className="flex items-center gap-space-xs bg-surface-container px-3 py-1 rounded-lg self-start" aria-label="Detected language">
-                <span className="font-label-sm text-label-sm text-on-surface-variant">ASR language: <strong className="text-on-surface">{languageLabel(detectedLang || lang)}</strong>{detectedLang && detectedLang !== lang ? <span> (selected: {languageLabel(lang)})</span> : null}</span>
+                <span className="font-label-sm text-label-sm text-on-surface-variant">{asr ? "ASR reported language" : "Selected message language"}: <strong className="text-on-surface">{languageLabel(detectedLang || lang)}</strong>{detectedLang && detectedLang !== lang ? <span> (selected: {languageLabel(lang)})</span> : null}</span>
               </div>
+              {detectedLang && detectedLang !== lang && <p className="text-sm text-on-surface-variant">If recognition chose the wrong language, select the right language above and review the exact words before confirmation.</p>}
               <div className="bg-surface-container-lowest p-space-md rounded-lg min-h-[140px] font-body-xl text-body-xl text-on-surface">
                 {sug ? (
                   <span key={sug.suggestion_id} className="fade-in block">{edit || sug.proposed_text}</span>
@@ -652,6 +721,13 @@ export default function Workspace() {
                   <textarea ref={editRef} aria-label="Edit suggestion" rows={2} className="mt-1 w-full text-base bg-surface-container-lowest border border-surface-container-high rounded-lg px-3 py-2 text-on-surface" value={edit} onChange={(e) => { approvalVersion.current += 1; setEdit(e.target.value); setApprovedId(null); setAccepted(false); }} />
                 </label>
               )}
+              {sug && <div className="flex flex-col gap-2 text-sm">
+                {outputScript !== "mixed" && <button type="button" onClick={() => void showTransliteration()} className="min-h-[48px] px-4 rounded-xl bg-surface-container font-semibold self-start">Show {outputScript === "roman" ? "Roman" : "Devanagari"} spelling preview</button>}
+                {transliterationPreview && <p role="status">{transliterationPreview}</p>}
+                <button type="button" onClick={() => void translateForReview()} disabled={reconstructing} className="min-h-[48px] px-4 rounded-xl bg-surface-container font-semibold self-start">Translate editor to {languageLabel(speechLang)} for review</button>
+                <label className="flex items-start gap-2"><input type="checkbox" checked={allowCloudTranslation} onChange={(e) => setAllowCloudTranslation(e.target.checked)} />Allow this text to be sent to the configured cloud translation provider for this request</label>
+                {translationNote && <p role="status">{translationNote}</p>}
+              </div>}
             </article>
           </section>
 
@@ -721,7 +797,7 @@ export default function Workspace() {
                     type="button"
                     onClick={async () => {
                       try {
-                        const p = await api.previewVoice(lang, voice, rate);
+                        const p = await api.previewVoice(speechLang, voice, rate);
                         setAudioUrl((prev) => { if (prev.startsWith("blob:")) URL.revokeObjectURL(prev); return p.blobUrl; });
                         showToast(`Preview: fixed sample in ${p.provider === "google" ? "selected voice" : "browser fallback tone"}.`);
                       } catch (e) { showToast(e instanceof Error ? e.message : "Preview failed."); }

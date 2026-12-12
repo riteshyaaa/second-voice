@@ -34,6 +34,9 @@ class ASRCapabilities:
     formats: tuple[str, ...]
     batch: bool = False
     streaming: bool = False
+    chunked_incremental_batch: bool = False
+    provisional_transcripts: bool = False
+    final_transcripts: bool = True
     word_timestamps: bool = False
     log_probabilities: bool = False
     provider_confidence: bool = False
@@ -44,6 +47,14 @@ class ASRCapabilities:
     max_concurrency: int = 1
     timeout_supported: bool = True
     cancellation: str = "cooperative"
+    language_identification: str = "unverified"
+    explicit_language_hints: bool = False
+    automatic_language_detection: bool = False
+    multilingual_recognition: str = "unverified"
+    code_switching: str = "unverified"
+    transliteration: str = "none"
+    translation: str = "none"
+    language_evidence: str = "No local multilingual evaluation."
 
 
 class ASRFailure(Exception):
@@ -109,7 +120,9 @@ class MetaASRProvider(ASRProvider):
     def capabilities(self) -> ASRCapabilities:
         return ASRCapabilities(self.name, settings.META_ASR_MODEL, None,
                                tuple(self.supported_languages()), tuple(self.supported_formats()),
-                               vocabulary_hints=True, device="remote", cancellation="request")
+                               batch=True, vocabulary_hints=True, device="remote", cancellation="request",
+                               explicit_language_hints=True, automatic_language_detection=True,
+                               language_evidence="Provider request accepts language hints; current live multilingual behavior unverified.")
 
     async def readiness(self) -> dict:
         configured = meta_available(settings.META_API_KEY)
@@ -122,7 +135,7 @@ class MetaASRProvider(ASRProvider):
         if not meta_available(settings.META_API_KEY):
             return {
                 "text": "",
-                "language": "en" if language_hint in ("auto", "en") else language_hint,
+                "language": "unknown" if language_hint in ("auto", "hinglish") else language_hint,
                 "provider": "dev-fallback",
                 "model_version": "dev-fallback-1",
                 "confidence": None,
@@ -180,7 +193,7 @@ class MetaASRProvider(ASRProvider):
             raise ASRFailure("ASR_PROVIDER_RESPONSE", "Speech provider returned invalid transcript text.")
         return {
             "text": text,
-            "language": body.get("language") or (None if language_hint == "auto" else language_hint) or "en",
+            "language": body.get("language") or (None if language_hint in ("auto", "hinglish") else language_hint) or "unknown",
             "provider": "meta-asr",
             "model_version": settings.META_ASR_MODEL,
             "confidence": body.get("confidence"),
@@ -244,11 +257,15 @@ class LocalWhisperProvider(ASRProvider):
         artifact = Path(self.model_id) / "model.bin"
         return ASRCapabilities(self.name, Path(self.model_id).name, self._artifact_hash,
                                tuple(self.supported_languages()),
-                               tuple(self.supported_formats()), word_timestamps=True,
+                               tuple(self.supported_formats()), batch=True, chunked_incremental_batch=True,
+                               provisional_transcripts=True, word_timestamps=True,
                                log_probabilities=True, vocabulary_hints=True,
                                device=settings.LOCAL_ASR_DEVICE,
                                model_artifact_bytes=artifact.stat().st_size if artifact.is_file() else None,
-                               cancellation="between requests")
+                               cancellation="between requests", language_identification="utterance-level model output; accuracy unverified",
+                               explicit_language_hints=True, automatic_language_detection=True,
+                               multilingual_recognition="English and Hindi typical speech locally exercised; quality limited",
+                               language_evidence="Phase 4 ten-clip FLEURS and Phase 7 Docker two-clip reports; no Hinglish set.")
 
     async def readiness(self) -> dict:
         error = self._artifact_error()
@@ -362,7 +379,7 @@ class LocalWhisperProvider(ASRProvider):
             raise ASRFailure("ASR_INFERENCE_FAILED", "Local speech recognition failed.") from exc
         return {
             "text": text,
-            "language": detected or (None if language_hint == "auto" else language_hint) or "en",
+            "language": detected or (None if language_hint in ("auto", "hinglish") else language_hint) or "unknown",
             "provider": "local-whisper",
             "model_version": Path(self.model_id).name,
             "model_revision": "sha256:" + self._artifact_hash if self._artifact_hash else None,

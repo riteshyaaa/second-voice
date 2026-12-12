@@ -93,7 +93,8 @@ async def _recognize(data: bytes, mime: str, quality: dict | None, language_hint
         raise HTTPException(status_code=409, detail={"code": "ASR_ABSTAINED",
             "message": "Speech recognition returned no words. Try again, type your sentence, or use the communication board.",
             "provider": result.get("provider")})
-    lang = language_hint if language_hint != "auto" else (result.get("language") or language_service.detect_language(text)["language"])
+    reported_language = result.get("language") or "unknown"
+    lang = language_hint if language_hint != "auto" else reported_language
     evidence = uncertainty_service.pack_evidence(multi, uncertainty)
     detected = language_service.detect_language(text)
     if language_hint != "auto" and result.get("language") not in (None, language_hint):
@@ -102,7 +103,8 @@ async def _recognize(data: bytes, mime: str, quality: dict | None, language_hint
     return {"transcript": {"text_original": text, "language": lang, "provider": result["provider"],
                            "model_version": result.get("model_version", ""), "confidence": result.get("confidence"),
                            "timestamps": result.get("timestamps"), "evidence": evidence},
-            "response": {"text_original": text, "language": lang, "provider": result["provider"],
+            "response": {"text_original": text, "language": lang, "reported_language": reported_language,
+                         "language_hint": language_hint, "provider": result["provider"],
                          "model_version": result.get("model_version", ""), "detection": detected,
                          "fallback": result.get("fallback", False), "uncertainty": uncertainty}}
 

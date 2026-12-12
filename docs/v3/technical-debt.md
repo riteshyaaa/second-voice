@@ -57,3 +57,6 @@ See [audit](repository-audit.md) for Phase 0 evidence and [ADR 0004](decisions/0
 Phase 1 engineering acceptance was verified on 2026-12-04; the historical sequence paragraph below describes the earlier Gate A prerequisite and does not override this status.
 
 Sequence: accepted ADR 0003 opens Phase 1 after verified Phase 0 **Gate A**. AI effectiveness evidence remains **Gate B** in Phases 3–6/8/17/19. Physical-device/provider/manual accessibility, backup decisions, deployment security and operational proof remain **Gate C** in Phases 7/9–10/13–14/16–20. The pending backup expiry was not approved or executed. No debt item is `VERIFIED` by a passing unrelated suite.
+## Phase 8 debt update, 2026-12-06
+
+The unknown-script-to-language default and unpermissioned Spark translation route were corrected. High-priority remaining debt: no authorized Hinglish/code-switch corpus, word-level language ground truth, balanced model comparison, accurate bidirectional Devanagari/Roman transliteration, live multilingual provider proof or mixed-language pronunciation evaluation. The two-clip typical-speech probe and synthetic lexical flags cannot establish target-speaker effectiveness. See [results](phase8-results.md) and [capabilities](language-capabilities.md). All prior Phase 7/5C/6B debt remains open.

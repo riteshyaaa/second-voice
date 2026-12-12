@@ -7,10 +7,10 @@ from app.core.config import settings
 from app.services import language_service as ls
 
 
-def test_devanagari_without_marathi_defaults_hindi():
+def test_devanagari_without_hindi_evidence_is_unknown():
     r = ls.detect_language("मला बाळासाठी पाणी हवं आहे")
-    assert r["language"] == "hi", r
-    assert "devanagari-script default" in r["confidence_note"], r
+    assert r["language"] == "unknown", r
+    assert "script alone" in r["confidence_note"], r
 
 
 def test_hindi_devanagari_stays_hindi():
@@ -25,7 +25,7 @@ def test_no_close_call_flag_without_marathi():
     assert r["ambiguous"] is False, r
 
 
-def test_unrecognized_latin_stays_english():
+def test_unrecognized_latin_with_english_evidence():
     r = ls.detect_language("mala pani pahije please")
     assert r["language"] == "en", r
     assert r["code_switch"] is False
@@ -74,7 +74,7 @@ def test_translate_endpoint_guards_phrasebook(monkeypatch):
                       json={"text": "मुझे मदद चाहिए", "target": "en"}, headers=h).json()
     assert out["translated"] == "I need help." and out["guard_warnings"] == [], out
     d = client.post("/api/v1/languages/detect?text=mala pani pahije", headers=h).json()
-    assert d["language"] == "en", d
+    assert d["language"] == "unknown", d
 
 
 def test_vocabulary_language_filter():

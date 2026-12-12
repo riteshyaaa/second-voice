@@ -41,14 +41,14 @@ PREVIEW_LINES = {
 
 def voices_for(language: str) -> list[str]:
     table = GOOGLE_VOICES if settings.TTS_PROVIDER == "google" else VOICES
-    return table.get(language, table["en"])
+    return table.get(language, [])
 
 
 def check_voice(language: str, voice: str) -> tuple[bool, list[str]]:
     """Is this voice speakable for this language under the active provider?"""
     supported = voices_for(language)
     if not voice:
-        return True, supported
+        return bool(supported), supported
     return voice in supported, supported
 
 

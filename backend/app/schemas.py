@@ -136,12 +136,18 @@ class PreviewIn(BaseModel):
 class TranslateIn(BaseModel):
     text: str = Field(min_length=1, max_length=5000)
     target: str = Field(max_length=16)
+    allow_external_processing: bool = False
+
+
+class TransliterateIn(BaseModel):
+    text: str = Field(min_length=1, max_length=5000)
+    target_script: Literal["native", "roman"]
 
 
 class PreferencesIn(BaseModel):
-    preferred_language: str | None = None
-    output_language: str | None = None
-    script: str | None = None
+    preferred_language: Literal["auto", "en", "hi", "hinglish", "bn", "ta", "te", "kn", "ml", "gu", "pa"] | None = None
+    output_language: Literal["en", "hi", "hinglish", "bn", "ta", "te", "kn", "ml", "gu", "pa"] | None = None
+    script: Literal["native", "roman", "mixed"] | None = None
     tts_voice: str | None = None
     tts_speed: float | None = None
     learning_enabled: bool | None = None

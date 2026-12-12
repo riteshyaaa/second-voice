@@ -1,4 +1,5 @@
 export const COMMUNICATION_LANGUAGES = [
+  { id: "auto", label: "Detect automatically" },
   { id: "en", label: "English" },
   { id: "hi", label: "हिन्दी" },
   { id: "hinglish", label: "Hinglish" },
@@ -12,6 +13,7 @@ export function asrLanguageHint(language: string): string {
 }
 
 export function languageLabel(language: string): string {
+  if (language === "unknown") return "Unknown — choose a language";
   return COMMUNICATION_LANGUAGES.find((item) => item.id === language)?.label
     ?? `Unsupported (${language})`;
 }

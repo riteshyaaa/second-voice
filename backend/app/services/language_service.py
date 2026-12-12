@@ -5,6 +5,7 @@ translation only happens on explicit user request (TranslateIn).
 Supports en / hi / hinglish + extensible list from config.
 """
 import re
+import unicodedata
 
 from ..core.config import SUPPORTED_LANGUAGES
 
@@ -43,65 +44,53 @@ def detect_language(text: str) -> dict:
     """Return {language, confidence_note, code_switch, spans,
     languages_present, ambiguous, script}.
 
-    Segment spans tag hi/en per token (Devanagari tokens without a Hindi
-    lexicon hit take the sentence decision, which is Hindi). `ambiguous`
-    is always False: with only one Devanagari language supported there is
-    no close call left to flag.
+    Lexical and script evidence is advisory. Unknown tokens and short
+    utterances remain uncertain; this is not a calibrated classifier.
     """
     if not text or not text.strip():
-        return {"language": "en", "confidence_note": "empty input, defaulted",
-                "code_switch": False, "spans": [], "languages_present": ["en"],
-                "ambiguous": False, "script": "latin"}
+        return {"language": "unknown", "confidence_note": "no text evidence",
+                "code_switch": False, "spans": [], "languages_present": [],
+                "ambiguous": True, "script": "none"}
     dev = len(_DEVANAGARI.findall(text))
     toks = _tokens(text)
     hi = sum(1 for t in toks if _is_hindi_token(t, t))
     en = sum(1 for t in toks if t in _EN_COMMON)
-    dev_ratio = dev / max(len(text), 1)
     script = script_of(text)
 
     lang: str
     note: str
-    if dev_ratio > 0.15 or hi > 0:
-        if en >= 2 and hi >= 1:
-            lang, note = "hinglish", "lexicon+script heuristic"
-        elif hi > 0 or dev_ratio <= 0.15:
-            lang, note = "hi", "lexicon+script heuristic"
-        else:
-            # Devanagari but no Hindi lexicon hit: default to Hindi but
-            # say so honestly.
-            lang, note = "hi", "devanagari-script default (no lexicon hit)"
-    elif hi > 0 and en > 0:
+    if hi > 0 and en > 0:
         lang, note = "hinglish", "lexicon heuristic"
     elif hi > 0:
         lang, note = "hi", "lexicon heuristic"
+    elif en > 0 and dev == 0:
+        lang, note = "en", "English lexicon heuristic"
     else:
-        return {"language": "en", "confidence_note": "default", "code_switch": False,
-                "spans": [], "languages_present": ["en"], "ambiguous": False, "script": script}
-    spans = _code_switch_spans(text, dev_lang="hi")
-    langs = sorted({s["lang"] for s in spans} | {lang})
+        lang, note = "unknown", "script alone does not identify language"
+    spans = _code_switch_spans(text)
+    langs = sorted({s["lang"] for s in spans if s["lang"] != "unknown"})
     return {
         "language": lang,
         "confidence_note": note,
-        "code_switch": len([s for s in spans if s["lang"] == "en"]) > 0 and any(
-            s["lang"] == "hi" for s in spans),
+        "code_switch": "en" in langs and "hi" in langs,
         "spans": spans,
         "languages_present": langs,
-        "ambiguous": False,
+        "ambiguous": lang == "unknown" or len(toks) < 3,
         "script": script,
     }
 
 
-def _code_switch_spans(text: str, dev_lang: str = "hi") -> list[dict]:
+def _code_switch_spans(text: str) -> list[dict]:
     spans: list[dict] = []
     for m in re.finditer(r"[A-Za-z\u0900-\u097F]+", text):
         tok = m.group(0)
         low = tok.lower()
         if _is_hindi_token(tok, low):
             spans.append({"token": tok, "lang": "hi"})
-        elif _DEVANAGARI.search(tok):
-            spans.append({"token": tok, "lang": dev_lang})
-        else:
+        elif low in _EN_COMMON:
             spans.append({"token": tok, "lang": "en"})
+        else:
+            spans.append({"token": tok, "lang": "unknown"})
     # compress to runs
     runs: list[dict] = []
     for s in spans:
@@ -120,7 +109,7 @@ def script_of(text: str) -> str:
         return "mixed"
     if has_dev:
         return "native"
-    return "latin"
+    return "latin" if has_lat else "none"
 
 
 def check_script(text: str, preferred: str) -> dict:
@@ -136,8 +125,21 @@ def check_script(text: str, preferred: str) -> dict:
 
 
 def normalize(text: str, language: str) -> str:
-    text = " ".join(text.split())
-    return text
+    """Legacy display helper. Never write this over an original transcript."""
+    return display_normalize(text)
+
+
+NORMALIZATION_VERSION = "phase8-nfc-whitespace-1"
+
+
+def display_normalize(text: str) -> str:
+    """NFC and spacing only; preserve script, digits, case and punctuation."""
+    return " ".join(unicodedata.normalize("NFC", text).split())
+
+
+def model_input_normalize(text: str) -> str:
+    """Conservative context preparation, separate from source evidence."""
+    return display_normalize(text)
 
 
 # Minimal explicit-translation phrasebook. Real deployment may call Spark for
@@ -163,6 +165,37 @@ _HINGLISH_TO_HI = {"mujhe": "मुझे", "madad": "मदद", "chahiye": "�
 _HINGLISH_TO_EN = {"mujhe": "I", "madad": "help", "chahiye": "need", "paani": "water", "dhanyavad": "thank you", "shukriya": "thank you"}
 
 
+def transliterate_preview(text: str, target_script: str) -> dict:
+    """Exact, small lexicon preview. Unknown words make the whole preview unavailable."""
+    if target_script not in {"native", "roman"}:
+        raise ValueError("target script must be native or roman")
+    source_script = script_of(text)
+    if source_script == "mixed" or source_script == "none":
+        return {"original": text, "preview": None, "available": False,
+                "source_script": source_script, "target_script": target_script,
+                "note": "Mixed or unknown script needs manual review."}
+    if source_script == target_script or (source_script == "latin" and target_script == "roman"):
+        return {"original": text, "preview": text, "available": True,
+                "source_script": source_script, "target_script": target_script,
+                "note": "Already in the selected script; no conversion applied."}
+    mapping = _HINGLISH_TO_HI if target_script == "native" else {v: k for k, v in _HINGLISH_TO_HI.items()}
+    parts = []
+    last = 0
+    for match in re.finditer(r"[A-Za-z]+|[\u0900-\u097F]+", text):
+        parts.append(text[last:match.start()])
+        replacement = mapping.get(match.group().casefold() if target_script == "native" else match.group())
+        if replacement is None:
+            return {"original": text, "preview": None, "available": False,
+                    "source_script": source_script, "target_script": target_script,
+                    "note": "At least one word has no verified spelling in the small local map."}
+        parts.append(replacement)
+        last = match.end()
+    parts.append(text[last:])
+    return {"original": text, "preview": "".join(parts), "available": True,
+            "source_script": source_script, "target_script": target_script,
+            "note": "Local spelling map only; review before using this text."}
+
+
 _DEV_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
 
 
@@ -180,8 +213,11 @@ def translation_guards(original: str, translated: str) -> list[str]:
     t = (translated or "").strip()
     if not t:
         return ["empty translation output"]
-    o_digits = re.findall(r"\d+", (original or "").translate(_DEV_DIGITS))
-    t_digits = re.findall(r"\d+", t.translate(_DEV_DIGITS))
+    def numbers(value: str) -> list[str]:
+        return ["".join(str(unicodedata.decimal(char)) for char in group)
+                for group in re.findall(r"\d+", value)]
+    o_digits = numbers(original or "")
+    t_digits = numbers(t)
     if o_digits != t_digits:
         warnings.append(f"numbers changed in translation ({o_digits} → {t_digits})")
     pat = r"[A-Za-z']+|[\u0900-\u097F]+"

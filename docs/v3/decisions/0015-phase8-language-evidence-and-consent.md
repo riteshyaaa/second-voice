@@ -1,0 +1,11 @@
+# ADR 0015: Phase 8 language evidence and explicit text transformations
+
+**Status:** Implemented engineering decision, 2026-12-06; empirical acceptance open.
+
+The existing Hindi-oriented Whisper artifact accepts `en`, `hi` and automatic detection. Those interfaces do not prove code switching. The existing text detector equated unknown Latin text with English and unrecognized Devanagari with Hindi. The translation endpoint could send text to Spark whenever credentials existed, without request permission.
+
+Keep the existing provider and session boundaries. Record accepted hints, reported utterance language and lexical/script evidence separately. Return `unknown` when text evidence is absent; never treat script as language identity. Treat Hinglish as automatic Whisper decoding with a user-selected mixed-language intent, not a verified code-switch model. No second ASR provider runs solely to identify language. Expose capability claims with evidence and keep unverified features explicit.
+
+Use conservative NFC and whitespace formatting only for display/model context. The original transcript stays byte-for-byte text evidence in its row. Retain Phase 3's distinct evaluation normalization version and tokenization. Explicit translation requires a user action; cloud translation requires a request permission flag and a provider error is reported as an error. Translated text enters the editable draft and needs exact server confirmation before speech. A small local phrasebook is labelled; an unmatched phrase remains untranslated. Writing-script preference is advisory. A separate explicit transliteration preview uses only exact known Hindi spellings and refuses the whole phrase when any word is unmapped; no text is replaced. Reliable general Devanagari/Roman transliteration and mixed-script quality lack evaluation. No new dependency, model or database column is justified.
+
+The small authorized typical-speech probe in [Phase 8 results](../phase8-results.md) supports only engineering behavior. Mixed speech, target-speaker meaning, pronunciation and additional languages require held-out evidence. Existing Phase 5C, 6B, 7B and Phase 7 physical-device/capacity work stay open. Gate B/C remain unverified.

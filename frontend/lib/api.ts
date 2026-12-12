@@ -140,8 +140,10 @@ export const api = {
   delMemory: (id: number) => req(`/api/v1/memory/${id}`, { method: "DELETE" }),
   prefs: () => req("/api/v1/preferences"),
   patchPrefs: (p: Record<string, unknown>) => req("/api/v1/preferences", { method: "PATCH", body: JSON.stringify(p) }),
-  translate: (text: string, target: string) =>
-    req("/api/v1/languages/translate", { method: "POST", body: JSON.stringify({ text, target }) }),
+  translate: (text: string, target: string, allowExternalProcessing = false) =>
+    req("/api/v1/languages/translate", { method: "POST", body: JSON.stringify({ text, target, allow_external_processing: allowExternalProcessing }) }),
+  transliterate: (text: string, targetScript: "native" | "roman") =>
+    req("/api/v1/languages/transliterate", { method: "POST", body: JSON.stringify({ text, target_script: targetScript }) }),
   pipelineDemo: (transcript: string) =>
     req("/api/v1/evaluation/pipeline-demo", { method: "POST", body: JSON.stringify({ transcript }) }),
   review: () => req("/api/v1/personalization/review"),

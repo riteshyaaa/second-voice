@@ -17,13 +17,14 @@ Hard rules enforced on EVERY suggestion, including Meta Spark output:
 """
 import difflib
 import re
+import unicodedata
 
 from . import muse_spark_service
 from ..core.config import settings
 from ..core.providers import ProviderStatus, meta_available
 
 NEGATION = {"no", "not", "don't", "dont", "doesn't", "doesnt", "didn't", "didnt", "won't", "wont",
-            "can't", "cant", "never", "n't", "nahi", "nahin", "नहीं", "नही", "मत", "नको", "नाही"}
+            "can't", "cant", "never", "n't", "nahi", "nahin", "nhi", "na", "mat", "nahī", "नहीं", "नही", "मत", "नको", "नाही"}
 HEDGES = {"maybe", "perhaps", "possibly", "might", "could be", "not sure", "unclear"}
 NUM_RE = re.compile(r"\d+")
 # Phase 7 semantic sets (deterministic, curated — not inferred).
@@ -50,7 +51,7 @@ MEDICATION_CUES = {"medicine", "medication", "dose", "dosage", "tablet", "tablet
 _FIXES = [
     (re.compile(r"\bi want meet\b", re.I), "I want to meet"),
     (re.compile(r"\bi want go\b", re.I), "I want to go"),
-    (re.compile(r"\bi need help\b", re.I), "I need help."),
+    (re.compile(r"\bi need help\b", re.I), "I need help"),
     (re.compile(r"\bme go\b", re.I), "I go"),
 ]
 
@@ -65,7 +66,8 @@ def _negation_set(text: str) -> set[str]:
 
 
 def _numbers(text: str) -> list[str]:
-    return NUM_RE.findall(text)
+    return ["".join(str(unicodedata.decimal(char)) for char in match)
+            for match in NUM_RE.findall(text)]
 
 
 def _word_set(text: str) -> set[str]:

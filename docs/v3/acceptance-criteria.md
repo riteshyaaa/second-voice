@@ -79,3 +79,6 @@ Optional calibration, purpose-specific consent, confirmed references, reviewable
 ### Phase 5B engineering acceptance, 2026-12-06
 
 Consent-aware manifests, immutable configuration, synthetic subprocess execution, guarded job transitions, private integrity-checked artifacts, owner isolation, evaluation refusal, revocation/deletion and baseline fallback are implemented. Dated checks and limitations are in [Phase 5B results](phase5b-results.md). This is Gate A infrastructure evidence only. Actual adaptation, trusted evaluation, model promotion, Gate B and Gate C remain unverified.
+## Phase 8 evidence update, 2026-12-06
+
+The [engineering checks](phase8-results.md) cover language selection, unknown states, permissioned explicit translation, capability labelling, Unicode guards and exact confirmed browser speech. Two archived typical-speech clips do not satisfy English/Hindi/Hinglish effectiveness, critical-entity retention, code-switch boundary, transliteration, pronunciation or target-speaker requirements. Every original Phase 8 target remains mandatory; Gate B/C remain unverified.

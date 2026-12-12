@@ -311,3 +311,7 @@ Updated: 2026-12-06. Status vocabulary: NOT STARTED, IN PROGRESS, IMPLEMENTED, V
 | Acoustic adaptation | No | BLOCKED; no model training or activation |
 | Streaming, PWA, partner mode | No | NOT STARTED |
 | Public production readiness | No | BLOCKED by critical findings and unverified deployment |
+## Phase 8 continuation, 2026-12-06
+
+Bounded multilingual engineering now covers unknown language evidence, provider capability limits, separate recognition/speech/script controls, explicit permissioned translation, Unicode and semantic guards, and exact confirmed browser speech. A two-clip English/Hindi Docker Linux hint probe is recorded in [Phase 8 results](phase8-results.md); it has no Hinglish or target-speaker sample. Phase 8 remains IN PROGRESS. Gate B/C are NOT VERIFIED. Phase 5C, 6B, 7B and Phase 7 physical-device obligations remain open; the original 50-session target remains with Phase 13 implementation and Phase 17 verification unchanged.
+The later Phase 8 engineering follow-up adds only an explicit, limited Hindi spelling preview. Unmapped names and mixed script return unavailable; general transliteration effectiveness remains open.

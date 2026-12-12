@@ -1,0 +1,66 @@
+/* Authenticated local browser check; synthetic typing and speech spy only. */
+const assert = require('node:assert/strict');
+const { randomUUID } = require('node:crypto');
+const { chromium } = require(process.env.PLAYWRIGHT_CORE_PATH || 'playwright-core');
+
+async function main() {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH, headless: true });
+  try {
+    const context = await browser.newContext();
+    await context.addInitScript(() => {
+      window.__spoken = [];
+      Object.defineProperty(window, 'speechSynthesis', { configurable: true, value: {
+        getVoices: () => [{ name: 'Synthetic Hindi voice', lang: 'hi-IN' }],
+        speak: (utterance) => window.__spoken.push(utterance.text), cancel: () => {},
+      } });
+      window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
+    });
+    const page = await context.newPage();
+    const backend = process.env.PHASE8_BACKEND_URL || 'http://127.0.0.1:18000';
+    const frontend = process.env.PHASE8_FRONTEND_URL || 'http://localhost:13000';
+    const auth = await page.request.post(`${backend}/api/v1/auth/register`, { data: {
+      email: `phase8-${randomUUID()}@example.com`, password: 'BrowserCheck123!',
+    } });
+    assert.equal(auth.status(), 200);
+    const token = (await auth.json()).access_token;
+    const session = await page.request.post(`${backend}/api/v1/audio/sessions`, {
+      headers: { Authorization: `Bearer ${token}` }, data: { title: 'Phase 8 browser' },
+    });
+    assert.equal(session.status(), 200);
+    const sid = (await session.json()).id;
+    await page.goto(frontend);
+    await page.evaluate((value) => localStorage.setItem('sv_token', value), token);
+    await page.goto(`${frontend}/communicate/${sid}`);
+    const group = page.getByRole('group', { name: 'Language you will speak' });
+    await group.getByRole('button', { name: 'Detect automatically' }).click();
+    assert.equal(await group.getByRole('button', { name: 'Detect automatically' }).getAttribute('aria-pressed'), 'true');
+    await group.getByRole('button', { name: 'Hinglish' }).click();
+    await page.getByText('Writing and speech preferences').click();
+    await page.getByLabel('Language for confirmed speech').selectOption('hi');
+    await page.getByLabel('Preferred writing script').selectOption('roman');
+    await page.getByLabel('Type your sentence').fill('I need help.');
+    await page.getByRole('button', { name: 'Understand', exact: true }).click();
+    await page.getByLabel('Edit suggestion').waitFor();
+    assert.equal(await page.getByLabel('Edit suggestion').inputValue(), 'I need help.');
+    await page.getByRole('button', { name: /Translate editor to/ }).click();
+    await page.getByText(/Translated suggestion from phrasebook/).waitFor();
+    const translated = await page.getByLabel('Edit suggestion').inputValue();
+    assert.match(translated, /मुझे/);
+    await page.getByRole('button', { name: /Confirm my edit/ }).click();
+    await page.getByText(/Confirmed — only this text can be spoken/).waitFor();
+    await page.getByRole('button', { name: 'Speak confirmed text', exact: true }).click();
+    await page.waitForFunction(() => window.__spoken.length > 0);
+    assert.deepEqual(await page.evaluate(() => window.__spoken), [translated]);
+    const approved = await page.request.get(`${backend}/api/v1/sessions/${sid}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    assert.equal(approved.status(), 200);
+    console.log(JSON.stringify({ authenticated: true, autoAndMixedSelection: true,
+      speechLanguage: 'hi', scriptPreference: 'roman', translatedEditor: true,
+      exactConfirmationVisible: true, confirmedSpeechExact: true, approvedSessionReadable: true }));
+  } finally {
+    await browser.close();
+  }
+}
+
+main().catch((error) => { console.error(error); process.exitCode = 1; });
