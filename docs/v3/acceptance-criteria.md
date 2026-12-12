@@ -104,3 +104,7 @@ The [criterion-by-criterion assessment](phase9-results.md) distinguishes enginee
 ## Phase 12A evidence · 2026-12-12
 
 [Scoped engineering results](phase12a-results.md) cover initialized offline public communication without recognition, explicit local display and reviewed online owner cards. Retain the original [Phase 12 requirements](phases/phase-12-partner.md), including confirmed-only revocable sharing. Private sharing is blocked and untested. No full acceptance, effectiveness or release decision.
+
+## Phase 15A | 2026-12-12
+
+[ADR 0022](decisions/0022-phase15-engineering.md) separates offline 15A checks from 15B. Every evaluated model must be identifiable and reproducible, with reports linked to versions. Regression tests must prevent unsafe promotion. Require tested rollback, private speaker isolation and measurement for every optimization claim. Keep all [phase requirements](phases/phase-15-mlops.md), including performance and degradation tracking. Synthetic controls and offline fallback plans satisfy only their [engineering checks](phase15-results.md). All empirical and release gates, 50-session and latency targets stand.

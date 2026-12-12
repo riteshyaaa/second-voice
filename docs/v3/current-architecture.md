@@ -49,3 +49,7 @@ The shared layout uses semantic Tailwind colors, local system font fallbacks, sk
 ## Phase 12A · 2026-12-12
 
 [ADR 0019](decisions/0019-phase12a-boards.md) separates the static bilingual /write document from account /board. Native controls compose a local draft and explicitly display it. Existing cards and workspace favorites require separate review before POST /cards/{id}/speak. No partner or synchronization service. See the [boundary](security-threat-model.md#phase-12a-boundary-and-12b-prerequisites--2026-12-12).
+
+## Phase 15A | 2026-12-12
+
+The offline Python [lifecycle tool](phase15-runbook.md) reads a code-pinned CT2 bundle or owner-filtered adaptation rows and files. Synthetic reports stay separate from private storage. No API, worker, runtime selector, DB schema, training or speech changes. The distributed worker still checks model.bin at startup. Offline checks cover the three companion files too. Private publication uses exclusive staging and atomic hard links. Uncertain commits leave files for review.

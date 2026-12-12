@@ -94,15 +94,19 @@ def _write_once(path: Path, data: bytes) -> None:
     if path.exists() or path.is_symlink():
         _fail("ARTIFACT_ALREADY_EXISTS")
     temp = path.with_name(path.name + ".partial")
+    created = False
     try:
         with temp.open("xb") as stream:
+            created = True
             os.chmod(temp, 0o600)
             stream.write(data)
             stream.flush()
             os.fsync(stream.fileno())
-        os.replace(temp, path)
+        # Atomic create without clobbering another publisher's committed bytes.
+        os.link(temp, path)
     finally:
-        temp.unlink(missing_ok=True)
+        if created:
+            temp.unlink(missing_ok=True)
 
 
 class ArtifactStore(Protocol):
@@ -223,11 +227,11 @@ def prepare_dataset(db: Session, user_id: int, selection: SplitSelection) -> mod
     try:
         db.add(row)
         db.commit()
-        db.refresh(row)
     except Exception:
         db.rollback()
-        ARTIFACT_STORE.delete(user_id, key)
+        # Commit outcome may be unknown. Reconcile before any removal.
         raise
+    db.refresh(row)
     return row
 
 
@@ -486,7 +490,6 @@ def run_job(job_id: int) -> None:
         if not changed:
             return
         work = None
-        artifact_path = None
         process = None
         try:
             suffix = f"-{attempt}" if shared else ""
@@ -566,7 +569,6 @@ def run_job(job_id: int) -> None:
                 return
             checksum = hashlib.sha256(data).hexdigest()
             key = f"test-model-{hashlib.sha256(f'{job.id}:{attempt}:{checksum}'.encode()).hexdigest()}.json"
-            artifact_path = _private_file(job.user_id, key)
             ARTIFACT_STORE.put(job.user_id, key, data)
             version = (db.query(func.max(models.AdaptationModel.version)).filter_by(user_id=job.user_id).scalar() or 0) + 1
             model = models.AdaptationModel(user_id=job.user_id, job_id=job.id,
@@ -589,8 +591,7 @@ def run_job(job_id: int) -> None:
             db.commit()
         except Exception:
             db.rollback()
-            if artifact_path is not None:
-                artifact_path.unlink(missing_ok=True)
+            # Preserve uncertain publication for owner-scoped reconciliation.
             _terminal(db, job_id, "running", "failed", "TEST_EXECUTION_FAILED")
         finally:
             if process is not None and process.poll() is None:

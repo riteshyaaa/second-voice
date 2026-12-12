@@ -192,3 +192,7 @@ Inspected the modified checkout and recorded [findings](phase10-findings.md) and
 ## 2026-12-12 · Phase 12A
 
 [ADR 0019](decisions/0019-phase12a-boards.md) authorizes independent boards only. Added grouped bilingual public phrases, account search and local review, explicit display and separate exact card confirmation including favorites. Retired missing-review speech. Preserved owner persistence and SQLite debt. [Engineering ledger](phase12a-results.md) records 70 backend and 50 frontend passes, production build, types, Chrome, initial failures and evidence limits. Full Phase 12, 12B and later gates remain open.
+
+## Phase 15A | 2026-12-12
+
+Added [ADR 0022](decisions/0022-phase15-engineering.md), Python registry views, synthetic experiment reports, Phase 5B write protection and offline recovery tests. [Results](phase15-results.md) and [runbook](phase15-runbook.md). No migration, training, communication change or release. 15B blocked.

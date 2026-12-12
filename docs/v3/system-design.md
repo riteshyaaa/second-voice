@@ -85,3 +85,7 @@ Short communication turns are capped at 1,000 characters. The existing upload mi
 ## Phase 10 interaction boundaries · 2026-12-12
 
 A session-keyed client component separates capture, pending work, approval version and playback state. Recording states and permission changes control action availability. Provisional events have no confirmation path. Typing and written display remain available while waiting. New drafts invalidate speech, consumed proposals require a new review, and stale replies are ignored. Stop waiting invalidates local work. Where wired, abort also cancels transport. Neither undoes remote processing or committed data. Original replay uses authenticated, path-constrained no-store fetch and releases the object URL on unmount. No new provider, tracking, schema, offline cache or server route. See [ADR 0017](decisions/0017-phase10-accessibility.md).
+
+## Phase 15A | 2026-12-12
+
+[ADR 0022](decisions/0022-phase15-engineering.md) keeps lifecycle planning outside serving. The database owns job and consent state. Files are untrusted until reconciled. Only synthetic fixture reports are written by the experiment command. A local hash establishes consistency, never authorization. Retain the server confirmation gate, lease fencing, separate processing permission and existing baseline.

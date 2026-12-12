@@ -83,3 +83,7 @@ High priority remains physical stop timing, browser and OS differences, accessib
 ## Phase 12A · 2026-12-12
 
 Retain the Phase 13 SQLite Alembic issue above. No persistence migration in 12A. Phase 10/12 still need manual contrast, assistive technology, bilingual review and intended-user evidence. Evaluate private organization, frequency, paging and owner quotas before scaling the existing unpaginated list. Do not derive usage profiles without review. Keep private offline data, consent and revocation, history controls and sharing behind their outstanding gates. See [12B requirements](security-threat-model.md).
+
+## Phase 15A | 2026-12-12
+
+15A reduces the historical Phase 5 registry gap. 5B is implemented. Track hard-link support and crash durability per storage volume, fleet-wide orphan discovery, deletion/restore reconciliation, interrupted publication and stale-worker races across replicas. Inventory is bounded, advisory and per owner. Require private operator access and quiescence. Add independent provenance, approval and runtime attestation, production degradation monitoring, cost/load data and live rollback proof before lifecycle acceptance. [Limits](phase15-results.md).

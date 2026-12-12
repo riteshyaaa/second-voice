@@ -1,6 +1,6 @@
 # Implementation status
 
-**Focused runtime verification | 2026-12-12.** The local Linux distributed ASR subset passed with real English and Hindi fixtures on two replicas, one CPU INT8 worker, crash recovery and publication fencing. Phase 13 and Phase 14 remain in progress. Independent engineering tests may reuse this environment. Phase 15 still requires 3 through 5 and 13. No dependency change proposed. Gates B and C and 12B remain blocked. [Runtime evidence](phase13-results.md).
+**Focused runtime verification | 2026-12-12.** The local Linux distributed ASR subset passed with real English and Hindi fixtures on two replicas, one CPU INT8 worker, crash recovery and publication fencing. Phase 13 and Phase 14 remain in progress. Independent engineering tests may reuse this environment. ADR 0022 allows offline Phase 15A only. Full Phase 15 still requires 3 through 5 and 13. Gates B and C and 12B remain blocked. [Runtime evidence](phase13-results.md).
 
 **2026-12-12 | Phase 13 update.** Phase 13 in progress. Two PostgreSQL-backed processes passed scoped transport, recovery and security probes. The focused Linux run above supersedes the earlier worker limitation. Production deployment remains unverified. Phase 14 remains partial, 12B blocked, Gate A stands and B/C remain unverified. [Evidence and reproduction](phase13-results.md).
 
@@ -182,16 +182,9 @@ Updated: 2026-12-12. Status vocabulary: NOT STARTED, IN PROGRESS, IMPLEMENTED, V
 
 ### Phase 15 — MLOps
 
-- **Priority:** M if models trained / medium. **Dependencies:** 3–5, 13. **Status:** NOT STARTED.
-- **Completed tasks:** None in v3; prior v2/CLARIS code may be reusable.
-- **Remaining tasks:** All v3 requirements and phase acceptance checks.
-- **Files created or modified:** None for implementation; the phase plan exists.
-- **Tests executed and actual results:** None for this phase.
-- **Benchmark results:** None for this phase.
-- **Known limitations:** Acceptance not evaluated.
-- **Blocking issues:** Prerequisites and external needs in linked phase plan are not yet revalidated.
-- **Next recommended action:** Start only after Phase 0 direction and relevant safety gates are addressed.
-- **Acceptance criteria status:** NOT EVALUATED. See [phases/phase-15-mlops.md](phases/phase-15-mlops.md).
+**2026-12-12 | IN PROGRESS.** [ADR 0022](decisions/0022-phase15-engineering.md) permits isolated 15A engineering on the verified subsets. Registry views, synthetic paired evaluation, version checks, baseline recovery planning and non-destructive reconciliation are implemented. [Results and limits](phase15-results.md) and [operator procedure](phase15-runbook.md).
+
+15B remains blocked by original dependencies, missing lawful data, trainer, independent evidence and approval, incomplete operational security and recovery. No production transition or Gate B/C verification.
 
 ### Phase 16 — SRE
 

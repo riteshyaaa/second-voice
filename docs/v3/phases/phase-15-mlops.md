@@ -1,6 +1,6 @@
 ﻿# Phase 15 — MLOps/lifecycle
 
-**Priority/class:** M if models trained / medium. **Prerequisites/dependencies:** 3–5, 13. **Status:** NOT STARTED.
+**Priority/class:** M if models trained / medium. **Prerequisites/dependencies:** 3–5, 13. **Status:** IN PROGRESS under [ADR 0022](../decisions/0022-phase15-engineering.md).
 
 ## Objective and technical requirements
 
@@ -33,6 +33,10 @@ Reproducible versions, promotion/rollback and isolation. The detailed acceptance
 
 ## Actual implementation findings
 
-No v3 implementation work has begun. Existing components listed above are reusable but do not satisfy v3 acceptance criteria by themselves.
+### 15A | Offline engineering, 2026-12-12
 
-**Changed implementation files:** none for v3 Phase 15. **Database changes:** none. **Phase-specific tests and benchmarks:** pending unless recorded in ../baseline-evaluation.md. Replace this section with actual dated files, test commands/results, measurements, security/accessibility checks and unresolved issues as work progresses.
+Use the verified Phase 3 infrastructure, 4A baseline, 5B controls and tested distributed 13/14 subset. Require deterministic synthetic replay, associated version and environment, owner and consent verification, rejection of unsafe promotion, integrity checks, fallback rehearsal and non-destructive interruption inventory. [Results](../phase15-results.md) and [runbook](../phase15-runbook.md). No schema or communication changes.
+
+### 15B | Empirical and production lifecycle, blocked
+
+Keep every original requirement above and in the master specification. Require full 3 through 5 and 13, applicable security review, independent authorized validation and separate final veto, reproducible real training, measured degradation and operational costs, approved rollout and live rollback proof. No retraining on unconfirmed interactions. No approval through offline tooling.

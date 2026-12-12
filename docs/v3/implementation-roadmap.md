@@ -1,6 +1,6 @@
 # Dependency-aware implementation roadmap
 
-**2026-12-12 | Phase 13 update.** ADR 0021 permits Phase 13 engineering after local 14 regression. Finish distributed fault and Linux worker verification before accepting either phase. Phase 17 retains all 50-session verification. No Phase 12B or 15 entry. [Evidence and reproduction](phase13-results.md).
+**2026-12-12 | Phase 13 update.** ADR 0021 permits Phase 13 engineering after local 14 regression. Finish distributed fault and Linux worker verification before accepting either phase. Phase 17 retains all 50-session verification. 12B stays blocked. [ADR 0022](decisions/0022-phase15-engineering.md) permits only offline 15A on the verified subsets. [Evidence and reproduction](phase13-results.md).
 
 2026-12-12 ? [ADR 0020](decisions/0020-phase14-security.md) moves Phase 14 engineering before 13 and 12B. [Local evidence](phase14-results.md) leaves both follow-on phases blocked. No release criteria changed.
 
@@ -36,7 +36,12 @@ flowchart LR
   P6 --> P9[9 TTS]
   P6 --> P10[10 Accessibility] --> P11[11 Offline]
   P10 --> P12[12 Boards and partner]
-  P5C --> P15[15 MLOps]
+  P5B --> P15A[15A Offline lifecycle]
+  P13 -. tested subset .-> P15A
+  P14 -. tested controls .-> P15A
+  P15A --> P15[15B Empirical and production lifecycle]
+  P13 --> P15
+  P5C --> P15
   P13 --> P16[16 Observability]
   P14 --> P17[17 QA]
   P13 --> P17
@@ -82,7 +87,7 @@ For Phase 4, the owner approved [ADR 0007](decisions/0007-phase4-asr-provider-ro
 | 12 Partner | M/O / medium | 10, 11, 14 | Cards and tap-to-speak | No-ASR communication, confirmed-only revocable partner sharing | [12](phases/phase-12-partner.md) |
 | 13 Backend scale | M / medium | 1, 7A functional streaming, 14 | FastAPI, Postgres, Compose | Distributed session coordination, global limits/replay/cancellation, horizontal scaling, durable jobs, replica consistency, private storage | [13](phases/phase-13-backend.md) |
 | 14 Security | M / critical | Gate A; continuous | Auth, ownership queries, privacy API | Threat model, critical remediation, consent and deletion tests for Gate C | [14](phases/phase-14-security.md) |
-| 15 MLOps | M if models trained / medium | 3–5, 13 | Bench harness, model files | Reproducible versions, promotion/rollback and isolation | [15](phases/phase-15-mlops.md) |
+| 15 MLOps | M if models trained / medium | 15A per ADR 0022, 15B retains 3 through 5 and 13 | Bench harness, model files | Reproducible versions, promotion/rollback and isolation | [15](phases/phase-15-mlops.md) |
 | 16 SRE | M / high | 1, 7, 13 | Trace IDs, healthz, logs | Privacy-safe metrics, readiness, runbooks, measured SLO | [16](phases/phase-16-sre.md) |
 | 17 QA | M / critical | Critical paths from all prior phases; Phase 13 distributed streaming controls for capacity test | Pytest/Vitest, scripts | E2E, AI, accessibility, security and unchanged 50-session capacity/load verification | [17](phases/phase-17-qa.md) |
 | 18 CI/staging | M / high | 13–17 | Docker, backup scripts | Green pipeline, staging smoke, migration/restore/rollback | [18](phases/phase-18-cicd.md) |
