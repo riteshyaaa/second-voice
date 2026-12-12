@@ -1,6 +1,6 @@
 ﻿# Phase 14 — Security/privacy/data control
 
-**Priority/class:** M / critical. **Prerequisites/dependencies:** 0; continuous. **Status:** NOT STARTED.
+**Priority/class:** M / critical. **Prerequisites/dependencies:** 0; continuous. **Status:** IN PROGRESS.
 
 ## Objective and technical requirements
 
@@ -31,8 +31,6 @@ Threat model, critical remediation, consent and deletion tests. The detailed acc
 - **Accessibility:** Keep a keyboard and microphone-free communication route; test changed controls with screen-reader, focus, touch target and timing needs as relevant.
 - **Potential risks/external blockers:** See requirements above, ../technical-debt.md and ../implementation-status.md. Document lack of licensed data, provider access, hardware, participants or infrastructure as BLOCKED rather than inventing results.
 
-## Actual implementation findings
+## 2026-12-12 implementation and acceptance
 
-No v3 implementation work has begun. Existing components listed above are reusable but do not satisfy v3 acceptance criteria by themselves.
-
-**Changed implementation files:** none for v3 Phase 14. **Database changes:** none. **Phase-specific tests and benchmarks:** pending unless recorded in ../baseline-evaluation.md. Replace this section with actual dated files, test commands/results, measurements, security/accessibility checks and unresolved issues as work progresses.
+[ADR 0020](../decisions/0020-phase14-security.md) authorizes this work first. Use disposable migrations and isolated sessions, then negative ownership, confirmation, streaming and retention tests, full regressions and production-build browser exercises. [Results including remaining controls](../phase14-results.md) and [inventory](../phase14-inventory.md) record local evidence. Require a clean deployment review, operational recovery, complete permission matrix, backup disposition and distributed evidence before full verification. Preserve the criteria above.

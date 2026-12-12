@@ -128,7 +128,7 @@ async def get_job_comparison(session_id: int, audio_id: int, job_id: int,
     try:
         orig_bytes = audio_service.load_audio(audio.file_path, retention, audio.created_at)
         norm = audio_service.derive_normalized(db, audio)
-        with open(norm.file_path, "rb") as f:
+        with open(audio_service.private_path(norm.file_path), "rb") as f:
             norm_bytes = f.read()
     except FileNotFoundError:
         raise HTTPException(status_code=410, detail="Audio expired or deleted per retention policy.")
@@ -143,7 +143,7 @@ async def get_job_comparison(session_id: int, audio_id: int, job_id: int,
             models.AudioDerivative.id == job.derivative_id).first()
         if d is not None:
             try:
-                with open(d.file_path, "rb") as f:
+                with open(audio_service.private_path(d.file_path), "rb") as f:
                     doc = _json.load(f)
                 units = {"units": doc.get("units", []),
                          "checkpoint": job.checkpoint, "beam": job.beam,

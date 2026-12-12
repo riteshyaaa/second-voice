@@ -35,6 +35,12 @@ class _StubClient:
     async def __aexit__(self, *a):
         return False
 
+    from contextlib import asynccontextmanager
+
+    @asynccontextmanager
+    async def stream(self, method, url, **kw):
+        yield await self.post(url, **kw)
+
     async def post(self, url, **kw):
         type(self).calls += 1
         kind = type(self).behavior.pop(0)

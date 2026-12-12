@@ -1,5 +1,7 @@
 # Deployment Guide (production)
 
+**Phase 14, 2026-12-12.** One API worker only. Build Next with NEXT_PUBLIC_API_URL for the intended HTTPS API. Set APP_ENV=production, TRUSTED_HOSTS to the API hostname, CORS_ORIGINS to exact HTTPS same-site frontend origins and configure TLS forwarding only from trusted ingress. Redact URLs, cookies, Authorization and WebSocket protocol headers. Keep research inference disabled. Production is not approved. [Migration, session and recovery instructions](v3/phase14-results.md) supersede earlier examples. Run from backend with explicit DATABASE_URL, a consistent backup and an isolated rehearsal. Do not run legacy SQLite scripts on versioned installations.
+
 Takes the Docker Compose stack from [setup](setup.md) to a production host.
 Local run stays unchanged; nothing below modifies the app images.
 
@@ -34,10 +36,10 @@ Optional but recommended for live AI:
 - `TTS_PROVIDER=azure|elevenlabs` + provider keys; default
   `webspeech-fallback` speaks via the device voice.
 
-Tuning: `JWT_EXPIRE_MINUTES`, `AUDIO_RETENTION_DAYS` (default 30),
+Tuning: `SESSION_MINUTES`, `AUDIO_RETENTION_DAYS` (default 30),
 `LOG_LEVEL`, `STORAGE_DIR`, `META_RETRIES` (default 1 extra attempt on
 transport/429/5xx), `META_RETRY_BACKOFF_S` (default 1.0),
-`RATE_LIMIT_PER_MINUTE` (default 120 per IP on `/api/v1/auth/*`;
+`RATE_LIMIT_PER_MINUTE` (default 120 per IP on registration and login;
 single-process scope — a multi-replica setup needs a shared store).
 
 Startup warns when `JWT_SECRET` is still the dev default. Auth endpoints

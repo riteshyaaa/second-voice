@@ -3,7 +3,7 @@ suggestions, approvals, corrections, vocabulary, memory, learning,
 confirmations, TTS. Mirrored by alembic 0001_init.py."""
 from datetime import datetime
 
-from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint, func
+from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint, func, text as sql_text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .core.database import Base
@@ -244,9 +244,9 @@ class CalibrationClip(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     audio_id: Mapped[int | None] = mapped_column(ForeignKey("audio_assets.id", ondelete="SET NULL"), nullable=True)
-    reference_text: Mapped[str] = mapped_column(Text, default="", server_default="")
+    reference_text: Mapped[str] = mapped_column(Text, default="", server_default=sql_text("''"))
     language: Mapped[str] = mapped_column(String(16), default="en", server_default="en")
-    checksum: Mapped[str] = mapped_column(String(64), default="", server_default="")
+    checksum: Mapped[str] = mapped_column(String(64), default="", server_default=sql_text("''"))
     reference_confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     training_consent: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     consent_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

@@ -25,7 +25,7 @@ def error_response(request: Request, status: int, code: str, message: str,
         error["details"] = details
     # Keep detail for existing clients while the top-level envelope is adopted.
     body = {"error": error, "detail": legacy_detail if legacy_detail is not None else message}
-    return JSONResponse(body, status_code=status)
+    return JSONResponse(body, status_code=status, headers={"Cache-Control": "no-store"})
 
 
 async def http_error(request: Request, exc: HTTPException) -> JSONResponse:
@@ -56,5 +56,5 @@ async def validation_error(request: Request, exc: RequestValidationError) -> JSO
 async def internal_error(request: Request, exc: Exception) -> JSONResponse:
     log.error("unhandled request_id=%s method=%s path=%s exception_type=%s",
               getattr(request.state, "request_id", ""), request.method,
-              request.url.path, type(exc).__name__)
+              getattr(request.scope.get("route"), "path", "unknown"), type(exc).__name__)
     return error_response(request, 500, "INTERNAL_ERROR", "An internal error occurred.")

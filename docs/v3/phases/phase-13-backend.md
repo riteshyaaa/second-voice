@@ -1,5 +1,9 @@
 ﻿# Phase 13 — Production backend/distributed systems
 
+## Phase 14 prerequisite decision, 2026-12-12
+
+Blocked pending authorization and security review. [Phase 14 results](../phase14-results.md) apply to one worker. Require shared authoritative expiration and revocation, atomic ticket consumption, global user and ingress limits, connection ownership, fail-closed partitions, generation fencing, job and file cleanup coordination and deletion propagation. Exercise restart, replay, stale confirmations, revocation during work, worker loss and isolation before capacity claims. Keep the existing cap and Phase 17 target. No distributed implementation here.
+
 **Priority/class:** M / critical for distributed streaming; medium for other measured scale work. **Prerequisites/dependencies:** 1, functional Phase 7A streaming and security/privacy requirements in 14. **Status:** NOT STARTED.
 
 ## Objective and technical requirements

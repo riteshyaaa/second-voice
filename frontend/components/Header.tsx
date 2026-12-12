@@ -60,7 +60,7 @@ export default function Header() {
         .catch(() => {});
     else applyDisplay({});
     const changed = (event: StorageEvent) => {
-      if (event.key === "sv_token" || event.key === null) window.location.reload();
+      if (event.key === "sv_session" || event.key === null) window.location.reload();
     };
     window.addEventListener("storage", changed);
     return () => {
@@ -98,7 +98,10 @@ export default function Header() {
                 {links.slice(3)}
                 <button onClick={stopSpeech}>Stop speech audio</button>
                 <button
-                  onClick={() => {
+                  onClick={async () => {
+                    stopSpeech();
+                    try { await api.logout(); }
+                    catch { window.alert("Local sign-out only. Server sign-out could not be verified."); }
                     setToken(null);
                     window.location.replace("/");
                   }}

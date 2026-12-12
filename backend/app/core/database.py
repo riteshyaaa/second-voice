@@ -19,7 +19,7 @@ def _engine():
         path = url.replace("sqlite:///", "")
         if path and path != ":memory:":
             os.makedirs(os.path.dirname(os.path.abspath(path)) or ".", exist_ok=True)
-    return create_engine(url, **kwargs)
+    return create_engine(url, hide_parameters=True, **kwargs)
 
 
 engine = _engine()
@@ -47,24 +47,33 @@ def _alembic_ini() -> str | None:
 def init_db() -> None:
     """Migrate PostgreSQL on startup; fail rather than conceal migration errors.
 
-    Local/test SQLite keeps its historical create_all path until an explicit
-    SQLite migration policy is defined.
+    Manage fresh SQLite databases through the same revision chain.
     """
     import logging as _logging
 
     log = _logging.getLogger("secondvoice")
     from app import models  # noqa: F401  (register tables)
 
-    if not settings.DATABASE_URL.startswith("sqlite"):
-        from alembic import command
-        from alembic.config import Config
+    from sqlalchemy import inspect
+    if not settings.DATABASE_URL:
+        raise RuntimeError("DATABASE_URL required")
+    if settings.DATABASE_URL.startswith("sqlite"):
+        tables = set(inspect(engine).get_table_names())
+        if tables and "alembic_version" not in tables:
+            # Historical unversioned databases require explicit owner migration.
+            for table in Base.metadata.sorted_tables:
+                if table.name not in tables or set(table.columns.keys()) - {
+                        col["name"] for col in inspect(engine).get_columns(table.name)}:
+                    raise RuntimeError("Incomplete legacy SQLite schema. Back up and migrate a copy before startup.")
+            return
+    from alembic import command
+    from alembic.config import Config
 
-        ini = _alembic_ini()
-        if ini is None:
-            raise RuntimeError("alembic.ini not found; PostgreSQL startup requires migrations")
-        command.upgrade(Config(ini), "head")
-        log.info("alembic upgrade head ok")
-        return
-    # local/test databases are not alembic-managed; stamping would point at
-    # the ini's postgres URL and block on connect.
-    Base.metadata.create_all(bind=engine)
+    ini = _alembic_ini()
+    if ini is None:
+        raise RuntimeError("alembic.ini not found; startup requires migrations")
+    config = Config(ini)
+    config.attributes["startup_url"] = settings.DATABASE_URL
+    command.upgrade(config, "head")
+    log.info("alembic upgrade head ok")
+    return

@@ -1,8 +1,15 @@
 export const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
+// Pin each loaded page to its first account until a deliberate sign-in or reload.
+let pageSession: string | null | undefined;
 function token(): string | null {
   if (typeof window === "undefined") return null;
-  try { return localStorage.getItem("sv_token"); } catch { return null; }
+  try {
+    localStorage.removeItem("sv_token");
+    const active = localStorage.getItem("sv_session");
+    if (pageSession === undefined) pageSession = active;
+    return pageSession === active ? active : null;
+  } catch { return null; }
 }
 
 export function apiErrorMessage(data: unknown, status: number): string {
@@ -24,8 +31,9 @@ export function setToken(t: string | null) {
     window.dispatchEvent(new Event("sv-account-change"));
     try { sessionStorage.removeItem("sv_pending_audio"); } catch {}
   }
-  if (t) localStorage.setItem("sv_token", t);
-  else localStorage.removeItem("sv_token");
+  if (t) localStorage.setItem("sv_session", t);
+  else localStorage.removeItem("sv_session");
+  pageSession = t;
 }
 
 export function loggedIn(): boolean {
@@ -35,11 +43,12 @@ export function loggedIn(): boolean {
 async function req(path: string, opts: RequestInit = {}) {
   const headers: Record<string, string> = { ...(opts.headers as Record<string, string>) };
   const t = token();
-  if (t) headers["Authorization"] = `Bearer ${t}`;
+  headers["X-SV-Browser"] = "1";
+  if (t) headers["X-SV-Session"] = t;
   if (opts.body && typeof opts.body === "string" && !headers["Content-Type"]) {
     headers["Content-Type"] = "application/json";
   }
-  const res = await fetch(`${API_URL}${path}`, { ...opts, headers, cache: "no-store", redirect: "error" }).catch(() => {
+  const res = await fetch(`${API_URL}${path}`, { ...opts, headers, credentials: "include", cache: "no-store", redirect: "error" }).catch(() => {
     if (opts.signal?.aborted) throw new DOMException("Cancelled", "AbortError");
     throw new Error("Connection unavailable. Check your network and try again.");
   });
@@ -62,10 +71,16 @@ async function req(path: string, opts: RequestInit = {}) {
       : res.status === 429 ? "Too many requests. Please try again shortly."
       : "Request failed. Check your connection and try again.");
   }
+  if (path === "/api/v1/auth/login" || path === "/api/v1/auth/register") {
+    const session = data as { token_type?: string; access_token?: string };
+    if (session?.token_type !== "session" || !/^[0-9a-f]{64}$/.test(session.access_token || ""))
+      throw new Error("Secure sign-in unavailable. Check the server version.");
+  }
   return data as never;
 }
 
 export const api = {
+  logout: () => req("/api/v1/auth/logout", { method: "POST" }),
   register: (email: string, password: string, display_name = "") =>
     req("/api/v1/auth/register", { method: "POST", body: JSON.stringify({ email, password, display_name }) }),
   login: (email: string, password: string) =>
@@ -79,7 +94,7 @@ export const api = {
     const t = token();
     if (!t || !/^\/api\/v1\/audio\/sessions\/\d+\/audio\/\d+$/.test(path)) throw new Error("Unavailable");
     const response = await fetch(API_URL + path, { signal, redirect: "error", cache: "no-store",
-      headers: { Authorization: "Bearer " + t } });
+      credentials: "include", headers: { "X-SV-Session": t } });
     if (!response.ok || token() !== t) throw new Error("Unavailable");
     return response.blob();
   },

@@ -6,7 +6,9 @@ All routes require the account bearer token. `GET /api/v1/adaptation/eligibility
 
 In development/test only, `POST /datasets` accepts `{train:[clip IDs],validation:[clip IDs],final_test:[clip IDs]}` and returns a revision/counts. `POST /jobs` accepts the strict versioned `TrainingConfig` defined in `app/services/adaptation.py`; `POST /jobs/{id}/execute` runs the fixed `test_only` worker. Production rejects those test operations. These endpoints do not train a model or enable personalized inference. See [Phase 5B lifecycle](v3/phase5b-lifecycle.md) for states and an example configuration.
 
-Auth: `Authorization: Bearer <JWT>`. Phase 1 errors use
+Phase 14 replaces JWTs. Sign in again. Non-browser clients use Authorization: Bearer <opaque secret>. Browser clients must request X-SV-Browser: 1 on register and login, include credentials, and send the returned public access_token digest as X-SV-Session with the matching HttpOnly cookie. Require token_type=session before storing any marker. Use an allowed same-site frontend and an explicit Origin on cross-origin calls. POST /api/v1/auth/logout revokes this session. Expect 401 on expiry or restart, 403 for disallowed origins, 413 for excessive bodies and 429 for local limits. Passwords are limited to 72 UTF-8 bytes. See [session and stream contract](v3/phase14-results.md). POST /api/v1/account/data adds preferences, sessions, transcripts, calibration, datasets, jobs and model metadata. [Export limits and deletion](v3/phase14-inventory.md).
+
+Phase 1 errors use
 `{"error":{"code":"NOT_FOUND","message":"Resource not found","request_id":"...","retryable":false,"details":[...]},"detail":"..."}`.
 `details` is optional and validation entries contain only `field` and `type`, never input values.
 `detail` preserves the previous string/object contract for existing clients. HTTP status remains authoritative;

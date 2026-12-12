@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from .. import models, schemas
 from ..core.database import get_db
 from ..core.deps import current_user
+from ..core.security import revoke_account, account_tag
 from ..services import audio_service
 
 router = APIRouter(prefix="/api/v1", tags=["settings-account"])
@@ -41,13 +42,32 @@ def patch_prefs(body: schemas.PreferencesIn, user: models.User = Depends(current
 def export_all(user: models.User = Depends(current_user), db: Session = Depends(get_db)):
     from .memory import export_memory
 
-    return export_memory(user, db)
+    from .calibration import _view
+
+    def owned(model, fields):
+        return [{field: getattr(row, field) for field in fields}
+                for row in db.query(model).filter_by(user_id=user.id)]
+
+    transcripts = db.query(models.Transcript).join(models.AudioAsset).join(models.CommSession).filter(
+        models.CommSession.user_id == user.id)
+    return {
+        **export_memory(user, db),
+        "preferences": get_prefs(user, db),
+        "sessions": owned(models.CommSession, ("id", "title", "language", "created_at")),
+        "transcripts": [{"id": row.id, "audio_id": row.audio_id, "original": row.text_original,
+                         "language": row.language, "provider": row.provider} for row in transcripts],
+        "calibration": [_view(c) for c in db.query(models.CalibrationClip).filter_by(user_id=user.id)],
+        "datasets": owned(models.AdaptationDataset, ("id", "revision", "status", "membership")),
+        "jobs": owned(models.AdaptationJob, ("id", "dataset_id", "status", "step")),
+        "models": owned(models.AdaptationModel, ("id", "version", "status", "format")),
+    }
 
 
 @router.delete("/account/data")
 def delete_all(user: models.User = Depends(current_user), db: Session = Depends(get_db)):
     """Remove this account's active rows and private files; a failed file unlink is retryable."""
     from ..services.adaptation import revoke_user
+    deleted_id, deleted_tag = user.id, account_tag(user.password_hash)
     revoke_user(db, user.id, delete=True)
     sessions = db.query(models.CommSession).filter(models.CommSession.user_id == user.id).all()
     session_ids = [s.id for s in sessions]
@@ -103,4 +123,5 @@ def delete_all(user: models.User = Depends(current_user), db: Session = Depends(
     except Exception:
         db.rollback()
         raise
+    revoke_account(deleted_id, deleted_tag)
     return {"deleted": True}

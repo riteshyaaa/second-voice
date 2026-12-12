@@ -106,7 +106,11 @@ def probe_audio(data: bytes, mime: str) -> AudioSourceInfo:
 
 def storage_dir() -> str:
     d = settings.STORAGE_DIR
-    os.makedirs(d, exist_ok=True)
+    from pathlib import Path
+    root = Path(d).absolute()
+    if any(entry.is_symlink() for entry in (root, *root.parents)):
+        raise HTTPException(503, "Unsafe storage root")
+    os.makedirs(d, mode=0o700, exist_ok=True)
     return d
 
 
@@ -143,8 +147,18 @@ def _probe_duration(path: str, mime: str) -> float:
     return 0.0
 
 
+def private_path(path: str) -> str:
+    """Only regular, flat storage entries. The storage root is operator-owned."""
+    from pathlib import Path
+    candidate = Path(path).absolute()
+    if (candidate.parent != Path(storage_dir()).absolute() or candidate.is_symlink()
+            or (candidate.exists() and (not candidate.is_file() or candidate.stat().st_nlink != 1))):
+        raise HTTPException(409, "Invalid private storage reference")
+    return path
+
+
 def load_audio(path: str, retention_days: int, created_at: datetime | None = None) -> bytes:
-    if not os.path.exists(path):
+    if not path or not os.path.exists(private_path(path)):
         raise HTTPException(status_code=410, detail="Audio expired or deleted per retention policy.")
     if created_at is not None:
         if created_at.tzinfo is None:
@@ -155,7 +169,10 @@ def load_audio(path: str, retention_days: int, created_at: datetime | None = Non
     if age_days > retention_days:
         raise HTTPException(status_code=410, detail="Audio expired per retention policy.")
     with open(path, "rb") as f:
-        return f.read()
+        data = f.read(MAX_BYTES + 1)
+    if len(data) > MAX_BYTES:
+        raise HTTPException(413, "Stored audio exceeds size limit")
+    return data
 
 
 def delete_audio(path: str) -> None:
@@ -166,7 +183,7 @@ def revoke_audio(path: str) -> None:
     """Remove a retained recording; propagate failures so revocation cannot look successful."""
     if path:
         try:
-            os.unlink(path)
+            os.unlink(private_path(path))
         except FileNotFoundError:
             pass
 
@@ -261,7 +278,7 @@ def derive_normalized(db, asset, quality: dict | None = None):
         models.AudioDerivative.model_version == NORMALIZE_VERSION).first()
     if existing is not None and existing.status == "ready" and existing.file_path and os.path.isfile(existing.file_path):
         return existing
-    with open(asset.file_path, "rb") as f:
+    with open(private_path(asset.file_path), "rb") as f:
         original = f.read()
     before = len(original)
     wav = normalize_to_wav16k(original, asset.mime or "audio/wav")

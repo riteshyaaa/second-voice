@@ -36,27 +36,24 @@ async def meta_post(url: str, *, label: str, model: str, headers: dict,
     """
     tries = max(1, 1 + settings.META_RETRIES)
     last: Exception | None = None
-    async with httpx.AsyncClient(timeout=timeout_s) as client:
+    async with httpx.AsyncClient(timeout=timeout_s, trust_env=False) as client:
         for attempt in range(1, tries + 1):
             start = time.perf_counter()
             try:
-                if max_response_bytes is not None:
-                    if "json" not in content or max_response_bytes < 1:
-                        raise ValueError("A bounded response requires JSON content and a positive limit")
-                    # AsyncClient.post buffers the whole body before a caller can inspect it.
-                    async with client.stream("POST", url, headers=headers, json=content["json"]) as streamed:
-                        chunks = bytearray()
-                        async for chunk in streamed.aiter_bytes():
-                            if len(chunks) + len(chunk) > max_response_bytes:
-                                raise MetaResponseTooLarge("Provider response exceeds limit")
-                            chunks.extend(chunk)
-                        resp = httpx.Response(streamed.status_code, headers=streamed.headers,
-                                              content=bytes(chunks), request=streamed.request)
-                elif "json" in content:
-                    resp = await client.post(url, headers=headers, json=content["json"])
-                else:
-                    resp = await client.post(url, headers=headers,
-                                             files=content.get("files"), data=content.get("data"))
+                limit = 2 * 1024 * 1024 if max_response_bytes is None else max_response_bytes
+                if limit < 1:
+                    raise ValueError("A positive response limit is required")
+                async with client.stream("POST", url, headers={**headers, "Accept-Encoding": "identity"},
+                                         **content) as streamed:
+                    if streamed.headers.get("content-encoding", "identity") != "identity":
+                        raise MetaResponseTooLarge("Unexpected provider encoding")
+                    chunks = bytearray()
+                    async for chunk in streamed.aiter_bytes():
+                        if len(chunks) + len(chunk) > limit:
+                            raise MetaResponseTooLarge("Provider response exceeds limit")
+                        chunks.extend(chunk)
+                    resp = httpx.Response(streamed.status_code, headers=streamed.headers,
+                                          content=bytes(chunks), request=streamed.request)
             except httpx.HTTPError as exc:
                 last = exc
                 _observe(label, model, attempt, start, "transport", retrying=attempt < tries)

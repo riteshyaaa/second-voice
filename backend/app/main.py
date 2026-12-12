@@ -11,7 +11,7 @@ from .api import adaptation, calibration, auth, cards, evaluation, feedback, lan
 from .core.config import settings as cfg
 from .core.database import SessionLocal, engine, init_db
 from .core.logging import log, new_trace
-from .core.errors import http_error, validation_error, internal_error
+from .core.errors import error_response, http_error, validation_error, internal_error
 from .middleware.rate_limit import AuthRateLimitMiddleware
 from .middleware.upload_limits import UploadLimitsMiddleware
 
@@ -34,18 +34,43 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=[o.strip() for o in cfg.CORS_ORIGINS.split(",")],
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "DELETE", "PATCH", "PUT"],
+    allow_headers=["Authorization", "Content-Type", "X-SV-Session", "X-SV-Browser", "X-Audio-Storage-Consent"],
 )
 app.add_middleware(AuthRateLimitMiddleware)
 app.add_middleware(UploadLimitsMiddleware)
+if cfg.APP_ENV == "production" or cfg.TRUSTED_HOSTS:
+    from starlette.middleware.trustedhost import TrustedHostMiddleware
+    from urllib.parse import urlsplit
+    hosts = ([h.strip() for h in cfg.TRUSTED_HOSTS.split(",")] if cfg.TRUSTED_HOSTS else
+             [urlsplit(o.strip()).hostname for o in cfg.CORS_ORIGINS.split(",")])
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts, www_redirect=False)
 
 
 @app.middleware("http")
 async def trace(request, call_next):
     trace_id = new_trace()
     request.state.request_id = trace_id
-    response = await call_next(request)
+    origins = request.headers.getlist("origin")
+    allowed = [o.strip() for o in cfg.CORS_ORIGINS.split(",")]
+    if cfg.APP_ENV == "production" and request.url.scheme != "https" and request.url.path not in {"/healthz", "/readyz"}:
+        response = error_response(request, 403, "HTTPS_REQUIRED", "Secure connection required.")
+    elif (origins and (len(origins) != 1 or origins[0] not in allowed)) or (
+            "x-sv-browser" in request.headers and not origins and request.headers.get("sec-fetch-site") != "same-origin"):
+        response = error_response(request, 403, "INVALID_ORIGIN", "Browser origin denied.")
+    else:
+        response = await call_next(request)
+    route = getattr(request.scope.get("route"), "name", "")
+    key = getattr(request.state, "session_key", None)
+    if key and route not in {"logout", "delete_all"} and 200 <= response.status_code < 300:
+        from .core.security import identity
+        if identity(key) is None:
+            response = error_response(request, 401, "SESSION_REVOKED", "Sign in again.")
+    if route in {"login", "register", "logout", "export_all", "delete_all", "patch_prefs"}:
+        log.info("audit action=%s status=%d request=%s", route, response.status_code, trace_id)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["X-Trace-Id"] = trace_id
     response.headers["X-Request-Id"] = trace_id
     # The API serves account-bound content. Only the separate frontend owns

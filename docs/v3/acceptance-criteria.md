@@ -1,5 +1,7 @@
 # Acceptance criteria and release gates
 
+2026-12-12 ? [Phase 14 local evidence](phase14-results.md) covers expiring sessions, CSRF, bounded processing, ownership and migration regression. Partial evidence only. Preserve every criterion below. Gate A stands. Gate B, Gate C, full 14, 12B and 13 remain outstanding.
+
 ## Phase 11 evidence · 2026-12-12
 
 See the [engineering ledger](phase11-results.md#acceptance-ledger) and [scope decision](decisions/0018-phase11-offline.md). Previously initialized public writing, offline indication and local logout isolation passed in the tested browser. Online-only failure handling has partial evidence. Private configured content, authorized deletion, sync deduplication and conflicts, offline speech and physical-device evidence remain outstanding. No release or effectiveness gate changes.

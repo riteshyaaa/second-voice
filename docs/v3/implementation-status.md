@@ -172,18 +172,9 @@ Updated: 2026-12-12. Status vocabulary: NOT STARTED, IN PROGRESS, IMPLEMENTED, V
 - **Next recommended action:** Implement bounded distributed coordination after prerequisites and applicable security/privacy review.
 - **Acceptance criteria status:** NOT EVALUATED. See [phases/phase-13-backend.md](phases/phase-13-backend.md).
 
-### Phase 14 — Security
+### Phase 14 ? Security
 
-- **Priority:** M / critical. **Dependencies:** 0; continuous. **Status:** NOT STARTED.
-- **Completed tasks:** None in v3; prior v2/CLARIS code may be reusable.
-- **Remaining tasks:** All v3 requirements and phase acceptance checks.
-- **Files created or modified:** None for implementation; the phase plan exists.
-- **Tests executed and actual results:** None for this phase.
-- **Benchmark results:** None for this phase.
-- **Known limitations:** Acceptance not evaluated.
-- **Blocking issues:** Prerequisites and external needs in linked phase plan are not yet revalidated.
-- **Next recommended action:** Start only after Phase 0 direction and relevant safety gates are addressed.
-- **Acceptance criteria status:** NOT EVALUATED. See [phases/phase-14-security.md](phases/phase-14-security.md).
+**IN PROGRESS, 2026-12-12.** Gate A and [ADR 0020](decisions/0020-phase14-security.md) authorize this independent engineering work before 13 and 12B. [Results, controls, files, tests and blockers](phase14-results.md) and [data lifecycle](phase14-inventory.md). Session, origin, storage, resource and migration controls implemented locally. No AI benchmarks repeated. Finish the remaining authorization, recovery, release and distributed checks before full acceptance. No authorization for either dependent phase.
 
 ### Phase 15 — MLOps
 

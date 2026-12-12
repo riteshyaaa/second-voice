@@ -62,8 +62,13 @@ async function run() {
     await a.waitForFunction(() =>
       document.querySelector("#ready").textContent.includes("initialized"),
     );
+    // ready can resolve while the first worker is still activating.
+    await a.waitForFunction(async () =>
+      (await navigator.serviceWorker.ready).active?.state === "activated");
     await a.reload();
     await b.goto(url);
+    for (const tab of [a, b])
+      await tab.waitForFunction(() => navigator.serviceWorker.controller?.state === "activated");
     await a.fill("#draft", "Keep me");
     await b.evaluate(async () => {
       await caches.open("unrelated");
@@ -90,6 +95,8 @@ async function run() {
     await b.waitForFunction(
       async () => !!(await navigator.serviceWorker.ready).waiting,
     );
+    await a.waitForFunction(async () =>
+      (await navigator.serviceWorker.ready).waiting?.state === "installed");
     await b.close();
     assert.equal(await a.inputValue("#draft"), "Keep me");
     assert.equal(await a.textContent("h2"), "Quick phrases");

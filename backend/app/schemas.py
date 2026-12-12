@@ -3,15 +3,24 @@ from pydantic import BaseModel, EmailStr, Field, field_validator
 from typing import Literal
 
 
-class RegisterIn(BaseModel):
+class PasswordInput(BaseModel):
+    @field_validator("password", check_fields=False)
+    @classmethod
+    def bcrypt_limit(cls, value: str):
+        if len(value.encode()) > 72:
+            raise ValueError("Password exceeds 72 bytes")
+        return value
+
+
+class RegisterIn(PasswordInput):
     email: EmailStr
     password: str = Field(min_length=8, max_length=128)
     display_name: str = Field(default="", max_length=120)
 
 
-class LoginIn(BaseModel):
+class LoginIn(PasswordInput):
     email: EmailStr
-    password: str
+    password: str = Field(max_length=128)
 
 
 class TokenOut(BaseModel):

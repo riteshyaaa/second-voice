@@ -8,7 +8,9 @@ class Settings(BaseSettings):
     DATABASE_URL: str = "sqlite:///./secondvoice.db"
     JWT_SECRET: str = "dev-only-secret-change-me-32-chars-minimum"
     JWT_ALGORITHM: str = "HS256"
-    JWT_EXPIRE_MINUTES: int = 60 * 24 * 30
+    WRITES_PER_MINUTE: int = Field(default=120, ge=10, le=600)
+    SESSION_MINUTES: int = Field(default=30, ge=5, le=60)
+    TRUSTED_HOSTS: str = ""
 
     META_API_KEY: str = ""
     META_BASE_URL: str = "https://api.meta.ai/v1"
@@ -62,10 +64,18 @@ class Settings(BaseSettings):
             raise ValueError("Only HS256 tokens are supported")
         if self.TTS_PROVIDER not in {"google", "azure", "elevenlabs", "webspeech-fallback"}:
             raise ValueError("Unsupported TTS_PROVIDER")
+        from urllib.parse import urlsplit
+        for origin in self.CORS_ORIGINS.split(","):
+            url = urlsplit(origin.strip())
+            if (url.scheme not in {"http", "https"} or not url.hostname or "*" in origin
+                    or url.username or url.path or url.fragment or url.query):
+                raise ValueError("Explicit browser origins required")
         if self.APP_ENV == "production":
+            if "*" in self.TRUSTED_HOSTS or self.LOG_LEVEL.upper() == "DEBUG" or self.RATE_LIMIT_PER_MINUTE > 120:
+                raise ValueError("Unsafe production settings")
             if not self.DATABASE_URL.startswith(("postgresql://", "postgresql+psycopg://", "postgresql+psycopg2://")):
                 raise ValueError("Production requires PostgreSQL")
-            if self.JWT_SECRET == "dev-only-secret-change-me-32-chars-minimum" or len(self.JWT_SECRET) < 32:
+            if self.JWT_SECRET.lower().startswith(("dev-only-", "change-me")) or len(self.JWT_SECRET) < 32:
                 raise ValueError("Production requires a unique JWT_SECRET of at least 32 characters")
             origins = [origin.strip() for origin in self.CORS_ORIGINS.split(",")]
             if not origins or any(not origin.startswith("https://") or "localhost" in origin for origin in origins):

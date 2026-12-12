@@ -31,7 +31,7 @@ def upgrade() -> None:
     sa.Column('quality', sa.JSON(), nullable=True),
     sa.Column('status', sa.String(length=16), nullable=False),
     sa.Column('error', sa.String(length=500), nullable=True),
-    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.text('now()'), nullable=False),
+    sa.Column('created_at', sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
     sa.ForeignKeyConstraint(['parent_asset_id'], ['audio_assets.id'], ondelete='CASCADE'),
     sa.PrimaryKeyConstraint('id')
     )

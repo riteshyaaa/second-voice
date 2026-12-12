@@ -5,7 +5,7 @@ const { chromium } = require(
   process.env.PLAYWRIGHT_CORE_PATH || "playwright-core",
 );
 const baseURL = "http://localhost:13000";
-const api = "http://127.0.0.1:18000/api/v1";
+const api = "http://localhost:18000/api/v1";
 async function main() {
   const browser = await chromium.launch({
     executablePath: process.env.CHROMIUM_PATH,
@@ -51,7 +51,7 @@ async function main() {
     assert.equal(result.entries[0][0][0], "/write");
     assert.equal(result.entries[0][0][2], false);
     assert(
-      result.keys.every((k) => k === "sv_token" || k.startsWith("sv_display_")),
+      result.keys.every((k) => k === "sv_session" || k.startsWith("sv_display_")),
     );
     assert.deepEqual(result.session, []);
     assert.equal(result.db, 0);
@@ -102,10 +102,12 @@ async function main() {
         data: { email: randomUUID() + "@example.com", password: randomUUID() },
       });
       const token = (await r.json()).access_token;
+    await page.context().addCookies([{ name: "sv_dev", value: token, url: "http://localhost:18000", httpOnly: true, sameSite: "Strict" }]);
+    const marker = require("node:crypto").createHash("sha256").update(token).digest("hex");
       assert.equal(r.headers()["cache-control"], "no-store");
       assert.ok(token);
       accounts.push({ Authorization: "Bearer " + token });
-      await page.evaluate((t) => localStorage.setItem("sv_token", t), token);
+      await page.evaluate((t) => localStorage.setItem("sv_session", t), marker);
       await page.evaluate(() =>
         sessionStorage.setItem("sv_pending_audio", '{"audioId":1}'),
       );
@@ -150,7 +152,7 @@ async function main() {
       await page.getByText("Log out", { exact: true }).click();
       await page.waitForURL(baseURL + "/");
       assert.equal(
-        await page.evaluate(() => localStorage.getItem("sv_token")),
+        await page.evaluate(() => localStorage.getItem("sv_session")),
         null,
       );
     }
@@ -272,10 +274,10 @@ async function main() {
     await other.goto("/write");
     await page.fill("#draft", "PRIVATE_TEST");
     await other.evaluate(() =>
-      localStorage.setItem("sv_token", "expired-test"),
+      localStorage.setItem("sv_session", "expired-test"),
     );
     await page.waitForFunction(() => !document.querySelector("#draft").value);
-    await other.evaluate(() => localStorage.removeItem("sv_token"));
+    await other.evaluate(() => localStorage.removeItem("sv_session"));
     await other.close();
     await page.addInitScript(() => {
       Storage.prototype.setItem = () => {

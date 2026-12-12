@@ -1,5 +1,7 @@
 # Prioritized technical debt
 
+2026-12-12 ? [Phase 14 open register](phase14-results.md) replaces long-lived JWT debt with bounded single-process state. High priorities include cross-worker revocation, in-flight deletion races, export completeness, backup and log retention, deployment redaction and operator file isolation. Keep Torch disabled, verify toolchain updates, complete the ownership matrix and review login accessibility and duplicate-account disclosure.
+
 See [audit](repository-audit.md) for Phase 0 evidence and [ADR 0004](decisions/0004-phase1-boundaries-errors-transactions.md) for Phase 1 dispositions. Phase 1 engineering acceptance is verified under Gate A; this register does not authorize public release.
 
 | Priority | Debt | Owner phase | Completion evidence |

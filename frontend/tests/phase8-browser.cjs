@@ -18,20 +18,22 @@ async function main() {
       window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
     });
     const page = await context.newPage();
-    const backend = process.env.PHASE8_BACKEND_URL || 'http://127.0.0.1:18000';
+    const backend = process.env.PHASE8_BACKEND_URL || 'http://localhost:18000';
     const frontend = process.env.PHASE8_FRONTEND_URL || 'http://localhost:13000';
     const auth = await page.request.post(`${backend}/api/v1/auth/register`, { data: {
       email: `phase8-${randomUUID()}@example.com`, password: 'BrowserCheck123!',
     } });
     assert.equal(auth.status(), 200);
     const token = (await auth.json()).access_token;
+    await page.context().addCookies([{ name: "sv_dev", value: token, url: "http://localhost:18000", httpOnly: true, sameSite: "Strict" }]);
+    const marker = require("node:crypto").createHash("sha256").update(token).digest("hex");
     const session = await page.request.post(`${backend}/api/v1/audio/sessions`, {
       headers: { Authorization: `Bearer ${token}` }, data: { title: 'Phase 8 browser' },
     });
     assert.equal(session.status(), 200);
     const sid = (await session.json()).id;
     await page.goto(frontend);
-    await page.evaluate((value) => localStorage.setItem('sv_token', value), token);
+    await page.evaluate((value) => localStorage.setItem('sv_session', value), marker);
     await page.goto(`${frontend}/communicate/${sid}`);
     const group = page.getByRole('group', { name: 'Language you will speak' });
     await group.getByRole('button', { name: 'Detect automatically' }).click();

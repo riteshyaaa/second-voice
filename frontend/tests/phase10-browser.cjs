@@ -2,7 +2,7 @@
 const assert = require("node:assert/strict");
 const { randomUUID } = require("node:crypto");
 const { chromium } = require(process.env.PLAYWRIGHT_CORE_PATH || "playwright-core");
-const api = "http://127.0.0.1:18000/api/v1";
+const api = "http://localhost:18000/api/v1";
 const front = "http://localhost:13000";
 
 async function main() {
@@ -68,6 +68,8 @@ async function main() {
       data: { email: randomUUID() + "@example.com", password: randomUUID() },
     });
     const token = (await account.json()).access_token;
+    await page.context().addCookies([{ name: "sv_dev", value: token, url: "http://localhost:18000", httpOnly: true, sameSite: "Strict" }]);
+    const marker = require("node:crypto").createHash("sha256").update(token).digest("hex");
     assert.ok(token);
     headers = { Authorization: "Bearer " + token };
     const session = await page.request.post(api + "/audio/sessions", {
@@ -78,13 +80,13 @@ async function main() {
     await page.context().addInitScript((t) => {
       if (
         location.origin === "http://localhost:13000" &&
-        !localStorage.getItem("sv_token") &&
+        !localStorage.getItem("sv_session") &&
         !sessionStorage.getItem("initialized")
       ) {
-        localStorage.setItem("sv_token", t);
+        localStorage.setItem("sv_session", t);
         sessionStorage.setItem("initialized", "1");
       }
-    }, token);
+    }, marker);
     await page.goto(route);
     await type.waitFor();
     console.log(
@@ -289,7 +291,7 @@ async function main() {
       await sizes(path);
       await audit(path || "home");
     }
-    await page.evaluate(() => localStorage.setItem("sv_token", "expired-fixture"));
+    await page.evaluate(() => localStorage.setItem("sv_session", "expired-fixture"));
     await page.goto(route);
     await page.getByText(/Your session expired/).waitFor();
     console.log(JSON.stringify(failures));

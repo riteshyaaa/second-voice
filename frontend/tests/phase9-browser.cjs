@@ -4,7 +4,7 @@ const {randomUUID} = require("node:crypto");
 const {chromium} = require(process.env.PLAYWRIGHT_CORE_PATH || "playwright-core");
 
 async function main() {
-  const api = "http://127.0.0.1:18000/api/v1";
+  const api = "http://localhost:18000/api/v1";
   const front = "http://localhost:13000";
   const browser = await chromium.launch({executablePath: process.env.CHROMIUM_PATH,
     headless: true, args: ["--mute-audio"]});
@@ -15,12 +15,14 @@ async function main() {
     const register = await page.request.post(api+"/auth/register", {data:{
       email: randomUUID()+"@example.com", password: randomUUID()}});
     const token = (await register.json()).access_token;
+    await page.context().addCookies([{ name: "sv_dev", value: token, url: "http://localhost:18000", httpOnly: true, sameSite: "Strict" }]);
+    const marker = require("node:crypto").createHash("sha256").update(token).digest("hex");
     assert.ok(token);
     headers = {Authorization: "Bearer "+token};
     const session = await page.request.post(api+"/audio/sessions", {headers, data:{title:"Speech test"}});
     const sid = (await session.json()).id;
     await page.goto(front);
-    await page.evaluate(t => localStorage.setItem("sv_token", t), token);
+    await page.evaluate(t => localStorage.setItem("sv_session", t), marker);
     await page.goto(front+"/communicate/"+sid);
     const button = name => page.getByRole("button", {name, exact:true});
     const voice = page.getByRole("combobox", {name:/^Voice/});

@@ -1,5 +1,7 @@
 # Initial security threat model
 
+2026-12-12 ? [Phase 14 prioritized findings](phase14-results.md) supersede historical authentication assumptions. Trust boundaries include the JS origin, HttpOnly cookie, browser marker, worker, process registry, database and filesystem, provider response streams, proxy and backups. Account switching, stolen credentials, corrupt storage references and asynchronous revocation are separate threats. Treat the [inventory](phase14-inventory.md) and [future partner design](phases/phase-12-partner.md) as review inputs. No public release assurance.
+
 **2026-12-12 · Phase 11.** Treat persistent workers, restored pages, shared settings, tokens and mutable caches as separate risks. See [storage, controls and residual risks](phase11-results.md#storage-and-risks). A compromised delivery origin or local device remains outside the protection of the writing page. Keep Phase 14 mandatory.
 
 Status: initial Phase 0 model, not a penetration test. Assets: private voice/audio, transcripts and intended messages, JWTs, vocab/history, future calibration/model/voice artifacts, provider credentials. Trust boundaries: browser ↔ API, API ↔ database/files, API ↔ external models/TTS, API ↔ optional inference sidecar, future partner/offline/worker paths.

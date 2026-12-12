@@ -1,5 +1,9 @@
 # Second Voice 3.0 build log
 
+## 2026-12-12 ? Phase 14 single-worker security
+
+[Results and recovery](phase14-results.md), [inventory](phase14-inventory.md), [ADR 0020](decisions/0020-phase14-security.md). Repaired migrations and replaced browser bearer storage. Regression caught a deletion import error, empty-study compatibility and timing assumptions in browser fixtures. Restored those behaviors. An explicit PostgreSQL fixture ID collided with the test sequence. Using a generated ID fixed the fixture. Query parameters are now hidden in SQLAlchemy errors. No private database, deployment, training or backup change.
+
 ## 2026-12-12 — Phase 11 public writing
 
 [ADR 0018](decisions/0018-phase11-offline.md) records both owner approvals. Added a standalone writing document, manifest, worker, installation guidance, no-store and account transition protections. Removed automatic legacy audio submission. Fixed CSP blocking first registration. [Tests and observations](phase11-results.md) cover browser loss, update waiting, quota failure simulation, authenticated cache inspection, 50 frontend tests, types, production build and 30 focused backend tests. Disposable SQLite migration failed on ALTER COLUMN. The app test initializer worked. Docker Linux unavailable. No new models, production rollout or Phase 12 work.

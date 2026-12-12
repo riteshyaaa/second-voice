@@ -1,5 +1,13 @@
 ﻿# Phase 12 — Board and partner mode
 
+## Phase 14 prerequisite decision, 2026-12-12
+
+12B remains blocked. [Local checks](../phase14-results.md) cover speaker identity, isolation, exact confirmation and logout. They confer no partner privileges. Require completion of 10, 11 and applicable 14 controls, separate owner authorization and independent testing before implementation or access.
+
+Design only. A partner signs in independently. The speaker initiates a one-use random invitation for one named recipient, confirmed resource revision, read-only scope and short expiry. Store only the invitation digest. Require recipient identity match and explicit speaker approval of the resulting grant. Default deny. No ambient family, caregiver or staff role. No directory search, raw audio, history, editing, speaking, onward sharing or bulk download. Return indistinguishable unavailable responses to nonmembers. Rate-limit attempts. Record grant, use, denial, expiry and revocation with pseudonymous IDs and no message body. Provide a private accessible list and immediate one-action revoke without partner consent or notification of reasons.
+
+Check both active identities, speaker ownership, unchanged confirmation, current purpose consent, grant scope and expiry on every request and stream emission. Withdraw on edit, deletion of either identity, consent withdrawal, expiry or revoke. Terminate live access and discard queued data. Never cache privately. Explain that recipients can retain previously seen information. Verify enumeration resistance, audit access, coercion safeguards, replay, races and cross-worker invalidation before enabling any sharing.
+
 **Priority/class:** M/O / medium. **Prerequisites/dependencies:** 10, 11, 14. **Status:** IN PROGRESS. 12A engineering only. 12B blocked.
 
 ## Objective and technical requirements

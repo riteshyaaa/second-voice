@@ -4,17 +4,17 @@ const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { chromium } = require(process.env.PLAYWRIGHT_CORE_PATH || 'playwright-core');
 
-const front = process.env.GATE_A_FRONTEND_URL || 'http://127.0.0.1:13000';
-const back = process.env.GATE_A_BACKEND_URL || 'http://127.0.0.1:18000';
+const front = process.env.GATE_A_FRONTEND_URL || 'http://localhost:13000';
+const back = process.env.GATE_A_BACKEND_URL || 'http://localhost:18000';
 const email = `gatea-${randomUUID()}@example.com`;
 const password = `GateA-${randomUUID()}!`;
 const results = [];
 let browser;
 async function check(name, fn) { await fn(); results.push(name); console.log(`PASS ${name}`); }
 async function api(page, path, options = {}) {
-  const token = await page.evaluate(() => localStorage.getItem('sv_token'));
+  const token = await page.evaluate(() => localStorage.getItem('sv_session'));
   return page.request.fetch(`${back}${path}`, {
-    ...options, headers: { Authorization: `Bearer ${token}`, ...(options.headers || {}) },
+    ...options, headers: { Origin: front, "X-SV-Session": token, ...(options.headers || {}) },
   });
 }
 async function main() {
@@ -44,7 +44,7 @@ async function main() {
     await page.getByLabel('Password').fill(password);
     await page.getByRole('button', { name: 'Create account' }).click();
     await page.waitForURL(/\/onboarding/, { timeout: 30000 });
-    assert.ok(await page.evaluate(() => localStorage.getItem('sv_token')));
+    assert.ok(await page.evaluate(() => localStorage.getItem('sv_session')));
   });
   await check('authenticated workspace', async () => {
     await page.goto('/communicate');
@@ -140,6 +140,7 @@ async function main() {
     await page.waitForURL(/\/board/);
     await page.getByText('More',{exact:true}).click();
     await page.getByRole('button', { name: 'Log out' }).click();
+    await page.waitForURL(front + '/');
     await page.goto('/communicate');
     await page.waitForURL(/\/login/);
     await page.getByRole('textbox', { name: 'Email' }).waitFor();

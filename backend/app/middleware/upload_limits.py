@@ -17,6 +17,7 @@ class UploadLimitsMiddleware:
 
     def __init__(self, app):
         self.app = app
+        self.general = asyncio.Semaphore(32)
         self.slots = asyncio.Semaphore(self.MAX_CONCURRENT)
 
     async def __call__(self, scope, receive, send):
@@ -25,7 +26,7 @@ class UploadLimitsMiddleware:
         protected = scope.get("type") == "http" and scope.get("method") == "POST" and (
             speech or path == "/api/v1/transcription/file" or
             (path.startswith("/api/v1/audio/sessions/") and path.endswith("/audio")))
-        if not protected:
+        if scope.get("type") != "http" or scope.get("method") not in {"POST", "PATCH", "PUT", "DELETE"}:
             return await self.app(scope, receive, send)
 
         async def reject(status, code, message):
@@ -33,12 +34,15 @@ class UploadLimitsMiddleware:
                 retryable=status in (408, 429, 504),
                 legacy_detail={"code": code, "message": message})(scope, receive, send)
 
+        slots = self.slots if protected else self.general
         try:
-            await asyncio.wait_for(self.slots.acquire(), timeout=0.01)
+            await asyncio.wait_for(slots.acquire(), timeout=0.01)
         except asyncio.TimeoutError:
-            return await reject(429, "UPLOAD_BUSY", "Too many audio uploads. Retry shortly.")
+            return await reject(429, "UPLOAD_BUSY", "Too many requests. Retry shortly.")
         try:
             limit = MAX_BYTES + (self.MAX_MULTIPART_OVERHEAD if path == "/api/v1/transcription/file" else 0)
+            if not protected:
+                limit = 256 * 1024
             if speech:
                 limit = 64 * 1024
             content_length = next((v for k, v in scope.get("headers", []) if k.lower() == b"content-length"), None)
@@ -91,4 +95,4 @@ class UploadLimitsMiddleware:
                 if not response_started:
                     await reject(504, "AUDIO_PROCESSING_TIMEOUT", "Audio processing timed out. Try typing or the board.")
         finally:
-            self.slots.release()
+            slots.release()

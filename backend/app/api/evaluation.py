@@ -1,5 +1,6 @@
 """Evaluation endpoints: WER/CER + guard checks + pipeline comparison demo."""
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel, Field
 
 from .. import models, schemas
 from ..core.deps import current_user
@@ -11,18 +12,32 @@ router = APIRouter(prefix="/api/v1/evaluation", tags=["evaluation"])
 
 
 @router.get("/compare")
-def compare(reference: str, hypothesis: str, user: models.User = Depends(current_user)):
+def compare(reference: str = Query(max_length=1000), hypothesis: str = Query(max_length=1000), user: models.User = Depends(current_user)):
     return {"wer": evaluation_service.wer(reference, hypothesis),
             "cer": evaluation_service.cer(reference, hypothesis),
             "guards": evaluation_service.guard_report(reference, hypothesis)}
 
 
+class StudyPair(BaseModel):
+    original: str = Field(max_length=1000)
+    reference: str = Field(max_length=1000)
+
+
+class StudySpeaker(BaseModel):
+    train: list[StudyPair] = Field(default_factory=list, max_length=100)
+    test: list[StudyPair] = Field(default_factory=list, max_length=100)
+
+
+class Study(BaseModel):
+    speakers: dict[str, StudySpeaker] = Field(default_factory=dict, max_length=20)
+
+
 @router.post("/study")
-def study(body: dict, user: models.User = Depends(current_user)):
+def study(body: Study, user: models.User = Depends(current_user)):
     """Phase 11: speaker-separated personalization study (offline harness)."""
     from ..services import evaluation_harness
 
-    return evaluation_harness.run_study(body)
+    return evaluation_harness.run_study(body.model_dump())
 
 
 @router.get("/interaction")
@@ -58,7 +73,7 @@ def interaction(user: models.User = Depends(current_user), db: Session = Depends
         models.ApprovedMessage,
         models.ApprovedMessage.id == models.TTSRequest.approved_message_id).filter(
         models.ApprovedMessage.user_id == user.id).all()
-    spoken = sum(1 for t in tts if t.status in ("ready", "spoken", "done"))
+    issued = sum(1 for t in tts if t.status in ("authorized", "ready", "spoken", "done"))
     return {
         "confirmed_messages": len(approved),
         "edits_per_sentence": round(corrections / max(len(approved), 1), 3),
@@ -67,8 +82,11 @@ def interaction(user: models.User = Depends(current_user), db: Session = Depends
         "median_confirm_seconds": median_gap,
         "confirm_timed_n": len(gaps),
         "tts_requests": len(tts),
-        "tts_success_rate": round(spoken / max(len(tts), 1), 3) if tts else None,
-        "note": ("confirm timing uses session start as the earliest "
+        "tts_device_authorizations": sum(t.status == "authorized" for t in tts),
+        "tts_playback_verified": False,
+        "tts_success_rate": round(issued / max(len(tts), 1), 3) if tts else None,
+        "note": ("tts_success_rate measures issued responses among recorded requests only, excluding failures and playback. "
+                 "confirm timing uses session start as the earliest "
                  "available anchor (utterance start is not recorded); "
                  "card taps have no session and are excluded from timing."),
     }

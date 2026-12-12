@@ -110,7 +110,7 @@ el("clear").onclick = el("dismiss").onclick = clearText;
 el("home").onclick = e => { if(draft.value && !confirm("Leave and lose your message?")) e.preventDefault(); };
 addEventListener("pagehide", clearText);
 addEventListener("pageshow", e => { if(e.persisted) clearText(); });
-addEventListener("storage", e => { if(!e.key || e.key==="sv_token") clearText(); });
+addEventListener("storage", e => { if(!e.key || e.key==="sv_session") clearText(); });
 const root = document.documentElement;
 function read(key){
   try{return localStorage.getItem("sv_display_"+key)}catch{return null}
