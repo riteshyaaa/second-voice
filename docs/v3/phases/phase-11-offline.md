@@ -1,6 +1,6 @@
 ﻿# Phase 11 — Offline/PWA
 
-**Priority/class:** M/R / medium. **Prerequisites/dependencies:** 10, 14. **Status:** NOT STARTED.
+**Priority/class:** M/R / medium. **Prerequisites/dependencies:** 10, 14. **Status:** IN PROGRESS under [ADR 0018](../decisions/0018-phase11-offline.md).
 
 ## Objective and technical requirements
 
@@ -33,6 +33,8 @@ Authorized local data, offline basic use, safe sync/logout. The detailed accepta
 
 ## Actual implementation findings
 
-No v3 implementation work has begun. Existing components listed above are reusable but do not satisfy v3 acceptance criteria by themselves.
+2026-12-12. Independent public writing and a six-choice seed board are implemented. [Results](../phase11-results.md) include the capability matrix, storage inventory, 16 engineering checks, evidence and outstanding work. Follow the [installation and device procedure](../phase11-manual.md) before relying on a specific device.
 
-**Changed implementation files:** none for v3 Phase 11. **Database changes:** none. **Phase-specific tests and benchmarks:** pending unless recorded in ../baseline-evaluation.md. Replace this section with actual dated files, test commands/results, measurements, security/accessibility checks and unresolved issues as work progresses.
+Frontend changes cover app/manifest.ts, app/write and app/sw.js route handlers, lib/offline.ts, public waveform icons, Header, account settings, communication session, auth/API helpers, Next headers, Docker packaging and auth/Phase 11 tests. FastAPI main middleware and the Phase 1 foundation test cover no-store. No database or package changes.
+
+Before acceptance, verify device continuity, manual accessibility and the full interruption matrix. Obtain separate approval for any local speech authority and a private storage policy before implementing account-bound IndexedDB, local deletion and conflict-safe sync. Keep full Phase 10 and 14 dependencies. No Phase 12 entry.

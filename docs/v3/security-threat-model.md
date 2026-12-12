@@ -1,5 +1,7 @@
 # Initial security threat model
 
+**2026-12-12 · Phase 11.** Treat persistent workers, restored pages, shared settings, tokens and mutable caches as separate risks. See [storage, controls and residual risks](phase11-results.md#storage-and-risks). A compromised delivery origin or local device remains outside the protection of the writing page. Keep Phase 14 mandatory.
+
 Status: initial Phase 0 model, not a penetration test. Assets: private voice/audio, transcripts and intended messages, JWTs, vocab/history, future calibration/model/voice artifacts, provider credentials. Trust boundaries: browser ↔ API, API ↔ database/files, API ↔ external models/TTS, API ↔ optional inference sidecar, future partner/offline/worker paths.
 
 | Threat | Current observation | Required control/evidence |

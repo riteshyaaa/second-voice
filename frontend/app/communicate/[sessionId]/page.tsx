@@ -2,7 +2,7 @@
 import RequireAuth from "@/components/RequireAuth";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useParams, useSearchParams } from "next/navigation";
+import { useParams } from "next/navigation";
 import DiffView from "@/components/DiffView";
 import CandidatesPanel from "@/components/CandidatesPanel";
 import Waveform from "@/components/Waveform";
@@ -96,7 +96,6 @@ export default function Workspace() {
 
 function Session() {
   const { sessionId } = useParams<{ sessionId: string }>();
-  const fresh = useSearchParams().get("fresh");
   const [transcript, setTranscript] = useState("");
   const [typed, setTyped] = useState("");
   const [lang, setLang] = useState("en");
@@ -469,37 +468,6 @@ function Session() {
     setAllowCloudTts(false);
     stopSpeech();
   }, [approvedId, provider, speechLang, voice]);
-
-  useEffect(() => {
-    const raw = sessionStorage.getItem("sv_pending_audio");
-    if (!raw || !fresh) return;
-    sessionStorage.removeItem("sv_pending_audio");
-    const controller = new AbortController();
-    work.current = controller;
-    setPending("Transcribing");
-    void (async () => {
-      try {
-        const { audioId, lang: hint } = JSON.parse(raw);
-        if (!Number.isSafeInteger(audioId)) throw new Error();
-        const t = (await api.transcribe(audioId, asrLanguageHint(hint), false, controller.signal)) as AsrInfo & {
-          transcript_id: number;
-          text_original: string;
-          reported_language?: string;
-          language: string;
-        };
-        if (controller.signal.aborted) return;
-        transcriptId.current = t.transcript_id;
-        setTranscript(t.text_original);
-        setAsr(t);
-        await runPipeline(t.transcript_id, t.reported_language || t.language);
-      } catch {
-        if (!controller.signal.aborted) {
-          setPending("");
-          setStatus("Transcription failed. Check your recording or type instead.");
-        }
-      }
-    })();
-  }, [fresh, runPipeline]);
 
   function loadClip(k: ClipKey) {
     setClip(k);

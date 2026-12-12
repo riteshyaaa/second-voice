@@ -1,5 +1,9 @@
 # Acceptance criteria and release gates
 
+## Phase 11 evidence · 2026-12-12
+
+See the [engineering ledger](phase11-results.md#acceptance-ledger) and [scope decision](decisions/0018-phase11-offline.md). Previously initialized public writing, offline indication and local logout isolation passed in the tested browser. Online-only failure handling has partial evidence. Private configured content, authorized deletion, sync deduplication and conflicts, offline speech and physical-device evidence remain outstanding. No release or effectiveness gate changes.
+
 **Phase 6 engineering observation, 2026-12-06:** Deterministic synthetic discrepancy and adversarial-output checks exercise the existing reconstruction/confirmation boundaries; [method and limits](phase6-semantic-evaluation.md). They do not satisfy the original Phase 6 meaning/entity preservation effectiveness criterion or Gate B. Phase 5C remains blocked; Gate C remains unverified. No original target below is waived.
 
 **Hardening observation, 2026-12-06:** Mock/local tests cover provider response streaming caps, cooperative cancellation, stale proposal rejection and exact confirmed speech text. These are Phase 6A engineering observations only. Owner accepted [ADR 0011](decisions/0011-phase7-engineering-dependency-proposal.md) and [ADR 0013](decisions/0013-phase7-capacity-verification-proposal.md): Phase 7A is IN PROGRESS, distributed scale implementation is Phase 13, and the unchanged 50-session capacity target is verified in Phase 17 after those controls. All original Phase 6/7 effectiveness, latency, capacity, real-device and accessibility thresholds remain mandatory.

@@ -1,6 +1,6 @@
-// Central route-access rule: only the landing page and auth pages are public.
+// The independent /write document contains no account data.
 // Everything else requires a logged-in user (see RequireAuth).
-const PUBLIC_ROUTES = ["/", "/login", "/register"];
+const PUBLIC_ROUTES = ["/", "/login", "/register", "/write"];
 
 function normalize(pathname: string): string {
   const path = pathname.split("?")[0].split("#")[0].replace(/\/+$/, "");

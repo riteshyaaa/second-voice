@@ -1,5 +1,7 @@
 # Dependency-aware implementation roadmap
 
+2026-12-12 · [ADR 0018](decisions/0018-phase11-offline.md) permits independently tested Phase 11 public writing with continuous security checks before remaining Phase 10 and 14 work. Both prerequisites remain for full acceptance. Phase 12 retains 10, 11 and 14. ADR 0013 still assigns distributed work to Phase 13 and verification of 50 concurrent sessions to Phase 17.
+
 Scope: phases 0–20 in [master specification](master-prompt.md). `M` = mandatory release requirement; `R` = experimental or access-gated research; `O` = optional enhancement. A phase is not complete because its title appears in historical docs. Follow [status](implementation-status.md) and the dedicated phase document for implementation findings. This is a dependency graph, not a commitment to start unrelated work.
 
 ## Sequence and gates

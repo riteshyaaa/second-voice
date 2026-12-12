@@ -2,7 +2,7 @@ export const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000
 
 function token(): string | null {
   if (typeof window === "undefined") return null;
-  return localStorage.getItem("sv_token");
+  try { return localStorage.getItem("sv_token"); } catch { return null; }
 }
 
 export function apiErrorMessage(data: unknown, status: number): string {
@@ -20,7 +20,10 @@ export function apiErrorMessage(data: unknown, status: number): string {
 
 export function setToken(t: string | null) {
   if (typeof window === "undefined") return;
-  if (token() !== t) window.dispatchEvent(new Event("sv-account-change"));
+  if (token() !== t) {
+    window.dispatchEvent(new Event("sv-account-change"));
+    try { sessionStorage.removeItem("sv_pending_audio"); } catch {}
+  }
   if (t) localStorage.setItem("sv_token", t);
   else localStorage.removeItem("sv_token");
 }
@@ -36,7 +39,7 @@ async function req(path: string, opts: RequestInit = {}) {
   if (opts.body && typeof opts.body === "string" && !headers["Content-Type"]) {
     headers["Content-Type"] = "application/json";
   }
-  const res = await fetch(`${API_URL}${path}`, { ...opts, headers }).catch(() => {
+  const res = await fetch(`${API_URL}${path}`, { ...opts, headers, cache: "no-store", redirect: "error" }).catch(() => {
     if (opts.signal?.aborted) throw new DOMException("Cancelled", "AbortError");
     throw new Error("Connection unavailable. Check your network and try again.");
   });

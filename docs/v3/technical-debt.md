@@ -4,6 +4,9 @@ See [audit](repository-audit.md) for Phase 0 evidence and [ADR 0004](decisions/0
 
 | Priority | Debt | Owner phase | Completion evidence |
 |---|---|---|---|
+| High | Private offline storage, deletion, stale identities and synchronization remain unresolved. No offline speech authority | 11, 14 | Approved design, owner isolation, expiry, conflicts, deletion and exact intent tests before enabling |
+| High | Physical install, eviction, reconnect, assistive technology, real playback and interrupted provider operations | 10, 11, 17 | Complete [device protocol](phase11-manual.md) and review evidence |
+| Medium | Fresh disposable SQLite Alembic upgrade fails at approved_messages.session_id DROP NOT NULL | 13 | Exercise dialect-compatible migration and PostgreSQL upgrade independently of create_all |
 | Resolved in 5A | Legacy demo now takes validated JSON, defaults to local rules and separates request cloud permission from saved-context permission | Gate A | Transport-spy tests and real browser local demo passed; no external provider invoked |
 | Resolved in 5A; measurement pending | Approved-only bounded context, explicit use toggle, cloud-context permission and correction forget controls implemented | 5A / Gate B | Regression/isolation checks passed; target-speaker contextual ASR benefit remains unmeasured |
 | Resolved in 5A; manual accessibility pending | Real vocabulary state and calibration/correction controls replace fabricated acoustic claims and nonfunctional switches | Gate A / Gate C | Browser verification passed; physical-device/screen-reader validation remains |

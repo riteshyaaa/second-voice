@@ -4,6 +4,8 @@ import { isProtectedRoute, isPublicRoute } from "../lib/auth";
 describe("route access", () => {
   it("treats landing and auth pages as public", () => {
     expect(isPublicRoute("/")).toBe(true);
+    expect(isPublicRoute("/write")).toBe(true);
+    expect(isProtectedRoute("/write/private")).toBe(true);
     expect(isPublicRoute("/login")).toBe(true);
     expect(isPublicRoute("/register")).toBe(true);
   });

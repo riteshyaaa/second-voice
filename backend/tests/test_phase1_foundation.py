@@ -65,6 +65,7 @@ def test_confirmation_rolls_back_message_and_status_when_event_fails():
 def test_error_envelope_auth_validation_and_request_correlation():
     unauth = client.get("/api/v1/auth/me")
     assert unauth.status_code == 401
+    assert unauth.headers["Cache-Control"] == "no-store"
     assert unauth.json()["error"]["code"] == "AUTHENTICATION_REQUIRED"
     assert unauth.json()["error"]["request_id"] == unauth.headers["X-Request-Id"]
     assert unauth.headers["X-Trace-Id"] == unauth.headers["X-Request-Id"]

@@ -1,5 +1,7 @@
 # Current architecture: observed v3 Phase 0 baseline
 
+**Phase 11 addition, 2026-12-12.** Production Next registers a root worker. The public /write route bypasses authenticated layouts and uses only public phrases and in-memory text. Its credential-free health probe cannot authorize account functions. FastAPI responses use no-store. [Mode matrix and storage inventory](phase11-results.md) distinguish browser writing, backend inference and cloud access.
+
 This is an inventory of present code, not a target design. The table records the initial audit; the Phase 0 corrective update below supersedes its pending Docker/browser statements. See [system design](system-design.md) and [repository audit](repository-audit.md).
 
 **2026-12-04 package and deployment update:** The current frontend is Next **16.5.0** with React 18.3.1 and direct PostCSS 8.5.34; backend and optional inference now use FastAPI **0.165.1** / Starlette **1.10.0** in separate dependency environments. The default Compose stack includes DB, backend and frontend; the Torch/CLARIS inference sidecar is opt-in under the `research` profile due unresolved advisories and model/license checks. Backend startup also checks for non-consented retained audio references and fails closed on a restored legacy database. The table below records the older audit versions; current validation is in [baseline](baseline-evaluation.md).

@@ -2,13 +2,11 @@
 import RequireAuth from "@/components/RequireAuth";
 import Guide from "@/components/Guide";
 import { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
 import { api, setToken } from "@/lib/api";
 import { COMMUNICATION_LANGUAGES } from "@/lib/language";
 import { applyDisplay, useLayoutChoices, type Preferences } from "@/lib/display";
 
 export default function Settings() {
-  const router = useRouter();
   const guide = useRef<HTMLDialogElement>(null);
   const [prefs, setPrefs] = useState<Preferences>({});
   const [ready, setReady] = useState(false);
@@ -221,9 +219,8 @@ export default function Settings() {
                 if (!confirm("Delete your account and all its data? This cannot be undone.")) return;
                 try {
                   await api.deleteData();
-                  sessionStorage.removeItem("sv_pending_audio");
                   setToken(null);
-                  router.push("/");
+                  window.location.replace("/");
                 } catch {
                   setPrivacy("Account deletion failed. Check your connection and retry.");
                 }

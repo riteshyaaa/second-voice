@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { api, loggedIn, setToken } from "@/lib/api";
 import { applyDisplay, useLayoutChoices } from "@/lib/display";
 import { stopSpeech } from "@/lib/playback";
@@ -19,9 +19,29 @@ const routes = [
 
 export default function Header() {
   const path = usePathname();
-  const router = useRouter();
   const [authed, setAuthed] = useState(false);
   useLayoutChoices();
+  useEffect(() => {
+    // Never resume a historical recording or restore a private DOM snapshot.
+    try { sessionStorage.removeItem("sv_pending_audio"); } catch {}
+    const hide = (event: PageTransitionEvent) => {
+      stopSpeech();
+      if (event.persisted) document.body.hidden = true;
+    };
+    const restore = (event: PageTransitionEvent) => {
+      if (event.persisted) window.location.reload();
+    };
+    if (process.env.NODE_ENV === "production" && "serviceWorker" in navigator)
+      void navigator.serviceWorker.register("/sw.js", {updateViaCache:"none"}).catch(() => {
+        // The writing page reports setup failure and offers recovery.
+      });
+    window.addEventListener("pagehide", hide);
+    window.addEventListener("pageshow", restore);
+    return () => {
+      window.removeEventListener("pagehide", hide);
+      window.removeEventListener("pageshow", restore);
+    };
+  }, []);
   useEffect(() => {
     setAuthed(loggedIn());
     const title =
@@ -68,6 +88,7 @@ export default function Header() {
         <Link href="/" className="brand text-primary font-bold text-xl">
           Second Voice
         </Link>
+        <a href="/write">Write offline</a>
         {authed ? (
           <>
             {links.slice(0, 3)}
@@ -79,7 +100,7 @@ export default function Header() {
                 <button
                   onClick={() => {
                     setToken(null);
-                    router.push("/");
+                    window.location.replace("/");
                   }}
                 >
                   Log out

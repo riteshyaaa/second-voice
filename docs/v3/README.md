@@ -1,5 +1,7 @@
 # Second Voice 3.0 documentation
 
+Phase 11 · [Offline capabilities, storage and evidence](phase11-results.md) · [Installation, recovery and device checks](phase11-manual.md) · [Scope](decisions/0018-phase11-offline.md)
+
 This directory is the persistent engineering framework. Historical `docs/` files remain evidence of earlier work; they are not automatically current. Code and fresh checks decide current status.
 
 ## Reading order

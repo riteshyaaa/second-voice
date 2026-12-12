@@ -48,6 +48,9 @@ async def trace(request, call_next):
     response = await call_next(request)
     response.headers["X-Trace-Id"] = trace_id
     response.headers["X-Request-Id"] = trace_id
+    # The API serves account-bound content. Only the separate frontend owns
+    # public offline assets. Health probes must also reflect current state.
+    response.headers["Cache-Control"] = "no-store"
     return response
 
 

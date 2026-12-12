@@ -1,5 +1,9 @@
 # Second Voice 3.0 build log
 
+## 2026-12-12 — Phase 11 public writing
+
+[ADR 0018](decisions/0018-phase11-offline.md) records both owner approvals. Added a standalone writing document, manifest, worker, installation guidance, no-store and account transition protections. Removed automatic legacy audio submission. Fixed CSP blocking first registration. [Tests and observations](phase11-results.md) cover browser loss, update waiting, quota failure simulation, authenticated cache inspection, 50 frontend tests, types, production build and 30 focused backend tests. Disposable SQLite migration failed on ALTER COLUMN. The app test initializer worked. Docker Linux unavailable. No new models, production rollout or Phase 12 work.
+
 ## 2026-12-06 — Phase 6 hardening and Phase 7 readiness assessment
 
 Inspected the dirty working tree and existing Phase 6 implementation, Phase 5B worker path, accepted roadmap, ADR 0010 and Phase 7 plan. Reused the original transcript, suggestion, correction, approved-message and confirmation records. Added nonconfirmable reconstruction processing/cancelled/superseded/failed states using the existing suggestion table, same-process cancellation of older owner/transcript tasks, disconnect-triggered provider-task cancellation, stale-result checks, and conditional confirmation/rejection transitions. Spark now caps request JSON at 32 KiB and streamed HTTP response at 32 KiB before parsing, validates nested output, limits concurrent calls per process and applies a total call timeout. A specific medication/emergency context discrepancy prompt was added. No schema, migration, product dependency, model, provider credential, paid API, training or Phase 7 code changed. ADR 0011 is a proposal for owner approval only.
