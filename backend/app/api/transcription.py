@@ -1,3 +1,4 @@
+from ..core import telemetry
 from fastapi import Body, APIRouter, Depends, HTTPException, Request, Query
 from typing import Annotated
 import asyncio
@@ -47,6 +48,7 @@ async def _do_transcribe(body: schemas.TranscribeIn, user: models.User, db: Sess
     result_data = await _recognize(data, mime, quality, body.language_hint,
                                    body.keywords, body.allow_external_processing, user, db)
     if not db.query(models.AudioAsset.id).filter_by(id=audio_id, consent_stored=True).with_for_update().first():
+        telemetry.observe("publication", "revoked", event=True)
         raise HTTPException(410, "Recording consent changed. Result discarded.")
     t = models.Transcript(audio_id=audio_id, **result_data["transcript"])
     db.add(t)
@@ -56,6 +58,7 @@ async def _do_transcribe(body: schemas.TranscribeIn, user: models.User, db: Sess
             "rerecord_suggested": (quality or {}).get("rerecord_suggested", False)}
 
 
+@telemetry.timed("transcribe")
 async def _recognize(data: bytes, mime: str, quality: dict | None, language_hint: str,
                      keywords: list[str], allow_external_processing: bool,
                      user: models.User, db: Session) -> dict:
@@ -144,6 +147,7 @@ async def transcribe_compare(body: schemas.CompareIn, request: Request, user: mo
         raise HTTPException(status_code=status, detail={"code": exc.code, "message": exc.message,
                                                        "retryable": exc.retryable}) from exc
     if not db.query(models.AudioAsset.id).filter_by(id=body.audio_id, consent_stored=True).with_for_update().first():
+        telemetry.observe("publication", "revoked", event=True)
         raise HTTPException(410, "Recording consent changed. Result discarded.")
     out["uncertainty"] = uncertainty_service.summarize(out["primary"], out["comparison"], quality)
     return out

@@ -47,6 +47,8 @@ def current_user(
 
         def fence(session):
             if coordination.lookup(session, key, True, deleting) != owner:
+                from .telemetry import observe
+                observe("auth", "revoked", event=True)
                 raise HTTPException(401, "Session revoked")
 
         event.listen(db, "before_commit", fence)

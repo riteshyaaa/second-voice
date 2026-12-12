@@ -1,4 +1,5 @@
 """Confirmed speech and fixed previews. No durable audio."""
+from ..core import telemetry
 import asyncio
 import base64
 import io
@@ -66,10 +67,12 @@ def authorize(db, uid, mid):
     if (not event or event.language != msg.language or event.binding != tts_service.binding(msg)
             or (msg.suggestion_id and not db.query(models.Suggestion).filter_by(
                 id=msg.suggestion_id, transcript_id=msg.transcript_id, status=msg.source).first())):
+        telemetry.observe("speech", "unconfirmed", event=True)
         raise HTTPException(409, {"code": "UNCONFIRMED", "message": "Review and confirm the message again."})
     return msg, event
 
 
+@telemetry.timed("speech")
 async def render(body, text, language):
     if not text.strip() or len(text) > 1000 or language not in tts_service.PREVIEW_LINES:
         raise HTTPException(422, "Choose English, Hindi or Hinglish and confirm 1–1000 characters.")
@@ -84,6 +87,7 @@ async def render(body, text, language):
     if device:
         if "<" in text or ">" in text:
             raise HTTPException(422, "Device speech cannot safely read markup. Show the written message.")
+        telemetry.observe("speech", "fallback")
         return dict(provider="browser-speechSynthesis", voice="", fallback=True, audio_url="")
     try:
         with io.BytesIO() as output:

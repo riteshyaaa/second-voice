@@ -1,4 +1,5 @@
 ﻿"""Operator-only Phase 15A registry views and recovery plans. No serving authority."""
+from ..core import telemetry
 import hashlib
 import json
 import os
@@ -71,6 +72,9 @@ def promotion_blockers(record: Record, *, consent_current: bool, evidence: str |
         reasons.append("incompatible")
     if not record.dataset or not record.training_config:
         reasons.append("incomplete_lineage")
+    telemetry.observe("promotion", "denied", event=True)
+    if "incompatible" in reasons:
+        telemetry.observe("promotion", "incompatible")
     return tuple(reasons)
 
 
@@ -97,6 +101,7 @@ def check_bundle(root: Path, expected: dict[str, str]) -> bool:
 def rollback_plan(requested: Record, root: Path, target: str) -> dict:
     """Select only the code-pinned version. Never load or change an ASR provider."""
     if target != TARGET or jobs._hash(BUNDLE) != BASELINE.sha256 or not check_bundle(root, BUNDLE):
+        telemetry.observe("integrity", "incompatible" if target != TARGET else "failed", event=True)
         return {"selected": None, "action": "manual_communication", "activated": False}
     return {"selected": BASELINE.model_dump(), "action": "retain" if requested == BASELINE else "fallback",
             "activated": False}
@@ -143,6 +148,7 @@ def private_version(db: Session, owner: int, version: int) -> Record:
         evidence=jobs._hash(row.evaluation) if row.evaluation else None)
 
 
+@telemetry.timed("reconciliation")
 def inventory(db: Session, owner: int) -> dict[str, int]:
     """Advisory counts only, including residual files after account deletion."""
     if owner <= 0:
@@ -185,4 +191,6 @@ def inventory(db: Session, owner: int) -> dict[str, int]:
                 state = "invalid"
         counts[state] += 1
     counts["missing"] = sum(r.status not in ("revoked", "deleted") for r in expected.values())
+    if any(n for key, n in counts.items() if key != "verified"):
+        telemetry.observe("reconciliation", "review", event=True)
     return dict(counts)

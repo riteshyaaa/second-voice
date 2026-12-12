@@ -188,16 +188,8 @@ Updated: 2026-12-12. Status vocabulary: NOT STARTED, IN PROGRESS, IMPLEMENTED, V
 
 ### Phase 16 — SRE
 
-- **Priority:** M / high. **Dependencies:** 1, 7, 13. **Status:** NOT STARTED.
-- **Completed tasks:** None in v3; prior v2/CLARIS code may be reusable.
-- **Remaining tasks:** All v3 requirements and phase acceptance checks.
-- **Files created or modified:** None for implementation; the phase plan exists.
-- **Tests executed and actual results:** None for this phase.
-- **Benchmark results:** None for this phase.
-- **Known limitations:** Acceptance not evaluated.
-- **Blocking issues:** Prerequisites and external needs in linked phase plan are not yet revalidated.
-- **Next recommended action:** Start only after Phase 0 direction and relevant safety gates are addressed.
-- **Acceptance criteria status:** NOT EVALUATED. See [phases/phase-16-sre.md](phases/phase-16-sre.md).
+- **IN PROGRESS, 2026-12-12.** [ADR 0023](decisions/0023-phase16-observability.md) permits independent 16A engineering. Implemented protected local diagnostics, structured events and bounded metrics across API, PostgreSQL, streaming, isolated inference and offline lifecycle. Added dashboard, simulations and recovery instructions.
+- [Tests, file scope, measured overhead and failures](phase16-results.md). Original latency and capacity targets remain open. No pilot window. Full [16B acceptance](phases/phase-16-sre.md) retains 1, 7, 13 and applicable 15B evidence. Gates B and C remain open. Phase 17 has not started.
 
 ### Phase 17 — QA
 

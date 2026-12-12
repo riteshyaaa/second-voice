@@ -1,5 +1,6 @@
 """PostgreSQL-only authority. Never change backend in response to failure."""
 import hashlib
+from .telemetry import observe
 import secrets
 from contextlib import contextmanager
 
@@ -20,6 +21,7 @@ def transaction():
         with pool.begin() as conn:
             yield conn
     except SQLAlchemyError:
+        observe("coordination", "unavailable", event=True)
         raise HTTPException(503, "Authorization unavailable. Please retry.") from None
 
 
@@ -37,6 +39,7 @@ def reserve(scope: str, owner: int | None, binding: str | None, seconds: int,
         total, own = conn.execute(text("""SELECT count(*), count(*) FILTER (WHERE owner=:owner)
             FROM sv_coord WHERE scope=:scope"""), args).one()
         if total >= limit or (per_owner and own >= per_owner):
+            observe("overload", "busy", event=True)
             raise HTTPException(429, "Busy. Wait before retrying or use the communication board.")
         conn.execute(text("""INSERT INTO sv_coord(scope,token,owner,binding,expires)
             VALUES (:scope,:token,:owner,:binding,clock_timestamp()+:seconds * interval '1 second')"""), args)
@@ -80,6 +83,7 @@ def redeem(token: str, sid: int):
 
 def stream_valid(conn, key: str, uid: int, tag: str, token: str, renew: bool = False) -> bool:
     if lookup(conn, key, True) != (uid, tag):
+        observe("auth", "revoked", event=True)
         return False
     query = ("UPDATE sv_coord SET expires=clock_timestamp()+interval '12 seconds'" if renew
              else "SELECT token FROM sv_coord")
@@ -88,8 +92,11 @@ def stream_valid(conn, key: str, uid: int, tag: str, token: str, renew: bool = F
     if renew:
         conn.execute(text("""UPDATE sv_coord SET expires=clock_timestamp()+interval '12 seconds'
             WHERE scope='recording' AND token=:token AND expires>clock_timestamp()"""), dict(token=token))
-    return bool(conn.scalar(text(query + (" RETURNING token" if renew else " FOR SHARE")),
+    valid = bool(conn.scalar(text(query + (" RETURNING token" if renew else " FOR SHARE")),
                             dict(token=token, uid=uid, key=key)))
+    if not valid:
+        observe("lease", "expired", event=True)
+    return valid
 
 
 def begin_deletion(db, uid: int, tag: str):

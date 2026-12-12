@@ -324,6 +324,8 @@ async def suggest(transcript: str, vocab_map: dict[str, str], history: list[str]
         return out, ProviderStatus("dev-fallback", "rules-v1.2", False, "Provider unavailable")
     problems = violates_guards(transcript, spark.proposed_text or transcript, vocab_map)
     if problems or not (spark.proposed_text or "").strip():
+        from ..core.telemetry import observe
+        observe("reconstruct", "rejected", event=True)
         # REJECT the model output — return abstention, keep transcript.
         out = _out(transcript, transcript,
                    "The AI suggestion was rejected because it could change your meaning: " + "; ".join(problems or ["empty output"]),

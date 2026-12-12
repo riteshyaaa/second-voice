@@ -1,5 +1,11 @@
 name: secondvoice-phase13
+x-logs: &logs
+  driver: local
+  options:
+    max-size: "5m"
+    max-file: "2"
 x-api: &api
+  logging: *logs
   image: secondvoice-backend:latest
   build:
     context: .
@@ -10,6 +16,7 @@ x-api: &api
     CORS_ORIGINS: http://localhost:13000
     PRIMARY_ASR_PROVIDER: ${SV13_PROVIDER:-meta-asr}
     LOCAL_ASR_MODEL: ${SV13_MODEL:-}
+    SV_OPS_KEY: ${SV_OPS_KEY:-}
     STORAGE_DIR: /data/audio
   volumes:
     - private:/data/audio
@@ -55,6 +62,7 @@ services:
     <<: *api
     ports: ["127.0.0.1:18001:8000"]
   asr:
+    logging: *logs
     profiles: ["local-asr"]
     image: secondvoice-phase13-asr:local
     build:

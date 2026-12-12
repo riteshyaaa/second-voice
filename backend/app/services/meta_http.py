@@ -4,9 +4,8 @@ Retry policy: transport errors, 429 and 5xx are retried
 (settings.META_RETRIES extra attempts, linear backoff). Other 4xx are
 returned immediately — retrying them can never succeed and, for ASR, a
 retry would double-charge audio that the server already rejected.
-Every attempt is logged (label/model/attempt/duration/status) so latency
-and cost (attempts x tokens) are auditable from logs; the Meta API returns
-no cost figures, so none are invented.
+Count attempt duration and outcome without model strings or payloads.
+Provider cost remains unknown.
 """
 import asyncio
 import time
@@ -14,7 +13,7 @@ import time
 import httpx
 
 from ..core.config import settings
-from ..core.logging import log
+from ..core.telemetry import observe
 
 RETRYABLE_STATUS = {408, 429, *range(500, 600)}
 
@@ -76,5 +75,5 @@ class MetaResponseTooLarge(ValueError):
 
 
 def _observe(label: str, model: str, attempt: int, start: float, status, retrying: bool) -> None:
-    log.info("meta_call label=%s model=%s attempt=%d duration_ms=%d status=%s retrying=%s",
-             label, model, attempt, int((time.perf_counter() - start) * 1000), status, retrying)
+    ok = isinstance(status, int) and 200 <= status < 300
+    observe("meta", "ok" if ok else "failed", time.perf_counter()-start, event=True)

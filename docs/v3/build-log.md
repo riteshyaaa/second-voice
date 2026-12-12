@@ -196,3 +196,7 @@ Inspected the modified checkout and recorded [findings](phase10-findings.md) and
 ## Phase 15A | 2026-12-12
 
 Added [ADR 0022](decisions/0022-phase15-engineering.md), Python registry views, synthetic experiment reports, Phase 5B write protection and offline recovery tests. [Results](phase15-results.md) and [runbook](phase15-runbook.md). No migration, training, communication change or release. 15B blocked.
+
+## 2026-12-12 | Phase 16A
+
+Recorded [ADR 0023](decisions/0023-phase16-observability.md). Instrumented API, coordination, worker and offline lifecycle. Exercised disposable PostgreSQL and Linux worker faults, real fixtures and synthetic alerts. Found WebSocket path logging in Uvicorn, a scheduler fixture incompatibility and a reused stream deadline clock. Suppressed paths, decoupled scheduler observation from provider internals and separated clocks. [Report](phase16-results.md) retains failed probes, measured overhead and remaining 16B work. No Phase 17 work or deployment.

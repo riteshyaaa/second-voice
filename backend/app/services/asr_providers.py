@@ -331,6 +331,7 @@ class LocalWhisperProvider(ASRProvider):
         language = {"auto": None, "en": "en", "hi": "hi", "hinglish": None}[language_hint]
         prompt = " ".join(keywords[:20]) if keywords else None
 
+        from ..core import telemetry
         def _run():
             import array
             import wave
@@ -342,10 +343,15 @@ class LocalWhisperProvider(ASRProvider):
             try:
                 if self._model is None:
                     started = time.perf_counter()
-                    self._model = fw.WhisperModel(self.model_id, device=settings.LOCAL_ASR_DEVICE,
-                                                  compute_type=settings.LOCAL_ASR_COMPUTE,
-                                                  num_workers=1, local_files_only=True)
+                    try:
+                        self._model = fw.WhisperModel(self.model_id, device=settings.LOCAL_ASR_DEVICE,
+                                                      compute_type=settings.LOCAL_ASR_COMPUTE,
+                                                      num_workers=1, local_files_only=True)
+                    except Exception:
+                        telemetry.observe("load", "failed", time.perf_counter()-started, event=True)
+                        raise
                     self.model_load_latency_s = time.perf_counter() - started
+                    telemetry.observe('load', 'ok', self.model_load_latency_s, event=True)
                 if self._artifact_hash is None and (Path(self.model_id) / "model.bin").is_file():
                     digest = hashlib.sha256()
                     with (Path(self.model_id) / "model.bin").open("rb") as artifact:
@@ -359,11 +365,20 @@ class LocalWhisperProvider(ASRProvider):
                     frames = w.readframes(w.getnframes())
                 samples = array.array("h", frames)
                 audio = np.asarray(samples, dtype=np.float32) / 32768.0
-                segments, info = self._model.transcribe(audio, language=language,
-                                                         initial_prompt=prompt, vad_filter=False,
-                                                         word_timestamps=True, task="transcribe",
-                                                         temperature=0.0, beam_size=5)
-                collected = list(segments)
+                begin = time.perf_counter()
+                outcome = "failed"
+                try:
+                    segments, info = self._model.transcribe(audio, language=language,
+                                                             initial_prompt=prompt, vad_filter=False,
+                                                             word_timestamps=True, task="transcribe",
+                                                             temperature=0.0, beam_size=5)
+                    collected = list(segments)
+                    outcome = "ok"
+                finally:
+                    elapsed = time.perf_counter()-begin
+                    telemetry.observe("native", outcome, elapsed, event=True)
+                    if len(audio) and outcome == "ok":
+                        telemetry.observe("rtf", "ok", elapsed*16000/len(audio))
                 words = [{"word": word.word, "start": word.start, "end": word.end}
                          for seg in collected for word in (getattr(seg, "words", None) or [])]
                 log_probs = [seg.avg_logprob for seg in collected if getattr(seg, "avg_logprob", None) is not None]

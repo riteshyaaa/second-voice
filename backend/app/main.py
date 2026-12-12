@@ -1,5 +1,10 @@
-"""Second Voice API — assistive communication, evidence-first, confirm-before-speak."""
+"""Second Voice API â€” assistive communication, evidence-first, confirm-before-speak."""
 import asyncio
+import hmac
+import os
+import time
+from fastapi import Request, HTTPException as Denied
+from .core import telemetry as t
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -50,7 +55,35 @@ if cfg.APP_ENV == "production" or cfg.TRUSTED_HOSTS:
 
 @app.middleware("http")
 async def trace(request, call_next):
-    trace_id = new_trace()
+    start = time.perf_counter()
+    token = t.trace.set(new_trace())
+    status = 500
+    try:
+        response = await handle(request, call_next)
+        status = response.status_code
+        return response
+    except asyncio.CancelledError:
+        status = 499
+        raise
+    finally:
+        elapsed = time.perf_counter()-start
+        route = getattr(request.scope.get("route"), "name", "")
+        outcome = f"{status//100}xx"
+        if route not in {"healthz", "readyz", "livez", "diagnostics"}:
+            t.observe("http", outcome, elapsed)
+        t.observe(route if route in t.operations else "unknown", outcome, elapsed,
+                  event=route not in {"healthz", "readyz", "diagnostics", "livez"} or status >= 400)
+        if status in (401, 403):
+            t.observe("auth", "unauthorized" if status == 401 else "forbidden")
+        if status == 429:
+            t.observe("rate", "limited")
+        if status == 499:
+            t.observe("http", "interrupted")
+        t.trace.reset(token)
+
+
+async def handle(request, call_next):
+    trace_id = t.trace.get()
     request.state.request_id = trace_id
     origins = request.headers.getlist("origin")
     allowed = [o.strip() for o in cfg.CORS_ORIGINS.split(",")]
@@ -71,9 +104,8 @@ async def trace(request, call_next):
             response = error_response(request, 503, "AUTH_UNAVAILABLE", "Please retry.")
         else:
             if active is None:
+                t.observe("auth", "revoked", event=True)
                 response = error_response(request, 401, "SESSION_REVOKED", "Sign in again.")
-    if route in {"login", "register", "logout", "export_all", "delete_all", "patch_prefs"}:
-        log.info("audit action=%s status=%d request=%s", route, response.status_code, trace_id)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "no-referrer"
@@ -98,7 +130,7 @@ def startup():
     if purged:
         log.info("Expired consented recordings removed: %s", purged)
     if cfg.JWT_SECRET == "dev-only-secret-change-me-32-chars-minimum":
-        log.warning("JWT_SECRET is the dev default — set a real secret before any shared deployment")
+        log.warning("JWT_SECRET is the dev default â€” set a real secret before any shared deployment")
     log.info("api_started meta_configured=%s restoration_enabled=%s", bool(cfg.META_API_KEY), cfg.RESTORATION_ENABLED)
 
 
@@ -163,12 +195,12 @@ async def healthz():
             "asr_live": bool(readiness["model_ready"]),
             "asr_configured": readiness["configured"],
             "asr_model_ready": readiness["model_ready"],
-            "asr_inference_successes_since_start": health.get("inference_successes_since_start", 0),
             "asr_circuit_open": health.get("circuit_open", False),
-            "asr_detail": readiness["detail"], "tts_provider": cfg.TTS_PROVIDER}
+            "tts_provider": cfg.TTS_PROVIDER}
 
 
 @app.get("/readyz")
+@t.timed("database")
 def readyz():
     from sqlalchemy import text
 
@@ -186,3 +218,31 @@ for r in (adaptation.router, calibration.router, auth.router, sessions.router, t
           languages.router, memory.router, feedback.router, speech.router, settings.router,
           evaluation.router, cards.router, restoration.router, streaming.router):
     app.include_router(r)
+
+
+@app.get("/livez")
+def livez():
+    return {"live": True}
+
+
+@app.get("/ops", include_in_schema=False)
+async def diagnostics(request: Request):
+    secret = os.getenv("SV_OPS_KEY", "")
+    if len(secret) < 32 or not hmac.compare_digest(
+            request.headers.get("authorization", "").encode(), ("Bearer "+secret).encode()):
+        raise Denied(403)
+    try:
+        await asyncio.to_thread(readyz)
+        database = True
+    except Denied:
+        database = False
+    worker = None
+    if coordination.shared and cfg.PRIMARY_ASR_PROVIDER == "local-whisper":
+        from .services.asr_socket import diagnostics as worker_status
+        worker = await worker_status()
+    from .services.asr_orchestration import provider_health
+    health = provider_health().get(cfg.PRIMARY_ASR_PROVIDER, {})
+    return {"api": t.snapshot(), "database": database, "worker": worker,
+            "asr_inference_successes_since_start": health.get("inference_successes_since_start", 0),
+            "degraded": not database or health.get("circuit_open", False) or (worker is not None and
+                (not worker.get("verified") or worker.get("saturated")))}

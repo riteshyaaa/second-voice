@@ -20,7 +20,25 @@ def _engine():
         path = url.replace("sqlite:///", "")
         if path and path != ":memory:":
             os.makedirs(os.path.dirname(os.path.abspath(path)) or ".", exist_ok=True)
-    return create_engine(url, hide_parameters=True, **kwargs)
+    from sqlalchemy import event
+    import time
+    from .telemetry import observe
+
+    db = create_engine(url, hide_parameters=True, **kwargs)
+
+    @event.listens_for(db, "before_cursor_execute")
+    def before(conn, cursor, statement, parameters, context, many):
+        context.sv_begin = time.perf_counter()
+
+    @event.listens_for(db, "after_cursor_execute")
+    def after(conn, cursor, statement, parameters, context, many):
+        observe("query", "ok", time.perf_counter()-context.sv_begin)
+
+    @event.listens_for(db, "handle_error")
+    def error(context):
+        observe("query", "unavailable" if context.is_disconnect else "failed", event=True)
+
+    return db
 
 
 engine = _engine()

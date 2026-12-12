@@ -1,4 +1,5 @@
 """Audio validation + private storage with retention metadata."""
+from ..core import telemetry
 import os
 import hashlib
 import time
@@ -374,6 +375,7 @@ def resample_linear(pcm: bytes, src_rate: int, dst_rate: int = 16000) -> bytes:
     return out.tobytes()
 
 
+@telemetry.timed("audio")
 async def normalize_async(data: bytes, mime: str) -> bytes:
     """Run bounded normalization without blocking the API event loop."""
     import asyncio

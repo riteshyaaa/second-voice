@@ -53,3 +53,7 @@ The shared layout uses semantic Tailwind colors, local system font fallbacks, sk
 ## Phase 15A | 2026-12-12
 
 The offline Python [lifecycle tool](phase15-runbook.md) reads a code-pinned CT2 bundle or owner-filtered adaptation rows and files. Synthetic reports stay separate from private storage. No API, worker, runtime selector, DB schema, training or speech changes. The distributed worker still checks model.bin at startup. Offline checks cover the three companion files too. Private publication uses exclusive staging and atomic hard links. Uncertain commits leave files for review.
+
+## Local observability | 2026-12-12
+
+[Monitoring architecture](monitoring-architecture.md) extends existing request IDs, PostgreSQL coordination and isolated CPU worker with bounded process aggregates, a ticket-scoped join, protected /ops and a terminal dashboard. /livez separates process availability from DB readiness. The public provider hints remain for offline clients. Detailed counters require operator access. No telemetry tables, training, promotion or production collector. See [operating limits](phase16-results.md).

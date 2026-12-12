@@ -112,3 +112,7 @@ Each linked phase file specifies objective, tasks/subtasks, recommended technolo
 ## Phase 12A exception · 2026-12-12
 
 [ADR 0019](decisions/0019-phase12a-boards.md) permits the independent board subset only. The original 10, 11 and 14 dependencies still govern full Phase 12. Private sharing requires separate approval. Phase 13 entry remains independent.
+
+## Phase 16A dependency adjustment | 2026-12-12
+
+[ADR 0023](decisions/0023-phase16-observability.md) adds an independent 16A path from Phase 1, functional 7A, focused 13 distributed engineering and 15A offline infrastructure. The original graph and table continue to govern full acceptance. 16B requires representative production and empirical monitoring, including applicable 15B evidence. [Local results](phase16-results.md) grant no Phase 17 or release authorization.

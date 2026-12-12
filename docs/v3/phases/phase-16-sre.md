@@ -1,6 +1,6 @@
 ﻿# Phase 16 — Observability/SRE
 
-**Priority/class:** M / high. **Prerequisites/dependencies:** 1, 7, 13. **Status:** NOT STARTED.
+**Priority/class:** M / high. **Prerequisites/dependencies:** 1, 7, 13. **Status:** IN PROGRESS under [ADR 0023](../decisions/0023-phase16-observability.md).
 
 ## Objective and technical requirements
 
@@ -33,6 +33,10 @@ Privacy-safe metrics, readiness, runbooks, measured SLO. The detailed acceptance
 
 ## Actual implementation findings
 
-No v3 implementation work has begun. Existing components listed above are reusable but do not satisfy v3 acceptance criteria by themselves.
+### 16A | Independent instrumentation, 2026-12-12
 
-**Changed implementation files:** none for v3 Phase 16. **Database changes:** none. **Phase-specific tests and benchmarks:** pending unless recorded in ../baseline-evaluation.md. Replace this section with actual dated files, test commands/results, measurements, security/accessibility checks and unresolved issues as work progresses.
+Local engineering implemented on Phase 1, functional 7A, focused 13 and offline 15A. Verify bounded events and histograms, authorization and redaction, cold health without inference, cross-replica joins, real worker resource and queue measurements, logical cancellation, faults, recovery and local alert simulations. See [results and changed files](../phase16-results.md), [architecture](../monitoring-architecture.md), [runbook](../observability-local.md) and [reference](../metrics-alerts.md). No schema changes. No new collector. No frontend controls changed.
+
+### 16B | Production and empirical evidence, pending
+
+Keep all original dependencies and requirements above. Require representative availability, latency, load, shutdown and recovery evidence, independently controlled monitoring and retention, live provider cost and operational evaluation, applicable GPU and model monitoring, and original Phase 7, 13 and 15B obligations. Production and clinical claims remain blocked. This adjustment does not open Phase 17.

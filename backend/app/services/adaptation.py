@@ -421,13 +421,16 @@ def dispatch_once() -> None:
     if not shared or settings.APP_ENV == "production":
         return
     with SessionLocal() as db:
-        db.execute(text("""UPDATE adaptation_jobs SET
+        lost = db.execute(text("""UPDATE adaptation_jobs SET
             status=CASE WHEN attempt>=3 OR lease_until IS NULL THEN 'interrupted' ELSE 'queued' END,
             dispatch_at=clock_timestamp()+(attempt*attempt+random())*interval '1 second',
             completed_at=CASE WHEN attempt>=3 OR lease_until IS NULL THEN clock_timestamp() END,
             error_code='LEASE_LOST', lease_until=NULL
             WHERE status='running' AND (lease_until IS NULL OR lease_until<=clock_timestamp())"""))
         db.commit()
+        if lost.rowcount > 0:
+            from ..core.telemetry import observe
+            observe("job", "expired", event=True)
         job_id = db.scalar(text("""SELECT id FROM adaptation_jobs WHERE status='queued'
             AND dispatch_at<=clock_timestamp() ORDER BY dispatch_at,id LIMIT 1"""))
     if job_id:
@@ -585,6 +588,8 @@ def run_job(job_id: int) -> None:
                 {"status": "completed_test_only", "step": config.steps, "artifact_id": model.id,
                  "completed_at": _now()}, synchronize_session=False)
             if not changed:
+                from ..core.telemetry import observe
+                observe("publication", "stale", event=True)
                 db.rollback()
                 _private_file(job.user_id, key).unlink(missing_ok=True)
                 return

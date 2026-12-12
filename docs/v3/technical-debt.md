@@ -87,3 +87,7 @@ Retain the Phase 13 SQLite Alembic issue above. No persistence migration in 12A.
 ## Phase 15A | 2026-12-12
 
 15A reduces the historical Phase 5 registry gap. 5B is implemented. Track hard-link support and crash durability per storage volume, fleet-wide orphan discovery, deletion/restore reconciliation, interrupted publication and stale-worker races across replicas. Inventory is bounded, advisory and per owner. Require private operator access and quiescence. Add independent provenance, approval and runtime attestation, production degradation monitoring, cost/load data and live rollback proof before lifecycle acceptance. [Limits](phase15-results.md).
+
+## Phase 16A residual risk | 2026-12-12
+
+High before pilot. Process restarts lose counters. CLI polling misses short outages and offline startup failures need log review. Establish authenticated fleet aggregation, independent alert delivery, tested expiry and deletion, dependency health across provider modes, controlled overhead experiments, representative queue fairness and capacity, client playback and communication outcome denominators. Observe cost, real model drift and GPU utilization where applicable. Review [failed timing checks](phase16-results.md) before load work. No historical backup decision changes.

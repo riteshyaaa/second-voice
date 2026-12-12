@@ -89,3 +89,7 @@ A session-keyed client component separates capture, pending work, approval versi
 ## Phase 15A | 2026-12-12
 
 [ADR 0022](decisions/0022-phase15-engineering.md) keeps lifecycle planning outside serving. The database owns job and consent state. Files are untrusted until reconciled. Only synthetic fixture reports are written by the experiment command. A local hash establishes consistency, never authorization. Retain the server confirmation gate, lease fencing, separate processing permission and existing baseline.
+
+## Local observability | 2026-12-12
+
+[Monitoring architecture](monitoring-architecture.md) extends existing request IDs, PostgreSQL coordination and isolated CPU worker with bounded process aggregates, a ticket-scoped join, protected /ops and a terminal dashboard. /livez separates process availability from DB readiness. The public provider hints remain for offline clients. Detailed counters require operator access. No telemetry tables, training, promotion or production collector. See [operating limits](phase16-results.md).

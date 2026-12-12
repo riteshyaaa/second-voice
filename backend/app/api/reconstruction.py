@@ -102,6 +102,9 @@ async def reconstruct(body: schemas.ReconstructIn, request: Request,
             db.commit()
             raise HTTPException(status_code=409, detail={"code": "STALE_RECONSTRUCTION"})
         out, status = provider.result()
+        if status.name == "dev-fallback":
+            from ..core.telemetry import observe
+            observe("reconstruct", "fallback", event=True)
     except asyncio.CancelledError:
         provider.cancel()
         await asyncio.gather(provider, return_exceptions=True)

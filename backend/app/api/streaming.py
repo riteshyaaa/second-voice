@@ -6,6 +6,8 @@ import io
 import json
 import secrets
 import time
+from ..core import telemetry as t
+from ..core.logging import new_trace
 import wave
 
 from fastapi import APIRouter, Depends, HTTPException, Request, WebSocket, WebSocketDisconnect
@@ -48,7 +50,10 @@ def stream_ticket(request: Request, session_id: int, user: models.User = Depends
         models.CommSession.id == session_id, models.CommSession.user_id == user.id).first()
     if not owned:
         raise HTTPException(status_code=404, detail="Session not found")
-    return {"ticket": issue_ticket(request.state.session_key, session_id), "expires_in_s": 60, "protocol": 1}
+    ticket = issue_ticket(request.state.session_key, session_id)
+    t.link(ticket)
+    t.observe("ticket", event=True)
+    return {"ticket": ticket, "expires_in_s": 60, "protocol": 1}
 
 
 def _message(raw: str) -> dict:
@@ -116,7 +121,8 @@ class StreamSession:
         self.closed = False
         self.lease = ""
         self.ingesting = False
-        self.started = time.monotonic()
+        self.first = True
+        self.finalizing = self.capture_started = self.started = time.monotonic()
         self.language = "auto"
         self.allow_external = False
         self.pause_tolerance = 4.0
@@ -137,6 +143,15 @@ class StreamSession:
         self.event_sequence += 1
         await self.ws.send_json({"v": 1, "type": kind, "session_id": self.id,
                                  "generation": self.generation, "event_seq": self.event_sequence, **fields})
+        now = time.monotonic()
+        if kind == "provisional_transcript" and self.first:
+            self.first = False
+            t.observe("provisional", "ok", now-self.capture_started, event=True)
+        elif kind == "final_transcript":
+            t.observe("final", "ok", now-self.finalizing, event=True)
+            t.observe("stream", "ok", now-self.capture_started)
+        elif kind in {"terminal_error", "recoverable_error", "cancelled"}:
+            t.observe("stream", "cancelled" if kind == "cancelled" else "failed", event=True)
 
     async def error(self, code: str, *, terminal: bool = False):
         await self.emit("terminal_error" if terminal else "recoverable_error", code=code,
@@ -171,6 +186,7 @@ class StreamSession:
                 await self.error("ASR_UNAVAILABLE")
             return
         if self.closed or self.state not in {"RECORDING", "PAUSED"} or revision != self.revision:
+            t.observe("publication", "stale", event=True)
             return
         new_segments, text = self.assembly.add(result, start / (RATE * 2), end / (RATE * 2), revision)
         if not text:
@@ -206,6 +222,7 @@ class StreamSession:
         if kind == "start":
             if self.state != "CONNECTING" or m.get("format") != "pcm_s16le" or m.get("sample_rate") != RATE:
                 raise ValueError("INVALID_START")
+            self.capture_started = time.monotonic()
             language = m.get("language", "auto")
             if language not in {"auto", "en", "hi", "hinglish"}:
                 raise ValueError("UNSUPPORTED_LANGUAGE")
@@ -274,6 +291,7 @@ class StreamSession:
         if kind == "finalize":
             if self.state not in {"RECORDING", "PAUSED"} or not self.pcm:
                 raise ValueError("INVALID_STATE")
+            self.finalizing = time.monotonic()
             if self.ingesting:
                 coord.release("recording", self.lease)
                 self.ingesting = False
@@ -310,6 +328,7 @@ class StreamSession:
                 result = await _recognize(data, "audio/wav", quality, self.language, [],
                                           self.allow_external, user, db)
                 if self.closed or revision != self.revision:
+                    t.observe("publication", "stale", event=True)
                     return
                 # Account/session revocation may have happened during provider work.
                 still_owned = db.query(models.CommSession.id).filter(
@@ -319,6 +338,7 @@ class StreamSession:
                 if not still_user or account_tag(still_user) != self.account or not still_owned or identity(self.key) is None:
                     raise ValueError("SESSION_UNAVAILABLE")
                 if coord.shared and not coord.stream_valid(db, self.key, self.user_id, self.account, self.lease):
+                    t.observe("publication", "stale", event=True)
                     raise ValueError("SESSION_UNAVAILABLE")
                 asset = models.AudioAsset(session_id=self.session_id, file_path="", mime="audio/wav",
                                           duration_s=quality["duration_s"], quality=quality, consent_stored=False)
@@ -353,6 +373,8 @@ class StreamSession:
 
 @router.websocket("/audio/sessions/{session_id}/stream")
 async def stream(ws: WebSocket, session_id: int):
+    t.trace.set(new_trace())
+    t.correlation.set("")
     origin = ws.headers.get("origin")
     allowed = {value.strip() for value in settings.CORS_ORIGINS.split(",")}
     if origin not in allowed or (settings.APP_ENV == "production" and ws.url.scheme != "wss"):
@@ -368,8 +390,11 @@ async def stream(ws: WebSocket, session_id: int):
         await ws.close(code=1013)
         return
     if decoded is None:
+        t.observe("auth", "unauthorized", event=True)
         await ws.close(code=1008)
         return
+    t.link(protocols[1][7:])
+    t.observe("coordination", event=True)
     user_id, tag, key = decoded
     with SessionLocal() as db:
         owned = db.query(models.CommSession.id).filter(
@@ -389,6 +414,7 @@ async def stream(ws: WebSocket, session_id: int):
     _active[user_id] = current
     try:
         await ws.accept(subprotocol="sv-stream-v1")
+        t.observe("websocket", "opened", event=True)
         heartbeat = idle = time.monotonic()
         await current.emit("session_ready", state=current.state, format="pcm_s16le", sample_rate=RATE,
                            max_audio_bytes=MAX_AUDIO, max_chunk_bytes=MAX_CHUNK,
@@ -407,6 +433,8 @@ async def stream(ws: WebSocket, session_id: int):
                     raise
                 idle = time.monotonic()
                 if frame["type"] == "websocket.disconnect":
+                    if current.state in {"RECORDING", "PAUSED", "FINALIZING"}:
+                        t.observe("stream", "interrupted", event=True)
                     break
                 raw = frame.get("text")
                 if not isinstance(raw, str):
@@ -423,6 +451,7 @@ async def stream(ws: WebSocket, session_id: int):
     except (WebSocketDisconnect, RuntimeError, HTTPException):
         pass
     finally:
+        t.observe("websocket", "closed", event=True)
         current.closed = True
         current.revision += 1
         current.pcm.clear()

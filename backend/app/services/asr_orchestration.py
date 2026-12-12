@@ -89,6 +89,9 @@ async def _run_provider(provider, data, mime, language_hint, keywords):
             raise
         except Exception as exc:
             failure = _failure(exc)
+            from ..core.telemetry import observe
+            observe("transcribe", {"ASR_TIMEOUT": "timeout", "ASR_BUSY": "busy"}.get(
+                failure.code, "rejected"), event=True)
             if failure.code not in {"ASR_UNSUPPORTED_LANGUAGE", "ASR_DECODE", "ASR_MODEL_UNAVAILABLE"}:
                 count, _ = _failures.get(name, (0, 0.0))
                 _failures[name] = (count + 1, time.monotonic() + settings.ASR_CIRCUIT_RESET_S)

@@ -61,7 +61,7 @@ async def test_local_readiness_missing_artifact():
     assert ready["configured"] and not ready["model_ready"]
     cap = provider.capabilities()
     assert cap.device == "cpu" and cap.word_timestamps and cap.log_probabilities
-    assert not cap.streaming and not cap.batch and not cap.n_best
+    assert not cap.streaming and cap.batch and cap.chunked_incremental_batch and not cap.n_best
     assert cap.model_artifact_bytes is None
     with pytest.raises(asr_providers.ASRFailure, match="model directory missing"):
         await provider.transcribe(b"bytes", "audio/wav")

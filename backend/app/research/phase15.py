@@ -1,4 +1,5 @@
 ﻿"""Offline synthetic experiments. No inference, uploads or private report import."""
+from ..core import telemetry
 import argparse
 import hashlib
 import json
@@ -89,6 +90,7 @@ def compare(pairs: list[Pair]) -> dict:
             "alerts": [k for k, v in delta.items() if v is None or v > 0]}
 
 
+@telemetry.timed("evaluation")
 def evaluate(exp: Experiment) -> dict:
     config = exp.model_dump(mode="json")
     dataset = jobs._hash([{k: v for k, v in p.items() if k not in ("baseline", "candidate")}
@@ -127,6 +129,7 @@ def fixture(seed: int) -> Experiment:
     return Experiment(seed=seed, pairs=tuple(pairs))
 
 
+@telemetry.timed("experiment")
 def track(exp: Experiment) -> dict:
     env = {"python": platform.python_version(), "os": platform.system(), "machine": platform.machine(),
            "packages": {k: version(k) for k in ("pydantic", "sqlalchemy", "fastapi")},
@@ -150,6 +153,7 @@ def track(exp: Experiment) -> dict:
 
 
 def main():
+    telemetry.service = "offline"
     parser = argparse.ArgumentParser()
     commands = parser.add_subparsers(dest="action", required=True)
     run = commands.add_parser("simulate")

@@ -108,3 +108,7 @@ The [criterion-by-criterion assessment](phase9-results.md) distinguishes enginee
 ## Phase 15A | 2026-12-12
 
 [ADR 0022](decisions/0022-phase15-engineering.md) separates offline 15A checks from 15B. Every evaluated model must be identifiable and reproducible, with reports linked to versions. Regression tests must prevent unsafe promotion. Require tested rollback, private speaker isolation and measurement for every optimization claim. Keep all [phase requirements](phases/phase-15-mlops.md), including performance and degradation tracking. Synthetic controls and offline fallback plans satisfy only their [engineering checks](phase15-results.md). All empirical and release gates, 50-session and latency targets stand.
+
+## Phase 16 evidence boundary | 2026-12-12
+
+Local 16A checks cover restricted telemetry, trace continuity, bounded cardinality, queue and cancellation accounting, synthetic alerts and fault recovery. See [evidence](phase16-results.md). They do not fulfill 16B, Gate B or Gate C. Preserve every original criterion, including pilot 99.9% availability, first provisional under one second, short final under three seconds and 50 concurrent active streaming sessions. A 2xx, native completion or device authorization cannot establish successful communication.
