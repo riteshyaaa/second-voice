@@ -41,3 +41,7 @@ This supersedes the baseline speech row. [ADR 0016](decisions/0016-phase9-speech
 ## Phase 10 client · 2026-12-12
 
 The shared layout uses semantic Tailwind colors, local system font fallbacks, skip navigation and a native settings dialog. No remote font stylesheet is required. The Header restores account display choices through preferences. Four validated browser layout values are separate from authentication and contain no messages. The workspace retains Recorder, LiveRecorder, review and playback services. Typed Show message is ephemeral component state. Explicit typed speech uses the authored endpoint with an exact response check. Board selection uses the existing card contract. Generated text still requires a bound approval. See [design](accessibility-guidelines.md) and [results](phase10-results.md).
+
+## Phase 12A · 2026-12-12
+
+[ADR 0019](decisions/0019-phase12a-boards.md) separates the static bilingual /write document from account /board. Native controls compose a local draft and explicitly display it. Existing cards and workspace favorites require separate review before POST /cards/{id}/speak. No partner or synchronization service. See the [boundary](security-threat-model.md#phase-12a-boundary-and-12b-prerequisites--2026-12-12).

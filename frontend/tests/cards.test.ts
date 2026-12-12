@@ -53,27 +53,19 @@ describe("cards api client", () => {
     expect(seen[1]).toContain("/api/v1/cards?favorites=true");
   });
 
-  it("tapToSpeak plays server audio for confirmed taps", async () => {
-    const played: string[] = [];
-    const r = await tapToSpeak(card({ id: 7 }), (u) => played.push(u));
-    expect(r).toEqual({ phrase: "I need water", fallback: false });
-    expect(played).toHaveLength(1);
-    expect(seen[0]).toContain("/api/v1/cards/7/speak");
-  });
-
-  it("tapToSpeak labels device fallback as fallback (confirmed text only)", async () => {
+  it("refuses legacy server audio and stale card words", async () => {
+    await expect(tapToSpeak(card())).rejects.toThrow("Card changed");
     vi.stubGlobal("fetch", async () => ({
-      ok: true, status: 200, text: async () => JSON.stringify({ audio_url: "", fallback: true, confirmed_text: "Server-confirmed words", confirmed_language: "en" }),
+      ok: true, status: 200, text: async () => JSON.stringify({audio_url:"", fallback:true, confirmed_text:"new", confirmed_language:"en"})
     }));
-    const r = await tapToSpeak(card({ id: 7 }), () => {});
-    expect(r.fallback).toBe(true);
-    expect(r.phrase).toBe("Server-confirmed words");
+    await expect(tapToSpeak(card())).rejects.toThrow("Card changed");
+    expect((await tapToSpeak(card({phrase:"new"}))).confirmed_text).toBe("new");
   });
 
   it("refuses browser speech when the server omits confirmed text", async () => {
     vi.stubGlobal("fetch", async () => ({
       ok: true, status: 200, text: async () => JSON.stringify({ audio_url: "", fallback: true }),
     }));
-    await expect(tapToSpeak(card(), () => {})).rejects.toThrow("confirmed text");
+    await expect(tapToSpeak(card())).rejects.toThrow("confirmed text");
   });
 });

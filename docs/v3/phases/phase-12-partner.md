@@ -1,6 +1,6 @@
 ﻿# Phase 12 — Board and partner mode
 
-**Priority/class:** M/O / medium. **Prerequisites/dependencies:** 10, 11, 14. **Status:** NOT STARTED.
+**Priority/class:** M/O / medium. **Prerequisites/dependencies:** 10, 11, 14. **Status:** IN PROGRESS. 12A engineering only. 12B blocked.
 
 ## Objective and technical requirements
 
@@ -33,6 +33,6 @@ No-ASR communication, confirmed-only revocable partner sharing. The detailed acc
 
 ## Actual implementation findings
 
-No v3 implementation work has begun. Existing components listed above are reusable but do not satisfy v3 acceptance criteria by themselves.
+2026-12-12. [ADR 0019](../decisions/0019-phase12a-boards.md) permits only independent board work. Selection now opens review. The original tap speech implementation remains behind explicit confirmation. [Results and files](../phase12a-results.md) cover no-ASR presentation, exact speech authorization, private separation and tests. No schema changes.
 
-**Changed implementation files:** none for v3 Phase 12. **Database changes:** none. **Phase-specific tests and benchmarks:** pending unless recorded in ../baseline-evaluation.md. Replace this section with actual dated files, test commands/results, measurements, security/accessibility checks and unresolved issues as work progresses.
+12B requires [security evidence](../security-threat-model.md), explicit approval and remaining prerequisites. Keep all original requirements above including organization, frequency, contextual option review, revocation and expiry. See [manual checks](../phase10-manual.md). Overall acceptance pending.

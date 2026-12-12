@@ -111,7 +111,7 @@ def test_interaction_endpoint_keys_and_isolation():
     assert client.get("/api/v1/evaluation/interaction").status_code in (401, 403)
     # second user's card tap (a confirmation + TTS event) must not leak into the first user
     cards = client.get("/api/v1/cards", headers=h2).json()
-    assert client.post(f"/api/v1/cards/{cards[0]['id']}/speak", headers=h2).status_code == 200
+    assert client.post(f"/api/v1/cards/{cards[0]['id']}/speak", headers=h2, json={k: cards[0][k] for k in ("phrase", "language")}).status_code == 200
     r2 = client.get("/api/v1/evaluation/interaction", headers=h2).json()
     assert r2["confirmed_messages"] >= 1
     assert r2["tts_requests"] >= 1 and r2["tts_success_rate"] == 1.0

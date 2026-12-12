@@ -138,6 +138,7 @@ function Session() {
   const [rate, setRate] = useState(1.0);
   const [voices, setVoices] = useState<string[]>([]);
   const [voice, setVoice] = useState("");
+  const [reviewFavorite, setReviewFavorite] = useState<Card | null>(null);
   const [favs, setFavs] = useState<Card[]>([]);
   const [favoritesError, setFavoritesError] = useState(false);
   const [displayName, setDisplayName] = useState("");
@@ -899,7 +900,8 @@ function Session() {
     }
   }
 
-  function tapFav(card: Card) {
+  function confirmFavorite(card: Card) {
+    setReviewFavorite(null);
     void playSpeech((signal) => tapToSpeak(card, signal), playback.report, { rate, volume, pitch });
   }
 
@@ -926,18 +928,25 @@ function Session() {
         {favoritesError
           ? "Favorites unavailable. Try opening the board."
           : favs.length
-            ? "Tap to confirm and speak the exact phrase. It is saved in history."
-            : "Add favorites on the board for one-tap speech here."}
+            ? "Choose a favorite to review. Confirming saves it in history."
+            : "Add favorites on the board for quick review here."}
       </p>
       {playback.state !== "Idle" && <p>Speech · {playback.status}</p>}
       {playback.busy && <button onClick={stopSpeech}>Stop phrase</button>}
       <div className="actions">
         {favs.map((c) => (
-          <button key={c.id} disabled={locked || playback.busy} onClick={() => tapFav(c)}>
-            Speak <span lang={c.language === "hi" ? "hi" : undefined}>{c.phrase}</span>
+          <button key={c.id} disabled={locked || playback.busy} aria-pressed={reviewFavorite?.id === c.id} onClick={() => setReviewFavorite(c)}>
+            Review <span lang={c.language === "hi" ? "hi" : undefined}>{c.phrase}</span>
           </button>
         ))}
       </div>
+    {reviewFavorite && <div className="stack">
+        <p className="whitespace-pre-wrap" lang={reviewFavorite.language === "hi" ? "hi" : undefined}>{reviewFavorite.phrase}</p>
+        <div className="actions">
+          <button disabled={locked || playback.busy} onClick={() => confirmFavorite(reviewFavorite)}>Confirm and speak favorite</button>
+          <button onClick={() => setReviewFavorite(null)}>Cancel favorite</button>
+        </div>
+      </div>}
     </section>
   );
 

@@ -74,8 +74,8 @@ def test_cross_user_speech_barrier():
 def test_card_speak_is_confirmed_not_bypassed():
     h = _user("safe-card@test.app")
     cards = client.get("/api/v1/cards", headers=h).json()
-    sp = client.post(f"/api/v1/cards/{cards[0]['id']}/speak", headers=h).json()
-    assert "audio_url" in sp  # tap minted confirmation; gate saw a confirmed row
+    sp = client.post(f"/api/v1/cards/{cards[0]['id']}/speak", headers=h, json={k: cards[0][k] for k in ("phrase", "language")}).json()
+    assert "audio_url" in sp  # explicit review minted confirmation; gate saw a confirmed row
 
 
 def test_audit_trail_complete_per_item():

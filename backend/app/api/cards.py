@@ -1,9 +1,7 @@
 """Visual communication cards + optional illustration seam (Phase 9).
 
-Every card tap speaks through the SAME confirmation workflow: tapping is
-an explicit user selection, so speak creates the ApprovedMessage +
-ConfirmationEvent, then delegates to the standard synthesis endpoint
-(the server-side gate still applies — no path speaks unconfirmed text).
+Selection is local. Explicit review of current wording and language creates
+an ApprovedMessage and ConfirmationEvent before standard device authorization.
 
 Illustrations: Muse Image request/response shapes could not be verified
 against official Meta API documentation (only third-party wrappers and
@@ -74,11 +72,13 @@ def list_cards(user: models.User = Depends(current_user), db: Session = Depends(
 
 @router.post("")
 def create_card(body: schemas.CardIn, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
+    if any(value is not None and not value.strip() for value in (body.label, body.phrase)):
+        raise HTTPException(422, "Label and phrase must contain text.")
     if body.category not in CATEGORIES:
         raise HTTPException(status_code=422, detail=f"category must be one of {sorted(CATEGORIES)}")
     c = models.CommCard(user_id=user.id, label=body.label.strip(), label_native=body.label_native,
                         language=body.language, emoji=body.emoji or "", category=body.category,
-                        phrase=body.phrase.strip())
+                        phrase=body.phrase)
     db.add(c)
     db.commit()
     db.refresh(c)
@@ -90,6 +90,8 @@ def edit_card(card_id: int, body: schemas.CardPatch, user: models.User = Depends
     c = db.query(models.CommCard).filter(models.CommCard.id == card_id, models.CommCard.user_id == user.id).first()
     if c is None:
         raise HTTPException(status_code=404, detail="Card not found")
+    if any(value is not None and not value.strip() for value in (body.label, body.phrase)):
+        raise HTTPException(422, "Label and phrase must contain text.")
     if body.label is not None:
         c.label = body.label.strip()
     if body.label_native is not None:
@@ -103,7 +105,7 @@ def edit_card(card_id: int, body: schemas.CardPatch, user: models.User = Depends
             raise HTTPException(status_code=422, detail=f"category must be one of {sorted(CATEGORIES)}")
         c.category = body.category
     if body.phrase is not None:
-        c.phrase = body.phrase.strip()
+        c.phrase = body.phrase
     if body.favorite is not None:
         c.favorite = body.favorite
     db.commit()
@@ -122,13 +124,11 @@ def delete_card(card_id: int, user: models.User = Depends(current_user), db: Ses
 
 @router.post("/{card_id}/speak")
 async def speak_card(card_id: int, review: schemas.CardReview | None = None, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
-    """Tap-to-speak: the tap IS the confirmation (explicit selection), so
-    this mints the ApprovedMessage + ConfirmationEvent and reuses the
-    standard synthesis path — the gate still sees a confirmed row."""
+    """Only explicit review of the current owner card can mint confirmation."""
     c = db.query(models.CommCard).filter(models.CommCard.id == card_id, models.CommCard.user_id == user.id).first()
     if c is None:
         raise HTTPException(status_code=404, detail="Card not found")
-    if review and (review.phrase != c.phrase or review.language != c.language):
+    if not review or review.phrase != c.phrase or review.language != c.language:
         raise HTTPException(409, "Card changed. Reload and review the phrase.")
     return await direct(db, user.id, c.phrase, c.language, "card")
 

@@ -316,7 +316,7 @@ def test_card_uses_confirmed_device_speech_without_cloud_permission(monkeypatch)
     monkeypatch.setattr(speech.tts_service, "synthesize", forbidden)
     h = _auth("consent-card@test.app")
     card = client.get("/api/v1/cards", headers=h).json()[0]
-    spoken = client.post(f"/api/v1/cards/{card['id']}/speak", headers=h)
+    spoken = client.post(f"/api/v1/cards/{card['id']}/speak", headers=h, json={k: card[k] for k in ("phrase", "language")})
     assert spoken.status_code == 200
     assert spoken.json()["fallback"] is True
     assert spoken.json()["confirmed_text"] == card["phrase"]

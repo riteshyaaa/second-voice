@@ -1,16 +1,31 @@
 import { createHash } from "node:crypto";
 import { API_URL } from "./api";
-import { groupCards } from "./cards";
+// Static editorial copy only. Never interpolate account cards or request data.
+export const publicGroups = [
+  ["Quick answers · तुरंत जवाब", [
+    ["Yes", "हाँ"], ["No", "नहीं"], ["Stop", "रुकिए"], ["Help", "मदद कीजिए"],
+  ]],
+  ["Food and drink · खाना और पानी", [
+    ["I need water.", "मुझे पानी चाहिए"], ["I am hungry.", "मुझे भूख लगी है।"],
+    ["No more, thank you.", "बस, धन्यवाद।"],
+  ]],
+  ["Comfort · आराम", [
+    ["I need the toilet.", "मुझे शौचालय जाना है।"], ["I am tired.", "मुझे थकान हो रही है।"],
+    ["I am in pain.", "मुझे दर्द हो रहा है।"], ["Help me sit up.", "बैठने में मदद कीजिए।"],
+  ]],
+  ["Requests · अनुरोध", [
+    ["Please wait.", "कृपया प्रतीक्षा करें"], ["Please repeat that.", "फिर से कहिए।"],
+    ["Please give me space.", "कृपया मुझे थोड़ी जगह दीजिए।"],
+  ]],
+  ["Social · बातचीत", [
+    ["Hello", "नमस्ते"], ["Thank you", "धन्यवाद"], ["How are you?", "आप कैसे हैं?"],
+  ]],
+  ["Activities · गतिविधियाँ", [
+    ["Let's go outside.", "बाहर चलें।"], ["I want to rest.", "मुझे आराम करना है।"],
+    ["Please call my family.", "मेरे परिवार को फ़ोन कीजिए।"],
+  ]],
+] as const;
 
-// Public seed copy only. Never interpolate account cards or request data.
-const cards = groupCards([
-  ["needs", "I need water."], ["needs", "मुझे पानी चाहिए"],
-  ["requests", "Please wait."], ["requests", "कृपया प्रतीक्षा करें"],
-  ["requests", "Please repeat that."], ["feelings", "I am tired."],
-].map(([category, phrase], id) => ({
-  id, category, phrase, label: phrase, label_native: null, emoji: "",
-  language: /^[A-Z]/.test(phrase) ? "en" : "hi", favorite: false,
-})));
 const health = new URL(API_URL.replace(/\/$/, "") + "/healthz", "https://relative.invalid");
 const endpoint = health.origin === "https://relative.invalid" ? health.pathname : health.href;
 const documentTemplate = `<!doctype html>
@@ -38,11 +53,19 @@ textarea{display:block;width:100%;margin:.5rem 0;font-size:1.3rem}
 <p>Your words stay on this screen. No saving, sending or speech. Clear before sharing this device.</p>
 <section id="editor"><label for="draft">Your message</label>
 <textarea rows="3" maxlength="4000" id="draft" autocomplete="off" autocorrect="off" spellcheck="false" dir="auto"></textarea>
-<div class="row"><button id="show" class="primary" disabled>Show message</button><button id="clear">Clear</button></div>
-<h2>Quick phrases</h2><p>Choose a phrase on an empty page to edit it.</p>
-<div class="row" id="board">${cards.flatMap(group => group.cards.map(c =>
-  '<button lang="' + c.language + '">' + c.phrase + '</button>')).join("")}</div></section>
-<section hidden id="display"><p id="message" tabindex="-1" dir="auto"></p><button id="edit">Edit message</button></section>
+<div class="row"><button id="show" class="primary" disabled>Show message</button><button id="clear">Clear / Cancel</button></div>
+<h2>Quick phrases</h2><p>Choose on an empty page, then review. Help displays words only. It does not call anyone.</p>
+<div class="row" role="group" aria-label="Phrase language">
+<button id="en" aria-pressed="true">English</button><button id="hi" lang="hi" aria-pressed="false">हिन्दी</button></div>
+<div id="board">${publicGroups.map(([title, pairs], i) => {
+  const [en, hi] = title.split(" · ");
+  const heading = en + ' · <span lang="hi">' + hi + '</span>';
+  const buttons = '<div class="row">' + pairs.map(([english, hindi]) =>
+    '<button lang="en">' + english + '</button><button lang="hi" hidden>' + hindi + '</button>').join("") + '</div>';
+  return i ? '<details><summary>' + heading + '</summary>' + buttons + '</details>'
+    : '<h2>' + heading + '</h2>' + buttons;
+}).join("")}</div></section>
+<section hidden id="display"><p id="message" tabindex="-1" dir="auto"></p><button id="edit">Edit message</button> <button id="dismiss">Stop showing and clear</button></section>
 <details><summary>Display settings</summary><div class="row">
 <button id="zoom" aria-pressed="false">Double text</button>
 <button id="contrast" aria-pressed="false">High contrast</button>
@@ -60,12 +83,17 @@ textarea{display:block;width:100%;margin:.5rem 0;font-size:1.3rem}
 "use strict";
 const el = id => document.getElementById(id);
 const draft = el("draft");
+const phrases = el("board").querySelectorAll("button");
+for(const lang of ["en","hi"]) el(lang).onclick = () => {
+  for(const id of ["en","hi"]) el(id).setAttribute("aria-pressed",String(id===lang));
+  for(const button of phrases) button.hidden = button.lang!==lang;
+};
 function sync(){
   el("show").disabled = !draft.value.trim();
-  for(const button of el("board").children) button.disabled = !!draft.value;
+  for(const button of phrases) button.disabled = !!draft.value;
 }
 draft.oninput = sync;
-for(const button of el("board").children) button.onclick = () => {
+for(const button of phrases) button.onclick = () => {
   if (!draft.value) draft.value = button.textContent;
   sync(); draft.focus();
 };
@@ -78,7 +106,7 @@ function present(on){
 el("show").onclick = () => present(true);
 el("edit").onclick = () => present(false);
 function clearText(){ draft.value = ""; sync(); present(false); }
-el("clear").onclick = clearText;
+el("clear").onclick = el("dismiss").onclick = clearText;
 el("home").onclick = e => { if(draft.value && !confirm("Leave and lose your message?")) e.preventDefault(); };
 addEventListener("pagehide", clearText);
 addEventListener("pageshow", e => { if(e.persisted) clearText(); });

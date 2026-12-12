@@ -18,3 +18,16 @@ Status: initial Phase 0 model, not a penetration test. Assets: private voice/aud
 | Data deletion gaps | Wipe leaves User row; dependent cleanup unclear | Residual DB/file/cache/backup tests and retention disclosure |
 
 Future streaming, Redis, partner sharing, offline caches and personal models add new trust boundaries; update this model before implementation. Review applicable legal obligations before public use, without asserting compliance from feature presence.
+
+## Phase 12A boundary and 12B prerequisites · 2026-12-12
+
+The anonymous document contains reviewed public copy only. Do not interpolate user data into its template. Only the local draft uses textContent. The worker caches only the static document. Health probes contain no words. Browser settings and physical viewing on shared devices are risks. Clear the screen before handoff. The account route renders React text, stores cards through owner APIs and displays locally without granting audio permission. Confirmation creates a separate history record. Removing a card does not erase previous history. Device playback requires an authenticated server check and exact response binding. No new cloud consent or history policy. A matched request cannot prove that a person read the UI. Existing browser bearer-token risks, remote logout and granular history controls remain Phase 14 work.
+
+### Private partner mode is blocked
+
+Before 12B obtain explicit owner approval, finish applicable Phase 10/11 work and demonstrate Phase 14 controls. Following [OWASP authorization guidance](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html), deny by default and check each resource on each request. Apply [OWASP logging guidance](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html) to exclude content and credentials. Require evidence for each item.
+
+- Owner initiates an invitation, reviews recipient identity and selects explicit scope and time limit. Require distinct authenticated partner identity and owner acceptance of a join. If justified, QR carries only a short-lived single-use opaque challenge. Test replay, guessing, misdelivery and wrong-account redemption.
+- Limit access to selected, still-confirmed messages for that session. No raw inputs, history browsing, private boards, drafts, rejected proposals, speech delegation, training or default retention. Verify isolation, consent changes, provider restrictions and stale reference rejection on every delivery.
+- Show active recipient, expiry and accessible end control. Test immediate server revocation on stop, expiry, logout and either account deletion, including open channels, reconnect and concurrent sends. Fail closed when status is unknown. Never queue for later sharing. Return to local writing on failure. Warn that recipients could retain what they saw.
+- Audit invitation, acceptance, access decisions, termination and deletion using minimal identifiers with restricted access and retention. Test export, erasure, backup expiry, cache exclusion, log redaction, session security, TLS, abuse limits and independent privacy review. Help is a display phrase only. No automatic contact or emergency service.

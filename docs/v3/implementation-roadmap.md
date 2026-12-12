@@ -99,3 +99,7 @@ Each linked phase file specifies objective, tasks/subtasks, recommended technolo
 ## Phase 10 engineering entry · 2026-12-12
 
 [ADR 0017](decisions/0017-phase10-accessibility.md) supersedes only the earlier hold on independent Phase 10 UI work. Keep the original roadmap table, Gates B and C, empirical obligations and Phase 11 prerequisites unchanged. [Results](phase10-results.md) distinguish browser evidence and open manual work.
+
+## Phase 12A exception · 2026-12-12
+
+[ADR 0019](decisions/0019-phase12a-boards.md) permits the independent board subset only. The original 10, 11 and 14 dependencies still govern full Phase 12. Private sharing requires separate approval. Phase 13 entry remains independent.

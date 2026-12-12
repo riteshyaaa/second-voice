@@ -180,3 +180,7 @@ Final backend full regression after capability/evaluation additions: 285 passed,
 ## Phase 10 · 2026-12-12
 
 Inspected the modified checkout and recorded [findings](phase10-findings.md) and [ADR 0017](decisions/0017-phase10-accessibility.md) before implementation. Extended the existing frontend. No backend implementation, migration, deployment or push. Final Vitest 50/50, TypeScript and standalone build passed. Focused backend 64 + 30 passed. Gate A with 5A 17/17, Phase 8 simulated speech, Phase 9 muted Chrome and Phase 10 keyboard/viewport/axe suites passed. Browser harness fixes included ambiguous label and provisional selectors, selecting scale value 2, and waiting for preferences PATCH. See [evidence](phase10-results.md). Human and physical verification remain pending.
+
+## 2026-12-12 · Phase 12A
+
+[ADR 0019](decisions/0019-phase12a-boards.md) authorizes independent boards only. Added grouped bilingual public phrases, account search and local review, explicit display and separate exact card confirmation including favorites. Retired missing-review speech. Preserved owner persistence and SQLite debt. [Engineering ledger](phase12a-results.md) records 70 backend and 50 frontend passes, production build, types, Chrome, initial failures and evidence limits. Full Phase 12, 12B and later gates remain open.

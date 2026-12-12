@@ -12,3 +12,13 @@ Prepared 2026-12-12. No human or physical-device observations recorded. Use a di
 8. Verify training, personalization, external permission and storage can be declined separately. If explicitly testing retention with synthetic content, revoke it and check replay is no longer available. Delete only the disposable account. Exit Narrator with the same shortcut.
 
 Obtain separate informed permission for target-user and professional evaluation. Allow rest, withdrawal and any usual assistive input. Track independent task completion, errors, fatigue, recovery and requested changes without collecting message content by default. Unresolved critical safety or active-storage privacy findings block progression.
+
+## Phase 12A board checklist · pending
+
+Use synthetic messages and disposable accounts. Record device, browser, AT version, input method, task success, errors, assistance, fatigue, time and participant feedback with permission.
+
+1. With NVDA and Chrome, VoiceOver and Safari, then TalkBack, navigate headings and buttons on /write. Verify language changes, pressed state, expanded groups, Hindi pronunciation, focus entering review, no premature presentation and readable multiline text. Check Edit, Stop showing, clear and focus recovery.
+2. Use actual switch scanning and external keyboard. From cold and initialized offline states choose Help, cancel, choose a drink and correct a name, dose and negation. Verify order, visible focus, activation without dragging, no timed selections and no accidental replacement or speech.
+3. At 200% and narrow portrait and landscape sizes check contrast manually, system forced colors, reduced motion, simple mode, targets, scrolling and virtual keyboard obstruction. Inspect the long-message dialog, Escape and focus return.
+4. On /board check private search, favorites, confirmation, cancel, stale edits from a second tab, playback Stop and missing Hindi voice. Change accounts while presenting. Check no previous words remain. Repeat offline and reconnect without uploads.
+5. With consenting intended users evaluate phrase coverage, mixed scripts, urgent access, errors and recovery, speed, effort and control. Stop on request. Distinguish feedback from recognition or clinical outcomes.

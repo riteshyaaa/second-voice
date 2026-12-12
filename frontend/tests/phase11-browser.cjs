@@ -111,6 +111,40 @@ async function main() {
       );
       await page.goto("/board");
       await page.getByText("Please wait.", { exact: true }).first().waitFor();
+      const privateText = "  PRIVATE_TEST Riya दवा 5 mg nahi <img src=x>  ";
+      if (!i) {
+        await page.getByLabel("Card label").fill("Urgent");
+        await page.getByLabel("Card phrase").fill(privateText);
+        await page.getByRole("button", {name:"Add card"}).click();
+        const card = page.getByRole("button", {name:/Review:.*PRIVATE_TEST/});
+        await card.waitFor();
+        const writes = [];
+        const monitor = r => { if (r.method() !== "GET") writes.push(r.url()); };
+        page.on("request", monitor);
+        await page.setViewportSize({width:320,height:640});
+        await page.evaluate(() => {document.documentElement.style.fontSize="200%";});
+        await page.getByLabel("Search account cards").fill("Urgent");
+        await card.press("Enter");
+        const review = page.getByLabel("Review message");
+        assert(await review.evaluate(el => document.activeElement === el));
+        assert.equal(await review.inputValue(), privateText);
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth),320);
+        const edited = privateText + " STOP";
+        await review.fill(edited);
+        assert(await page.getByRole("button",{name:"Confirm and speak card"}).isDisabled());
+        await page.getByRole("button",{name:"Show message"}).press("Space");
+        assert.equal(await page.locator("dialog p").textContent(), edited);
+        assert.equal(await page.locator("dialog img").count(),0);
+        await page.keyboard.press("Escape");
+        await page.getByRole("button",{name:"Cancel and clear"}).press("Enter");
+        assert.equal(await review.inputValue(),"");
+        page.off("request",monitor);
+        assert.deepEqual(writes,[]);
+        await page.evaluate(() => {document.documentElement.style.fontSize="";});
+        await page.setViewportSize({width:1280,height:800});
+      } else {
+        assert(!(await page.locator("body").textContent()).includes("PRIVATE_TEST"));
+      }
       await inspect();
       await page.getByText("More", { exact: true }).click();
       await page.getByText("Log out", { exact: true }).click();
@@ -147,14 +181,29 @@ async function main() {
     );
     await page.evaluate(require("axe-core").source);
     await page.setViewportSize({ width: 320, height: 640 });
-    await page.locator("#board button").first().click();
+    const button = name => page.getByRole("button", {name, exact:true});
+    const offlineRequests = [];
+    const track = request => offlineRequests.push(request.url());
+    page.on("request", track);
+    await button("हिन्दी").press("Enter");
+    await button("मदद कीजिए").press("Space");
+    assert.equal(await page.inputValue("#draft"), "मदद कीजिए");
+    assert(await button("नहीं").isDisabled());
+    await page.locator("#show").press("Enter");
+    assert.equal(await page.textContent("#message"), "मदद कीजिए");
+    await page.locator("#dismiss").press("Enter");
+    await button("English").click();
+    await page.locator("#board summary").first().press("Enter");
+    await button("I need water.").click();
+    page.off("request", track);
+    assert.deepEqual(offlineRequests, []);
     assert.equal(await page.inputValue("#draft"), "I need water.");
     await page.click("#clear");
     const message = "PRIVATE_TEST <img src=x> पानी";
     await page.fill("#draft", message);
     await page.locator("#show").press("Enter");
     assert.equal(await page.textContent("#message"), message);
-    await page.locator("summary").first().click();
+    await page.locator("summary").filter({hasText:"Display settings"}).click();
     await page.click("#zoom");
     await page.click("#contrast");
     assert.equal(
@@ -166,6 +215,8 @@ async function main() {
     );
     assert.deepEqual(violations, []);
     await page.click("#edit");
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth),320);
+    assert.deepEqual(await page.evaluate(async () => (await axe.run()).violations.map(v => v.id)), []);
     await inspect();
     let uploads = 0;
     page.on("request", (r) => {
@@ -235,7 +286,7 @@ async function main() {
       };
     });
     await page.reload();
-    await page.locator("summary").first().click();
+    await page.locator("summary").filter({hasText:"Display settings"}).click();
     await page.click("#contrast");
     assert.match(await page.textContent("#storage"), /page only/);
     await page.fill("#draft", message);

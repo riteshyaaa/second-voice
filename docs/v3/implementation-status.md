@@ -153,20 +153,11 @@ Updated: 2026-12-12. Status vocabulary: NOT STARTED, IN PROGRESS, IMPLEMENTED, V
 
 ### Phase 11 — Offline
 
-**IN PROGRESS, 2026-12-12.** M/R / medium. [ADR 0018](decisions/0018-phase11-offline.md) supersedes the earlier hold for public-shell engineering only. Full dependencies 10 and 14 remain. The [implementation](phases/phase-11-offline.md) adds anonymous written presentation, public phrases, lifecycle and account safety checks. [Results](phase11-results.md) include 50 frontend and 30 backend tests, production build, authenticated and network-emulated Chrome checks, timing and storage. [Device verification](phase11-manual.md), private offline storage and deletion, synchronization, offline speech and earlier empirical criteria remain open. Gate B, Gate C and Phase 12 remain blocked.
+**IN PROGRESS, 2026-12-12.** M/R / medium. [ADR 0018](decisions/0018-phase11-offline.md) supersedes the earlier hold for public-shell engineering only. Full dependencies 10 and 14 remain. The [implementation](phases/phase-11-offline.md) adds anonymous written presentation, public phrases, lifecycle and account safety checks. [Results](phase11-results.md) include 50 frontend and 30 backend tests, production build, authenticated and network-emulated Chrome checks, timing and storage. [Device verification](phase11-manual.md), private offline storage and deletion, synchronization, offline speech and earlier empirical criteria remain open. Gates B/C and full Phase 12 remain blocked. See ADR 0019 for 12A.
 
 ### Phase 12 — Partner
 
-- **Priority:** M/O / medium. **Dependencies:** 10, 11, 14. **Status:** NOT STARTED.
-- **Completed tasks:** None in v3; prior v2/CLARIS code may be reusable.
-- **Remaining tasks:** All v3 requirements and phase acceptance checks.
-- **Files created or modified:** None for implementation; the phase plan exists.
-- **Tests executed and actual results:** None for this phase.
-- **Benchmark results:** None for this phase.
-- **Known limitations:** Acceptance not evaluated.
-- **Blocking issues:** Prerequisites and external needs in linked phase plan are not yet revalidated.
-- **Next recommended action:** Start only after Phase 0 direction and relevant safety gates are addressed.
-- **Acceptance criteria status:** NOT EVALUATED. See [phases/phase-12-partner.md](phases/phase-12-partner.md).
+**IN PROGRESS · 2026-12-12.** M/O / medium. [ADR 0019](decisions/0019-phase12a-boards.md) permits independent board engineering only. [12A results](phase12a-results.md) record bilingual offline phrases, local display, private review, API compatibility, regression and accessibility evidence. Original 10, 11 and 14 dependencies remain. 12B requires security evidence and explicit approval. No full acceptance or Phase 13 entry.
 
 ### Phase 13 — Backend scale
 

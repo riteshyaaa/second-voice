@@ -71,9 +71,21 @@ async function main() {
     assert.notEqual(await page.evaluate(() => window.__spoken[2]), translated);
     await button("Stop").click();
     await page.goto(frontend + "/board");
-    await page.getByRole("button", {name:/Speak: I need water/}).first().click();
+    await page.getByRole("button", {name:/Review: I need water/}).first().click();
+    assert.deepEqual(await page.evaluate(() => window.__spoken), []);
+    await button("Confirm and speak card").click();
     await page.waitForFunction(() => window.__spoken[0] === "I need water.");
     await button("Stop speech").click();
+    await button("Add I need water. to favorites").click();
+    await button("Remove I need water. from favorites").waitFor();
+    await page.goto(frontend + "/communicate/" + sid);
+    await button("Review I need water.").press("Enter");
+    await button("Cancel favorite").click();
+    assert.deepEqual(await page.evaluate(() => window.__spoken), []);
+    await button("Review I need water.").press("Space");
+    await button("Confirm and speak favorite").click();
+    await page.waitForFunction(() => window.__spoken[0] === "I need water.");
+    await button("Stop phrase").click();
     console.log("PASS spelling, lock, pause/resume, stop, repeat, preview and board");
     const approved = await page.request.get(`${backend}/api/v1/sessions/${sid}`, {
       headers: { Authorization: `Bearer ${token}` },

@@ -94,3 +94,7 @@ The [criterion-by-criterion assessment](phase9-results.md) distinguishes enginee
 ## Phase 10 engineering evidence · 2026-12-12
 
 [Individual assessments](phase10-results.md) cover the six original outcomes and sixteen engineering criteria. Browser-level keyboard, viewport, safety and automated results support independent development under [ADR 0017](decisions/0017-phase10-accessibility.md). Full WCAG assessment, assistive technology, motor, physical device, multilingual and consenting participant requirements remain mandatory. Gates B and C remain unverified.
+
+## Phase 12A evidence · 2026-12-12
+
+[Scoped engineering results](phase12a-results.md) cover initialized offline public communication without recognition, explicit local display and reviewed online owner cards. Retain the original [Phase 12 requirements](phases/phase-12-partner.md), including confirmed-only revocable sharing. Private sharing is blocked and untested. No full acceptance, effectiveness or release decision.
