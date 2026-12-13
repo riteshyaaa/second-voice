@@ -1,0 +1,9 @@
+**
+!backend/api.lock
+!backend/asr.lock
+!backend/requirements-runtime.txt
+!backend/app/**/*.py
+!backend/alembic/**/*.py
+!backend/alembic/script.py.mako
+!backend/alembic.ini
+**/__pycache__/**

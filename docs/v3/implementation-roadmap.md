@@ -1,6 +1,6 @@
 # Dependency-aware implementation roadmap
 
-**2026-12-13 | No sequencing change.** [Proposal 0025](decisions/0025-phase18-local-entry-proposal.md) assesses independent local Phase 18 engineering. It has no effect without owner acceptance. Dependencies 13-17 remain in force.
+**2026-12-13 | [ADR 0025 accepted](decisions/0025-phase18-local-entry-proposal.md).** 18A permits local CI and synthetic staging engineering on tested subsets. 18B external verification remains blocked. Full 13-17 prerequisites and original acceptance remain mandatory.
 
 **2026-12-13 | Phase 17 in progress.** [ADR 0024](decisions/0024-phase17-engineering.md) permits scoped QA on available critical paths. Full dependencies and Phase 18 entry remain unchanged. [Evidence](phase17-results.md).
 
@@ -94,7 +94,7 @@ For Phase 4, the owner approved [ADR 0007](decisions/0007-phase4-asr-provider-ro
 | 15 MLOps | M if models trained / medium | 15A per ADR 0022, 15B retains 3 through 5 and 13 | Bench harness, model files | Reproducible versions, promotion/rollback and isolation | [15](phases/phase-15-mlops.md) |
 | 16 SRE | M / high | 1, 7, 13 | Trace IDs, healthz, logs | Privacy-safe metrics, readiness, runbooks, measured SLO | [16](phases/phase-16-sre.md) |
 | 17 QA | M / critical | Critical paths from all prior phases; Phase 13 distributed streaming controls for capacity test | Pytest/Vitest, scripts | E2E, AI, accessibility, security and unchanged 50-session capacity/load verification | [17](phases/phase-17-qa.md) |
-| 18 CI/staging | M / high | 13–17 | Docker, backup scripts | Green pipeline, staging smoke, migration/restore/rollback | [18](phases/phase-18-cicd.md) |
+| 18 CI/staging (18A local, 18B external) | M / high | 13–17 | Docker, backup scripts | Green pipeline, staging smoke, migration/restore/rollback | [18](phases/phase-18-cicd.md) |
 | 19 Pilot | M for usefulness claims / high | 10, 14, 17–18; participants | Study harness, existing measures | Consented observations, task outcomes, transparent limits | [19](phases/phase-19-pilot.md) |
 | 20 Release | M / medium | 17–19 evidence; Gate C before public deployment | README/docs/demo | Truthful release and interview artifacts | [20](phases/phase-20-release.md) |
 

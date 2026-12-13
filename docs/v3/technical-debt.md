@@ -95,3 +95,11 @@ Retain the Phase 13 SQLite Alembic issue above. No persistence migration in 12A.
 ## Phase 16A residual risk | 2026-12-12
 
 High before pilot. Process restarts lose counters. CLI polling misses short outages and offline startup failures need log review. Establish authenticated fleet aggregation, independent alert delivery, tested expiry and deletion, dependency health across provider modes, controlled overhead experiments, representative queue fairness and capacity, client playback and communication outcome denominators. Observe cost, real model drift and GPU utilization where applicable. Review [failed timing checks](phase16-results.md) before load work. No historical backup decision changes.
+
+## Phase 18A | 2026-12-13
+
+Release blockers include image advisories, coverage gaps, missing hosted execution and clean-checkout dependencies, DB role separation, immutable provenance, off-host encrypted backups, independent revocation records, public TLS, long-lived drain and capacity verification. Keep the historical backup restricted. No automatic restore to active storage. [Evidence](phase18-results.md).
+
+### Phase 18A focused hardening | 2026-12-13
+
+Block release on the 11 remaining high Debian advisories and 37 critical unit shortfalls. Verify future Debian 13 fixes and requalify any smaller runtime. Other debt includes slow cold model bind reads, worker stop delay during failed deployment, React 18 deprecation, hash-locked wheels, transitive CI pins, hosted Linux results, durable recovery and external operations. The Phase 15 fixture import no longer depends on an untracked test. [Current evidence](phase18-results.md).

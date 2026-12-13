@@ -8,7 +8,7 @@ from pydantic import ValidationError
 from app import asr_worker, models
 from app.research import lifecycle as lc, phase15 as p
 from app.services import adaptation as jobs
-from test_phase5b import client, config, dataset, user
+from lifecycle_fixtures import client, config, dataset, user
 
 
 def test_validation_and_denial():

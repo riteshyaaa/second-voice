@@ -116,3 +116,11 @@ The [criterion-by-criterion assessment](phase9-results.md) distinguishes enginee
 ## Phase 16 evidence boundary | 2026-12-12
 
 Local 16A checks cover restricted telemetry, trace continuity, bounded cardinality, queue and cancellation accounting, synthetic alerts and fault recovery. See [evidence](phase16-results.md). They do not fulfill 16B, Gate B or Gate C. Preserve every original criterion, including pilot 99.9% availability, first provisional under one second, short final under three seconds and 50 concurrent active streaming sessions. A 2xx, native completion or device authorization cannot establish successful communication.
+
+## Phase 18A | 2026-12-13
+
+18A provides partial local evidence only. Strict unit coverage fails and image findings block release. 18B needs all original 13-17 evidence, hosted green pipeline, external staging, production TLS, migration, restore and rollback. No phase target changed. Gates B and C remain unverified. [Evidence](phase18-results.md).
+
+### Phase 18A focused hardening | 2026-12-13
+
+Development smoke and negative rollback passed in local scope. Release fails with 94 high package matches (11 unique IDs) and 37 of 40 modules below 90% on statements or applicable branches. All previous 13-18 requirements remain binding. No hosted, external, pilot or Gate B/C verification. [Current evidence](phase18-results.md).

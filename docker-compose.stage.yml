@@ -1,0 +1,92 @@
+# Overlay on Phase 13. Start only via stage.py with a fresh project.
+x-lock: &lock
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs: ["/tmp:size=64m,mode=1777"]
+  pids_limit: 128
+x-prod: &prod
+  APP_ENV: production
+  TRUSTED_HOSTS: 127.0.0.1,localhost
+  CORS_ORIGINS: https://127.0.0.1:18443
+x-replica: &replica
+  <<: *lock
+  build: !reset null
+  image: sv18-api:${RELEASE:?}
+  environment: *prod
+  ports: !reset []
+  command: [uvicorn, app.main:app, --host, 0.0.0.0, --no-access-log, --ws-max-size, "45000", --proxy-headers, --forwarded-allow-ips, "172.29.218.254", --timeout-graceful-shutdown, "20"]
+services:
+  api1: *replica
+  api2: *replica
+  migrate:
+    <<: *lock
+    image: sv18-api:${RELEASE:?}
+    environment: *prod
+    cpus: 1
+    mem_limit: 512m
+  db:
+    image: sv18-postgres:pg16-18a1
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    cpus: 1
+    mem_limit: 768m
+    environment:
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+  asr:
+    <<: *lock
+    volumes:
+      - type: bind
+        source: ${SV18_MODEL_DIR:?}
+        target: /models/whisper-small-hindi-ct2
+        read_only: true
+        bind:
+          create_host_path: false
+    healthcheck:
+      start_period: 180s
+    build: !reset null
+    image: sv18-asr:${RELEASE:?}
+    environment:
+      SV_ASR_PRELOAD: "1"
+      SV13_LOCAL_TIMINGS: "1"
+      LOCAL_ASR_DEVICE: cpu
+      LOCAL_ASR_COMPUTE: int8
+    command: [sh, -ec, 'python -c "from app.research.lifecycle import BUNDLE, check_bundle, Path; import sys; sys.exit(not check_bundle(Path(''/models/whisper-small-hindi-ct2''), BUNDLE))"; exec uvicorn app.asr_worker:app --uds /run/sv/asr.sock --no-access-log --limit-concurrency 8']
+  web:
+    <<: *lock
+    image: sv18-web:${RELEASE:?}
+    cpus: 1
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>process.exit(+!r.ok))"]
+      interval: 5s
+      timeout: 4s
+      retries: 10
+  proxy:
+    <<: *lock
+    image: sv18-nginx:edge-18a1
+    user: "101:101"
+    entrypoint: [nginx, -g, "daemon off;"]
+    cpus: 0.5
+    mem_limit: 128m
+    networks:
+      default:
+        ipv4_address: 172.29.218.254
+      edge: {}
+    ports: ["127.0.0.1:18443:8443", "127.0.0.1:18080:8080"]
+    volumes:
+      - ./infrastructure/stage/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ${TLS_DIR:?}:/tls:ro
+    depends_on:
+      web: {condition: service_healthy}
+      api1: {condition: service_healthy}
+      api2: {condition: service_healthy}
+      asr: {condition: service_healthy}
+    stop_signal: SIGQUIT
+    stop_grace_period: 35s
+networks:
+  default:
+    internal: true
+    ipam:
+      config: [{subnet: 172.29.218.0/24}]
+  edge: {}

@@ -13,3 +13,15 @@ node_modules/
 .next/
 .env*
 backend/phase*_browser_audio_*/
+.venv-asr/
+.git/
+**/__pycache__/
+**/.pytest_cache/
+Microsoft/
+pip/
+**/*.pem
+**/*.key
+**/*.sqlite*
+**/*.webm
+**/*.bin
+**/*.onnx

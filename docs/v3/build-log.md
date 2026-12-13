@@ -208,3 +208,11 @@ Added [ADR 0022](decisions/0022-phase15-engineering.md), Python registry views, 
 ## 2026-12-12 | Phase 16A
 
 Recorded [ADR 0023](decisions/0023-phase16-observability.md). Instrumented API, coordination, worker and offline lifecycle. Exercised disposable PostgreSQL and Linux worker faults, real fixtures and synthetic alerts. Found WebSocket path logging in Uvicorn, a scheduler fixture incompatibility and a reused stream deadline clock. Suppressed paths, decoupled scheduler observation from provider internals and separated clocks. [Report](phase16-results.md) retains failed probes, measured overhead and remaining 16B work. No Phase 17 work or deployment.
+
+## Phase 18A | 2026-12-13
+
+Implemented the Phase 13 overlay, versioned image builds, CI and strict reporting, schema checks and the synthetic recovery rehearsal. Fixed a proxy IP conflict, test IP budget leakage and inventory handling of empty directories. Recorded actual failures separately from local passes. [Evidence](phase18-results.md).
+
+### Phase 18A focused hardening | 2026-12-13
+
+Reviewed five historical SBOMs and reports. Updated PG16, nginx, Python base packages and standalone web runtime. No-cache builds and disposable clone regressions passed within documented scope. Two worker health timeouts preceded successful startup, WSS inference, consent-safe quarantine, forced worker recovery and failed-release rollback. Strict scan and coverage remain red. [Current evidence](phase18-results.md).

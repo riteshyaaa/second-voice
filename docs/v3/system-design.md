@@ -93,3 +93,11 @@ A session-keyed client component separates capture, pending work, approval versi
 ## Local observability | 2026-12-12
 
 [Monitoring architecture](monitoring-architecture.md) extends existing request IDs, PostgreSQL coordination and isolated CPU worker with bounded process aggregates, a ticket-scoped join, protected /ops and a terminal dashboard. /livez separates process availability from DB readiness. The public provider hints remain for offline clients. Detailed counters require operator access. No telemetry tables, training, promotion or production collector. See [operating limits](phase16-results.md).
+
+## Phase 18A | 2026-12-13
+
+TLS terminates at a fixed trusted ingress. Proxy-overwritten forwarding headers preserve HTTPS and WSS checks. A single writer upgrades the schema before both replicas check revision. The Phase 15 baseline bundle is checked before worker preload. Recovery authenticates one synthetic snapshot into networkless quarantine and destroys recovered access. The scheduler, durable ledger and production secrets are outstanding. [Evidence](phase18-results.md).
+
+### Phase 18A focused hardening | 2026-12-13
+
+Revision preflight now refuses an incompatible candidate before draining healthy services. Cold worker startup uses a longer bounded grace for checksum and preload. Request, inference and stream protections remain in force. [Current evidence](phase18-results.md).

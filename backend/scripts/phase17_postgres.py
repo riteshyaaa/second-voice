@@ -112,6 +112,44 @@ def exercise():
         print("duplicate speech, in-flight revocation and interrupted deletion retry passed")
 
 
+def migration_checks():
+    from alembic import command
+    from alembic.config import Config
+    from sqlalchemy import text
+    from app.core.database import engine, init_db
+    from app.core.config import settings
+
+    cfg = Config("alembic.ini")
+    command.upgrade(cfg, "0018_speech")
+    with engine.begin() as conn:
+        conn.execute(text("INSERT INTO users(email,password_hash,display_name) "
+                          "VALUES ('migration@example.org','disabled','fixture')"))
+        conn.execute(text("CREATE TABLE sv_coord (id int)"))
+    with patch.object(settings, "APP_ENV", "production"):
+        for migrate in (False, True):
+            try:
+                init_db(migrate=migrate)
+            except Exception as exc:
+                assert ("Incompatible schema" if not migrate else "already exists") in str(exc)
+            else:
+                raise AssertionError("Incompatible startup or broken upgrade accepted")
+        with engine.begin() as conn:
+            assert conn.scalar(text("SELECT version_num FROM alembic_version")) == "0018_speech"
+            conn.execute(text("DROP TABLE sv_coord"))
+            conn.execute(text("SELECT pg_advisory_xact_lock(180025)"))
+            try:
+                init_db(migrate=True)
+            except RuntimeError as exc:
+                assert "already running" in str(exc)
+            else:
+                raise AssertionError("Concurrent migration accepted")
+        init_db(migrate=True)
+        init_db()
+    with engine.begin() as conn:
+        assert conn.scalar(text("SELECT display_name FROM users")) == "fixture"
+    print("Fresh through 0018, failure, lock, upgrade and record preservation passed")
+
+
 def main():
     if not __debug__:
         raise SystemExit("Enable assertions")
@@ -119,7 +157,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         container = subprocess.check_output([
             "docker","run","--rm","--pull=never","-d","--memory=512m","--cpus=1",
-            "-p","127.0.0.1::5432","-e","POSTGRES_PASSWORD","postgres:16-alpine"
+            "-p","127.0.0.1::5432","-e","POSTGRES_PASSWORD",os.environ.get("SV_TEST_PG_IMAGE", "postgres:16-alpine")
         ], env=dict(os.environ, POSTGRES_PASSWORD=password), text=True, timeout=45).strip()
         try:
             address = subprocess.check_output(["docker","port",container,"5432/tcp"], text=True).strip()
@@ -133,6 +171,7 @@ def main():
                                  stdout=subprocess.DEVNULL, timeout=6).returncode:
                 assert time.monotonic() < until
                 time.sleep(.25)
+            migration_checks()
             exercise()
         finally:
             subprocess.run(["docker","stop",container], check=True, timeout=30, stdout=subprocess.DEVNULL)

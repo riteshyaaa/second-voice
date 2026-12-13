@@ -3,6 +3,8 @@ import json
 import os
 from pathlib import Path
 
+from .critical import CRITICAL
+
 root = Path(os.environ["SV17_REPORT"])
 
 
@@ -50,12 +52,7 @@ def main():
                 raise ValueError(f"Unexpected coverage union for {name} {metric}")
     print("| app/ module | Unit | Full pytest | PG integration | Union |")
     print("|---|---:|---:|---:|---:|")
-    for file in """api/auth core/security core/deps core/coordination core/telemetry
-            api/settings api/sessions api/calibration api/transcription api/streaming
-            asr_worker services/asr_socket services/asr_providers services/asr_orchestration
-            services/audio_service services/uncertainty_service api/feedback api/reconstruction
-            services/reconstruction_service api/speech services/tts_service api/cards
-            api/adaptation services/adaptation services/adaptation_evaluation research/lifecycle""".split():
+    for file in CRITICAL:
         rows = [next((v for k,v in r["files"].items() if k.replace(chr(92),"/") == "app/"+file+".py"), None)
                 for r in reports]
         assert len({(r["summary"]["num_statements"], r["summary"]["num_branches"]) for r in rows if r}) == 1

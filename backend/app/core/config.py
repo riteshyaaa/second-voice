@@ -54,7 +54,7 @@ class Settings(BaseSettings):
     CORS_ORIGINS: str = "http://localhost:3000"
     LOG_LEVEL: str = "INFO"
 
-    model_config = {"env_file": ".env", "extra": "ignore"}
+    model_config = {"hide_input_in_errors": True, "env_file": ".env", "extra": "ignore"}
 
     @model_validator(mode="after")
     def validate_environment(self):
@@ -75,6 +75,18 @@ class Settings(BaseSettings):
                 raise ValueError("Unsafe production settings")
             if not self.DATABASE_URL.startswith(("postgresql://", "postgresql+psycopg://", "postgresql+psycopg2://")):
                 raise ValueError("Production requires PostgreSQL")
+            from pathlib import PurePosixPath
+            from sqlalchemy.engine import make_url
+            db = make_url(self.DATABASE_URL)
+            if (not db.host or not db.database or not db.username or not db.password
+                    or len(db.password.strip()) < 16 or db.password == self.JWT_SECRET
+                    or db.password.lower().startswith(("change", "example", "secondvoice", "replace"))):
+                raise ValueError("Independent production database credentials required")
+            path = PurePosixPath(self.STORAGE_DIR)
+            if not path.is_absolute() or ".." in path.parts or len(path.parts) < 3:
+                raise ValueError("Dedicated absolute storage directory required")
+            if len(set(self.JWT_SECRET.strip())) < 8 or self.JWT_SECRET.lower().startswith(("example", "replace")):
+                raise ValueError("Unsafe production secret")
             if self.JWT_SECRET.lower().startswith(("dev-only-", "change-me")) or len(self.JWT_SECRET) < 32:
                 raise ValueError("Production requires a unique JWT_SECRET of at least 32 characters")
             origins = [origin.strip() for origin in self.CORS_ORIGINS.split(",")]

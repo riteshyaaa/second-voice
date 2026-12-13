@@ -1,0 +1,80 @@
+{
+  "scanner": "Trivy 0.77.0",
+  "database": "2026-12-13T07:11:10.913478287Z",
+  "order": [
+    "before",
+    "after"
+  ],
+  "images": {
+    "nginx": [
+      {
+        "image": "sha256:4e1344beeb5325f610d40944e24a9cdfda2854969343779710cd8bfab9b5b09b",
+        "components": 72,
+        "sbom_sha256": "304eb7cd6f0ba2b21c2242876c1b75e4609aa0739030ad35045b62bc7399bf10",
+        "report_sha256": "fa6fc1b9ac1e2007235c998bd6bcc0ee427f643b1487e8702e13054794eea1c2"
+      },
+      {
+        "image": "sha256:fae6194975c0c90962cba087d14275234c653bc7977e3124b6bbd0f3a3675eb1",
+        "components": 72,
+        "sbom_sha256": "face604af5a66be53dad1320059d178c2fa8f702e5ecb585b0f142e2f4ffcf3b",
+        "report_sha256": "b8aa7dc9673fd915a4825c3618cad4ad91f01eed83bb3f10d07e61123d6e164e"
+      }
+    ],
+    "postgres": [
+      {
+        "image": "sha256:6a2e324ebe59af6031c4c1cd96c1d5072c2ebc36563d2196365e43b8297c062d",
+        "components": 51,
+        "sbom_sha256": "b9f01aea4164496a0a540b5499c5407ca015decd3edbf8a500f295459af9cab2",
+        "report_sha256": "9113cdbefc9bc394922ab1cc5eceb14a3cdfa91c8129f81eed34cbc8f60fa9d2"
+      },
+      {
+        "image": "sha256:1dfb76309f21a8a450133634ffb5e8a4358cf90b7f0c96f341ca71d52eab74ce",
+        "components": 46,
+        "sbom_sha256": "4439d06423bf4578dc056b63ac4da20daa5e0498e10352c14c1f8721d010d95e",
+        "report_sha256": "d20a880d9add5801fae41391f7840b62ad0b7572a5835fc223d203d643556911"
+      }
+    ],
+    "api": [
+      {
+        "image": "sha256:e1e85ca4acec53ab688f04a314039f5f9f3c28400843e9234d74eb2bf7f75eb7",
+        "components": 127,
+        "sbom_sha256": "ed713c1c15331a3e417b963ad7300ffb7e69af3b0decc4d1388ef1ddb9ba166c",
+        "report_sha256": "f422d53cc2349442f3e09e0612b7a122ebea7fd61a1553f62e1165a8d4f4e1c5"
+      },
+      {
+        "image": "sha256:9418fb6397e0733bf70ae5e7abe7bdb33a4278f6810c7856c3b243a618fc4013",
+        "components": 127,
+        "sbom_sha256": "ba1200280dafd2aabaa9705563b74d48da8f122dd9107d891932ccacf853e184",
+        "report_sha256": "e477720fd44bd16cb3ee9cc44f32f243b1084864b855a38188cb994234bc71d8"
+      }
+    ],
+    "asr": [
+      {
+        "image": "sha256:c00c2692b09fe527ebec32ab810097b606dbd732fe73c339ce2b28bc13d302bf",
+        "components": 143,
+        "sbom_sha256": "ef139ac3cfdec794027d90ac129ce4dc9b3a3b31f904d29bc5624bf192d676f5",
+        "report_sha256": "4070c2410ce8c5da97328eb3f48f83797c16f94bb2f44700654f00106081fcf8"
+      },
+      {
+        "image": "sha256:92ef19bd3743f42536359a4c5686dcf54808b6ae5ed390bd9ab90377028fb76a",
+        "components": 143,
+        "sbom_sha256": "03aff776428137c9ad0cfcbe753f6e7b0a5f5819abc9475f54eee1dbb06361ff",
+        "report_sha256": "c294bab454681b74af2e421bf319d5255d660b4592b650359200ac9a6e0de723"
+      }
+    ],
+    "web": [
+      {
+        "image": "sha256:10fc2b4dcb19dd08813eb56b700bdefbec1f3d789e540a82d83fedfd0f5b0151",
+        "components": 186,
+        "sbom_sha256": "62d05eafd960e1235023714271678852b3dd382aeccd26d0ba04296b8d7a7196",
+        "report_sha256": "ef8129bfa6277905e9ddc2a6837fa16356384839eaf1df58e867481c8f880b29"
+      },
+      {
+        "image": "sha256:4b6bd4a2dddecc28a95353a553c5fc825e34aebc2b05d351f0c2b737406f5adc",
+        "components": 40,
+        "sbom_sha256": "f14fca14e42d70b43c9d5890658dcd801472610f12d51261ab84cf19b8cc7f8d",
+        "report_sha256": "15f613c945a6a15c958d95e1c4121021a4603de48d883be6884eeadc52acc0d6"
+      }
+    ]
+  }
+}

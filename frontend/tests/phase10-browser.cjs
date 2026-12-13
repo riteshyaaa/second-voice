@@ -203,13 +203,15 @@ async function main() {
     await button("Stop recording").click();
     await edit.waitFor();
     await page.getByText("Original final transcript").waitFor();
+    const simulated = [];
     await page.routeWebSocket("**/stream", (ws) => {
+      simulated.push("connected");
       let seq = 0;
       const send = (data) =>
         ws.send(JSON.stringify({ v: 1, event_seq: ++seq, session_id: "fixture", generation: "test", ...data }));
-      setTimeout(() => send({ type: "session_ready" }), 50);
       ws.onMessage((raw) => {
         const event = JSON.parse(raw);
+        if (event.type === "start" || event.type === "finalize") simulated.push(event.type);
         if (event.type === "start") send({ type: "provisional_transcript", text: "May change" });
         if (event.type === "finalize")
           send({
@@ -220,9 +222,18 @@ async function main() {
             provider: "Test fixture",
           });
       });
+      send({ type: "session_ready" });
     });
+    // Install the mock before the document creates any sockets. Keep the
+    // real pause/cancel path above separate from synthetic recognition.
+    await page.goto(route);
+    await type.waitFor();
     await button("Start live recording").click();
-    await page.getByText("May change", { exact: true }).waitFor();
+    try {
+      await page.getByText("May change", { exact: true }).waitFor();
+    } finally {
+      console.log("synthetic socket lifecycle", simulated);
+    }
     assert.ok(await button("Speak (locked until confirmed)").isDisabled());
     assert.equal(await page.locator("[role=status]").filter({ hasText: "May change" }).count(), 0);
     await button("Finish and review").click();

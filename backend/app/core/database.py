@@ -63,7 +63,7 @@ def _alembic_ini() -> str | None:
     return ini if os.path.exists(ini) else None
 
 
-def init_db() -> None:
+def init_db(*, migrate: bool = False) -> None:
     """Migrate PostgreSQL on startup; fail rather than conceal migration errors.
 
     Manage fresh SQLite databases through the same revision chain.
@@ -93,6 +93,20 @@ def init_db() -> None:
         raise RuntimeError("alembic.ini not found; startup requires migrations")
     config = Config(ini)
     config.attributes["startup_url"] = settings.DATABASE_URL
+    if engine.dialect.name == "postgresql":
+        from alembic.runtime.migration import MigrationContext
+        from alembic.script import ScriptDirectory
+        from sqlalchemy import text
+
+        with engine.begin() as conn:
+            if migrate or settings.APP_ENV != "production":
+                if not conn.scalar(text("SELECT pg_try_advisory_xact_lock(180025)")):
+                    raise RuntimeError("Migration already running")
+                command.upgrade(config, "head")
+            expected = ScriptDirectory.from_config(config).get_current_head()
+            if MigrationContext.configure(conn).get_current_revision() != expected:
+                raise RuntimeError("Incompatible schema. Run the coordinated migration job.")
+        return
     command.upgrade(config, "head")
     log.info("alembic upgrade head ok")
     return

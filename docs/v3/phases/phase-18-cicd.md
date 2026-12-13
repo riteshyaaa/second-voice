@@ -1,6 +1,6 @@
 ﻿# Phase 18 — CI/CD/deployment
 
-**Priority/class:** M / high. **Prerequisites/dependencies:** 13–17. **Status:** NOT STARTED.
+**Priority/class:** M / high. **Prerequisites/dependencies:** 13–17. **Status:** 18A IN PROGRESS, 18B BLOCKED. [Accepted ADR 0025](../decisions/0025-phase18-local-entry-proposal.md) permits independent local engineering.
 
 ## Objective and technical requirements
 
@@ -33,6 +33,14 @@ Green pipeline, staging smoke, migration/restore/rollback. The detailed acceptan
 
 ## Actual implementation findings
 
-No v3 implementation work has begun. Existing components listed above are reusable but do not satisfy v3 acceptance criteria by themselves.
+### 18A local work
 
-**Changed implementation files:** none for v3 Phase 18. **Database changes:** none. **Phase-specific tests and benchmarks:** pending unless recorded in ../baseline-evaluation.md. Replace this section with actual dated files, test commands/results, measurements, security/accessibility checks and unresolved issues as work progresses.
+Validate locked builds, restricted runtime, migration ownership, TLS and streaming, storage reconciliation, fault recovery and application rollback in disposable projects. Keep strict quality gates red on missing evidence. See [2026-12-13 implementation and verification](../phase18-results.md).
+
+### 18B external verification
+
+Require original dependencies, hosted green pipeline, independently reviewed security, authorized target infrastructure, trusted domain and certificate lifecycle, protected secrets, durable tested recovery, deployment automation, measured capacity, reliability and cost. No infrastructure or public release authorized. Preserve all requirements above.
+
+### Focused hardening | 2026-12-13
+
+Candidate source isolation, five rebuilt targets, direct non-root PostgreSQL and negative rollout checks completed locally. See [results](../phase18-results.md), [advisories](../phase18-vulnerabilities.csv) and [coverage](../phase18-coverage.md). Image and coverage acceptance still fail. 18B remains blocked.

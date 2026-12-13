@@ -119,7 +119,26 @@ def test_provider_failure_has_safe_envelope_and_no_transient_asset(monkeypatch):
 def test_production_config_rejects_development_defaults():
     with pytest.raises(ValueError):
         Settings(_env_file=None, APP_ENV="production")
-    production = Settings(_env_file=None, APP_ENV="production",
-        DATABASE_URL="postgresql://user:password@db/app", JWT_SECRET="x" * 40,
+    production = Settings(_env_file=None, APP_ENV="production", STORAGE_DIR="/data/audio",
+        DATABASE_URL="postgresql://user:synthetic-db-pass-18@db/app", JWT_SECRET="synthetic-test-key" * 3,
         CORS_ORIGINS="https://example.test")
     assert production.APP_ENV == "production"
+
+
+@pytest.mark.parametrize("change", [
+    {"JWT_SECRET": "dev-only-secret-change-me-32-chars-minimum"},
+    {"JWT_SECRET": "x" * 40},
+    {"DATABASE_URL": "postgresql://user@db/app"},
+    {"DATABASE_URL": "postgresql://user:secondvoice@db/app"},
+    {"STORAGE_DIR": "/data/../etc"},
+    {"STORAGE_DIR": "relative/path"},
+    {"TRUSTED_HOSTS": "*"},
+    {"LOG_LEVEL": "DEBUG"},
+])
+def test_production_rejects_unsafe_override(change):
+    safe = dict(APP_ENV="production", STORAGE_DIR="/data/audio",
+                DATABASE_URL="postgresql://user:synthetic-db-pass-18@db/app",
+                JWT_SECRET="synthetic-test-key" * 3, CORS_ORIGINS="https://example.test")
+    with pytest.raises(ValueError) as error:
+        Settings(_env_file=None, **(safe | change))
+    assert "synthetic-db-pass-18" not in str(error.value)

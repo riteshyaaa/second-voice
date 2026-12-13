@@ -1,6 +1,6 @@
 # Implementation status
 
-**Phase 17 hardening | 2026-12-13. IN PROGRESS.** Added local session revocation checks, recorder lifecycle guards, controlled PG lock ordering and independent browser source measurement. [Coverage](phase17-coverage.md), [verification](phase17-verification.md#hardening-assessment), [capacity](phase17-capacity.md) and [bounded timings](phase17-results.md#focused-hardening-follow-up--2026-12-13). Latency, 90% coverage, real capacity, accessibility and availability remain open. [Phase 18 local entry](decisions/0025-phase18-local-entry-proposal.md) is proposed for owner review only. Original prerequisites apply.
+**Phase 17 hardening | 2026-12-13. IN PROGRESS.** Added local session revocation checks, recorder lifecycle guards, controlled PG lock ordering and independent browser source measurement. [Coverage](phase17-coverage.md), [verification](phase17-verification.md#hardening-assessment), [capacity](phase17-capacity.md) and [bounded timings](phase17-results.md#focused-hardening-follow-up--2026-12-13). Latency, 90% coverage, real capacity, accessibility and availability remain open. [Phase 18 local entry](decisions/0025-phase18-local-entry-proposal.md) is approved for 18A only. Full prerequisites apply.
 
 **Focused runtime verification | 2026-12-12.** The local Linux distributed ASR subset passed with real English and Hindi fixtures on two replicas, one CPU INT8 worker, crash recovery and publication fencing. Phase 13 and Phase 14 remain in progress. Independent engineering tests may reuse this environment. ADR 0022 allows offline Phase 15A only. Full Phase 15 still requires 3 through 5 and 13. Gates B and C and 12B remain blocked. [Runtime evidence](phase13-results.md).
 
@@ -199,20 +199,14 @@ Updated: 2026-12-13. Status vocabulary: NOT STARTED, IN PROGRESS, IMPLEMENTED, V
 
 - [Local performance and capacity](phase17-results.md) cover opt-in preload, superseded windows and one four-stream real ASR wave. No latency or capacity acceptance.
 - [Verification](phase17-verification.md) covers remote cancellation, overload, replica, worker and database failures, Linux security, offline artifacts, 318 backend passes, two Windows skips covered separately, 50 frontend passes and browser checks. Critical coverage remains below 90%.
-- [Runbook](phase17-runbook.md). Complete representative 50-session tests, sustained recovery, critical coverage, independent security, device and empirical evidence before acceptance. Gates B and C remain open. Phase 18 has not begun.
+- [Runbook](phase17-runbook.md). Complete representative 50-session tests, sustained recovery, critical coverage, independent security, device and empirical evidence before acceptance. Gates B and C remain open. Local 18A work is underway.
 
 ### Phase 18 — CI/staging
 
-- **Priority:** M / high. **Dependencies:** 13–17. **Status:** NOT STARTED.
-- **Completed tasks:** None in v3; prior v2/CLARIS code may be reusable.
-- **Remaining tasks:** All v3 requirements and phase acceptance checks.
-- **Files created or modified:** None for implementation; the phase plan exists.
-- **Tests executed and actual results:** None for this phase.
-- **Benchmark results:** None for this phase.
-- **Known limitations:** Acceptance not evaluated.
-- **Blocking issues:** Prerequisites and external needs in linked phase plan are not yet revalidated.
-- **Next recommended action:** Start only after Phase 0 direction and relevant safety gates are addressed.
-- **Acceptance criteria status:** NOT EVALUATED. See [phases/phase-18-cicd.md](phases/phase-18-cicd.md).
+- **18A IN PROGRESS** under accepted ADR 0025. Focused hardening on 2026-12-13 verified disposable candidate builds, PostgreSQL 16.16, HTTPS/WSS, worker recovery, quarantine and failed-release rollback. 348 backend tests passed with two skips. 57 frontend tests passed. 11 high advisory IDs and 37 critical module shortfalls remain. [Results, files and limitations](phase18-results.md).
+- **18B BLOCKED** pending authorized infrastructure, hosted CI, production recovery, independent security review and all original 13-17 dependencies. Coverage and image acceptance fail. Phase 17 remains in progress. Gates B and C remain open.
+
+The [preparation proposal](decisions/0026-phase19-preparation-proposal.md) is pending review and grants no authority.
 
 ### Phase 19 — Pilot
 

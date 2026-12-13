@@ -1,0 +1,39 @@
+name: Development checks
+on: [pull_request, workflow_dispatch]
+permissions:
+  contents: read
+env:
+  NEXT_TELEMETRY_DISABLED: '1'
+  NEXT_PUBLIC_API_URL: http://localhost:18000
+  APP_ENV: test
+  STORAGE_DIR: /tmp/sv-test-audio
+jobs:
+  fast:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: pip install -r backend/requirements-ci.txt
+      - working-directory: backend
+        run: |
+          ruff check --select E9,F63,F7,F82 app scripts
+          mypy --follow-imports=skip --ignore-missing-imports -m scripts.quality -m scripts.stage
+          SV17_REPORT="$RUNNER_TEMP" python -m scripts.phase17_coverage --unit-only
+      - working-directory: frontend
+        run: |
+          npm ci --ignore-scripts
+          git ls-files -z -- 'app/*.ts*' 'components/*.ts*' 'lib/*.ts*' | xargs -0 npx --yes @biomejs/biome@2.3.10 lint --only=correctness/noUnreachable --only=correctness/noInvalidUseBeforeDeclaration --only=suspicious/noDuplicateObjectKeys
+          node node_modules/typescript/bin/tsc --noEmit --incremental false
+          npm test -- --maxWorkers=2

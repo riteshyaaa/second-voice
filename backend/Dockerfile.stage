@@ -1,0 +1,16 @@
+FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016
+RUN apt-get update -o APT::Update::Error-Mode=any && \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends --only-upgrade \
+      libc6 libc-bin libssl3t64 openssl openssl-provider-legacy libzstd1 passwd login.defs && \
+    rm -rf /var/lib/apt/lists/*
+WORKDIR /srv
+ARG SERVICE=api
+COPY backend/${SERVICE}.lock ./runtime.lock
+COPY backend/requirements-runtime.txt .
+RUN pip install --no-cache-dir -r requirements-runtime.txt -r runtime.lock && pip check && \
+    install -d -o 10001 -g 10001 -m 700 /data/audio /run/sv
+COPY backend/app ./app
+COPY backend/alembic.ini .
+COPY backend/alembic ./alembic
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 HF_HUB_OFFLINE=1 HOME=/tmp
+USER 10001:10001

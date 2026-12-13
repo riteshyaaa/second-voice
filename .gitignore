@@ -21,3 +21,9 @@ dist/
 /adaptation-artifacts/
 /.firecrawl/
 backend/**/*.partial
+.env.*
+!.env.example
+*.sv18.enc
+*.key
+*.pem
+*.cdx.json

@@ -1,3 +1,5 @@
+> **Archived deployment examples.** Use the [Phase 18 local runbook](v3/local-staging.md) and [migration and rollback policy](v3/deployment-rollback.md). The historical automatic fallback, root containers, seed, credential and destructive restore examples below are unsafe for staging or production. No production release approved.
+
 # Deployment Guide (production)
 
 **Phase 14, 2026-12-12.** One API worker only. Build Next with NEXT_PUBLIC_API_URL for the intended HTTPS API. Set APP_ENV=production, TRUSTED_HOSTS to the API hostname, CORS_ORIGINS to exact HTTPS same-site frontend origins and configure TLS forwarding only from trusted ingress. Redact URLs, cookies, Authorization and WebSocket protocol headers. Keep research inference disabled. Production is not approved. [Migration, session and recovery instructions](v3/phase14-results.md) supersede earlier examples. Run from backend with explicit DATABASE_URL, a consistent backup and an isolated rehearsal. Do not run legacy SQLite scripts on versioned installations.

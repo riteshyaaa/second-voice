@@ -17,3 +17,11 @@ _DB = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".suite.db")
 if os.path.exists(_DB):
     os.remove(_DB)
 os.environ["DATABASE_URL"] = "sqlite:///" + _DB
+
+
+def pytest_runtest_setup(item):
+    # Synthetic clients share one IP. Isolate cases while preserving within-test limits.
+    import sys
+    limiter = sys.modules.get("app.middleware.rate_limit")
+    if limiter is not None:
+        limiter.reset()

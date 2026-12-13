@@ -65,3 +65,11 @@ The offline Python [lifecycle tool](phase15-runbook.md) reads a code-pinned CT2 
 ## Local observability | 2026-12-12
 
 [Monitoring architecture](monitoring-architecture.md) extends existing request IDs, PostgreSQL coordination and isolated CPU worker with bounded process aggregates, a ticket-scoped join, protected /ops and a terminal dashboard. /livez separates process availability from DB readiness. The public provider hints remain for offline clients. Detailed counters require operator access. No telemetry tables, training, promotion or production collector. See [operating limits](phase16-results.md).
+
+## Phase 18A | 2026-12-13
+
+The Phase 13 staging overlay adds a standalone web service and non-root nginx edge on loopback. Only the proxy reaches both the edge and internal networks. Two single-process production-mode APIs share private audio, a read-only socket mount and PostgreSQL coordination. The worker has no network or DB credentials. The migration job holds a PostgreSQL advisory lock. Production API startup checks the Alembic head. [Evidence](phase18-results.md).
+
+### Phase 18A focused hardening | 2026-12-13
+
+The hardened overlay uses local postgres and nginx image targets, UID 70 for new database volumes, non-root API and worker, and explicit non-creating read-only baseline mounts. Production deployment is still unauthorized. [Current evidence](phase18-results.md).

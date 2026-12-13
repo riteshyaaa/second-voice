@@ -1,0 +1,117 @@
+name: Integration and release evidence
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+env:
+  NEXT_TELEMETRY_DISABLED: '1'
+  NEXT_PUBLIC_API_URL: http://localhost:18000
+  APP_ENV: test
+  STORAGE_DIR: /tmp/sv-test-audio
+jobs:
+  regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: pip install -r backend/requirements-ci.txt
+      - run: docker build --target postgres -t sv18-postgres:pg16-18a1 infrastructure/stage
+      - working-directory: backend
+        run: |
+          SV_TEST_PG_IMAGE=sv18-postgres:pg16-18a1 python -m scripts.phase17_postgres
+          SV17_REPORT="$RUNNER_TEMP" python -m scripts.phase17_coverage
+      - working-directory: frontend
+        run: |
+          npm ci --ignore-scripts
+          npm run build
+          npm install --ignore-scripts --no-save playwright-core@1.56.1 @vitest/coverage-v8@4.1.12
+          touch .sv17-disposable
+          node node_modules/vitest/vitest.mjs run --maxWorkers=2 --coverage --coverage.include="lib/**/*.ts" --coverage.include="app/**/*.ts" --coverage.include="app/**/*.tsx" --coverage.include="components/**/*.tsx" --coverage.reporter=json-summary
+      - working-directory: backend
+        run: |
+          export SV_FRONT="$GITHUB_WORKSPACE/frontend" CHROMIUM_PATH="$(command -v google-chrome)"
+          export PLAYWRIGHT_CORE_PATH="$SV_FRONT/node_modules/playwright-core"
+          python -m scripts.phase17_browser
+      - name: Development coverage regression
+        working-directory: backend
+        run: python -m scripts.quality "$RUNNER_TEMP/unit.json" ../frontend/coverage/coverage-summary.json
+      - name: Critical module acceptance
+        if: always()
+        working-directory: backend
+        run: python -m scripts.quality "$RUNNER_TEMP/unit.json" ../frontend/coverage/coverage-summary.json --acceptance | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: |
+          pip install pip-audit==2.10.1
+          pip-audit --disable-pip --no-deps -r backend/asr.lock
+      - if: always()
+        run: pip-audit --disable-pip --no-deps -r backend/api.lock
+      - if: always()
+        run: npm audit --omit=dev
+        working-directory: frontend
+      - if: always()
+        run: docker run --rm -v "$PWD:/src:ro" aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 fs --scanners secret --exit-code 1 --quiet --output /tmp/findings /src
+  images:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [api, asr, web, nginx, postgres]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - env:
+          IMAGE: ${{ matrix.image }}
+        run: |
+          case "$IMAGE" in
+            web) docker build -t check --build-arg NEXT_PUBLIC_API_URL=https://127.0.0.1:18443 frontend ;;
+            api|asr) docker build -t check --build-arg SERVICE="$IMAGE" -f backend/Dockerfile.stage . ;;
+            nginx|postgres) docker build -t check --target "$IMAGE" infrastructure/stage ;;
+          esac
+          runtime_user=$(docker image inspect --format '{{.Config.User}}' check)
+          case "$runtime_user" in
+            10001:10001|node|postgres|101:101) ;;
+            *) echo "Unexpected runtime user"; exit 1 ;;
+          esac
+          docker save check -o "$RUNNER_TEMP/image.tar"
+          docker run --rm -v "$RUNNER_TEMP/image.tar:/image.tar:ro" aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 image --input /image.tar --format cyclonedx --offline-scan --skip-db-update > sbom.json
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: sbom-${{ matrix.image }}
+          path: sbom.json
+          retention-days: 7
+          if-no-files-found: error
+      - if: always()
+        run: docker run --rm -v "$RUNNER_TEMP/image.tar:/image.tar:ro" aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 image --input /image.tar --scanners vuln --severity HIGH,CRITICAL --exit-code 1
