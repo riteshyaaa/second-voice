@@ -1,5 +1,7 @@
 # Current architecture: observed v3 Phase 0 baseline
 
+**2026-12-14.** [Private benchmark inputs](preview/publication.md) stay outside source, Docker build contexts and runtime images. Only authorized local probes access them separately.
+
 **2026-12-13 · Phase 20A.** [Current local topology and sequence](preview/architecture.md). Earlier baseline sections describe historical configurations. No runtime or schema change.
 
 **2026-12-13 | Phase 17 hardening.** Login identity is rechecked at SQLAlchemy commit for local SQLite as well as shared PG. PG retains its transaction lock and deletion retry path. Fixed previews explicitly check the same fence after rendering. LiveRecorder accepts one generation per instance, filters stale and out-of-state transcripts, and preserves failure during an overloaded flush. Reconnection uses a fresh recorder and ticket. No schema, inference, consent or speech confirmation changes. [Test boundaries](phase17-verification.md#hardening-assessment).

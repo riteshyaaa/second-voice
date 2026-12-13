@@ -1,5 +1,7 @@
 # Phase 4 local ASR setup and verification
 
+**Private inputs · 2026-12-14.** For archived speech only, complete the [external archive preflight](preview/publication.md#authorized-private-reproduction) first. Keep `$clips` and `SV_BENCH_ROOT` in the same private shell. Never download or stage audio. Public tests need neither variable.
+
 This is a Gate A engineering configuration for an existing, Gitignored model. It does not validate atypical-speech effectiveness. The default application still selects Meta and keeps the research restoration sidecar disabled.
 
 ## Artifact and runtime

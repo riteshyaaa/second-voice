@@ -1,5 +1,7 @@
 # Benchmark ledger
 
+The archived input set and original outputs are excluded from this snapshot. [Private reproduction requirements](publication.md) apply. Synthetic test inputs cannot reproduce these figures.
+
 All values are observations on local equipment. No target-user or availability estimate. Timings in seconds unless marked. Keep archive revisions and trial boundaries with each result.
 
 [Phase 17](../phase17-results.md) used a Windows i5-1340P with 16 logical CPUs and about 16 GiB RAM. Docker Desktop Linux saw 16 CPUs and 8.14 GB. Two Uvicorn replicas at 1 CPU and 1 GiB each, PostgreSQL 16, one offline worker at 3 CPUs and 4 GiB, three OMP threads. Whisper small Hindi CT2 CPU INT8, faster-whisper 1.2.1, CTranslate2 4.9.2, beam 5, temperature 0, word timing on, VAD off. model.bin SHA-256 `3fb5c3cf40b41940d9a8a75a90ff4659395580d7926181c8aa49d771e30695eb`. [Artifact provenance limits](../phase4-local-asr.md).

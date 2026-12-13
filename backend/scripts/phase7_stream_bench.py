@@ -10,6 +10,7 @@ import wave
 from io import BytesIO
 from pathlib import Path
 
+from scripts.private_clips import archive, verified_clip
 from app.research.phase3 import score
 from app.services.asr_providers import LocalWhisperProvider
 from app.services.audio_service import normalize_to_wav16k
@@ -18,14 +19,13 @@ from scripts.phase4_typical_baseline import windows_peak_working_set
 
 
 async def run(model: Path, max_samples: int, first_s: int, interval_s: int, window_s: int):
-    root = Path(__file__).resolve().parents[2]
-    refs = json.loads((root / "infrastructure/bench-clips/refs.jsonl").read_text(encoding="utf-8"))
+    root, refs = archive()
     chosen = [next(r for r in refs if r["language"] == lang) for lang in ("en", "hi")][:max_samples]
     provider = LocalWhisperProvider(str(model.resolve(strict=True)))
     cpu_started = time.process_time()
     rows = []
     for item in chosen:
-        data = (root / item["file"]).read_bytes()
+        data = verified_clip(root, item["file"]).read_bytes()
         normalized = normalize_to_wav16k(data, "audio/wav")
         with wave.open(BytesIO(normalized), "rb") as wav:
             pcm = wav.readframes(wav.getnframes())

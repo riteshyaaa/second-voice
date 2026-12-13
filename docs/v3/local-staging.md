@@ -1,5 +1,7 @@
 # Local staging runbook
 
+**Private inputs · 2026-12-14.** For archived speech only, complete the [external archive preflight](preview/publication.md#authorized-private-reproduction) first. Keep `$clips` and `SV_BENCH_ROOT` in the same private shell. Never download or stage audio. Public tests need neither variable.
+
 For synthetic accounts only. Use a trusted local Linux Docker daemon with Compose supporting !reset (tested 5.6.1), amd64, OpenSSL on PATH, Python 3.12 or 3.13 with backend/requirements-ci.txt. Keep a private temporary directory. Check that ports 18443 and 18080 and subnet 172.29.218.0/24 are free. Run one project at a time. Plan for 8 GiB Docker RAM minimum for a short smoke, preferably 12 GiB, 6 logical CPUs and 12 GiB free disk for builds and scans. Limits can exceed available memory during concurrent work. Stop on pressure. No owner credentials, model download or database URL needed.
 
 From root in PowerShell with a new tag, build sequentially. Pull only reviewed base and service images. The worker bind requires exactly the four existing Phase 15 verified files. Do not run with a missing model directory. Use a clean reviewed tree. The lifecycle suite has its own synthetic fixtures. No pre-existing untracked Phase 5 files are required.

@@ -23,11 +23,8 @@ async def main(model_path: Path):
     import wave
     from io import BytesIO
 
-    root = Path(__file__).resolve().parents[2]
-    clip = root / "infrastructure/bench-clips/fleurs_en.wav"
-    if not clip.exists():
-        refs = json.loads((root / "infrastructure/bench-clips/refs.jsonl").read_text(encoding="utf-8"))
-        clip = root / next(row["file"] for row in refs if row["language"] == "en")
+    from scripts.private_clips import first_clip
+    clip = first_clip("en")
     raw = clip.read_bytes()
     started = time.perf_counter()
     normalized = normalize_to_wav16k(raw, "audio/wav")
@@ -68,7 +65,7 @@ async def main(model_path: Path):
         "platform": platform.platform(), "python": sys.version.split()[0],
         "ctranslate2": ctranslate2.__version__, "faster_whisper": faster_whisper.__version__,
         "model_sha256": digest, "model_instance_reused": provider._model is model,
-        "clip": str(clip.relative_to(root)), "clip_duration_s": len(pcm) / 32000,
+        "clip": clip.name, "clip_duration_s": len(pcm) / 32000,
         "imports_s": import_s, "audio_preprocess_s": preprocess_s,
         "model_init_s": model_init_s, "artifact_hash_s": hash_s,
         "first_2s_inference_call_s": first_inference_s,

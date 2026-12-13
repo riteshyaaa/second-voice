@@ -1,5 +1,7 @@
 # Phase 17 benchmark and load runbook
 
+**Private inputs · 2026-12-14.** For archived speech only, complete the [external archive preflight](preview/publication.md#authorized-private-reproduction) first. Keep `$clips` and `SV_BENCH_ROOT` in the same private shell. Never download or stage audio. Public tests need neither variable.
+
 Use a trusted disposable Docker Desktop Linux project only. Require empty 18000/18001 ports, existing verified CT2 files, approved bench-clips, focused images and repository Python test environment. Never attach owner storage. Run from root in one PowerShell session. Keep secret variables private. No image pulls or model downloads.
 
 ## Provision and measure
@@ -18,6 +20,7 @@ foreach ($s in "api1","api2","migrate","asr") {
   $services[$s]=@{image="sv13-focused:api";volumes=@("./backend/app:/srv/app:ro")}
 }
 $services.asr.image="sv13-focused:asr"
+$services.asr.volumes += "${clips}/hi/hi_in_0.wav:/private/hi_in_0.wav:ro"
 $services.asr.environment=@{SV13_LOCAL_TIMINGS="1"}
 @{services=$services}|ConvertTo-Json -Depth 6|Set-Content $overlay -Encoding ascii
 $dc=@('compose','-p',$env:SV13_PROJECT,'-f','docker-compose.phase13.yml','-f',$overlay,'--profile','local-asr')
@@ -58,7 +61,7 @@ Offline thread probe from root, only with the verified local pin and existing Ph
 ```powershell
 foreach ($n in 3,2) {
 Write-Output "OMP $n"
-docker run --rm --cpus 3 --memory 4g --network none -e OMP_NUM_THREADS=$n -v "${PWD}/backend/app:/srv/app:ro" -v "${PWD}/backend/scripts:/srv/scripts:ro" -v "${PWD}/models/whisper-small-hindi-ct2:/models/pin:ro" -v "${PWD}/infrastructure/bench-clips:/infrastructure/bench-clips:ro" sv13-focused:asr python -m scripts.phase7_startup_probe /models/pin 2>&1 | Select-String '(_s"|reused|sha256|peak_rss|has_text|Error:)'
+docker run --rm --cpus 3 --memory 4g --network none -e OMP_NUM_THREADS=$n -v "${PWD}/backend/app:/srv/app:ro" -v "${PWD}/backend/scripts:/srv/scripts:ro" -v "${PWD}/models/whisper-small-hindi-ct2:/models/pin:ro" -e SV_BENCH_ROOT=/private --mount "type=bind,source=$clips,target=/private/infrastructure/bench-clips,readonly" sv13-focused:asr python -m scripts.phase7_startup_probe /models/pin 2>&1 | Select-String '(_s"|reused|sha256|peak_rss|has_text|Error:)'
 if($LASTEXITCODE){break}
 }
 ```
@@ -146,7 +149,7 @@ Pop-Location
 Optional short warm probe from root only on an idle host with the existing pinned model and approved English fixture. One warmup pair then three measured pairs. Output fields are trial, audio seconds, provider elapsed, native elapsed, process CPU seconds and peak RSS KiB. No queue or browser runs here. Retain failures and do not tune on noise.
 
 ```powershell
-docker run --rm --pull=never --cpus 3 --memory 4g --network none -e OMP_NUM_THREADS=3 -v "${PWD}/backend/app:/srv/app:ro" -v "${PWD}/backend/scripts:/srv/scripts:ro" -v "${PWD}/models/whisper-small-hindi-ct2:/models/pin:ro" -v "${PWD}/infrastructure/bench-clips:/infrastructure/bench-clips:ro" sv13-focused:asr python -m scripts.phase17_warm
+docker run --rm --pull=never --cpus 3 --memory 4g --network none -e OMP_NUM_THREADS=3 -v "${PWD}/backend/app:/srv/app:ro" -v "${PWD}/backend/scripts:/srv/scripts:ro" -v "${PWD}/models/whisper-small-hindi-ct2:/models/pin:ro" -e SV_BENCH_ROOT=/private --mount "type=bind,source=$clips,target=/private/infrastructure/bench-clips,readonly" sv13-focused:asr python -m scripts.phase17_warm
 ```
 
 Follow the [capacity plan](phase17-capacity.md) for a proposed representative workload and required environment. The four-stream protection remains mandatory on this deployment.

@@ -1,12 +1,8 @@
-"""CLARIS P2: same clips through each ASR provider (reproducible benchmark).
-
-Runs inside the backend container (key + deps present):
-  docker compose exec backend python scripts/bench_asr.py \\
-      --refs bench-clips/refs.jsonl --providers meta-asr,local-whisper
-
-Refs: JSON list of {file, language, reference}. Clips ship in the image so a
-rerun reproduces numbers; failures are recorded, never hidden.
+"""Generic benchmark for separately authorized inputs outside the source tree.
+Supply --refs, --base and --providers explicitly. No clips ship in the image.
+Use scripts.phase4_typical_baseline for the private local-only archive.
 """
+import hashlib
 import argparse
 import asyncio
 import json
@@ -21,12 +17,16 @@ from app.services import asr_providers, evaluation_service  # noqa: E402
 
 
 def clip_path(raw: str, base: str) -> str:
-    """Refs store repo-relative paths; remap under the in-image bench dir."""
+    """Refs store repo-relative paths; remap under the supplied private directory."""
     rel = raw.replace("\\", "/")
     marker = "bench-clips/"
     if marker in rel:
         rel = rel[rel.index(marker) + len(marker):]
-    return os.path.join(base, rel)
+    root = os.path.realpath(base)
+    path = os.path.realpath(os.path.join(root, rel))
+    if os.path.commonpath([root, path]) != root:
+        raise ValueError("Clip outside input directory")
+    return path
 
 
 def load_bytes(path: str) -> tuple[bytes, str]:
@@ -67,12 +67,16 @@ async def bench_one(provider, clip: dict) -> dict:
 async def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--refs", required=True)
-    ap.add_argument("--providers", default="meta-asr")
+    ap.add_argument("--providers", required=True)
     ap.add_argument("--out", default="")
-    ap.add_argument("--base", default="bench-clips")
+    ap.add_argument("--base", required=True)
     args = ap.parse_args()
 
-    refs = json.load(open(args.refs, encoding="utf-8"))
+    with open(args.refs, "rb") as source:
+        raw = source.read()
+    if hashlib.sha256(raw).hexdigest() == "392aed57fa2f0d0ebdc268ac33a76b53c9e30994c65495080ca99890cd4f3fb3":
+        ap.error("Use the local-only Phase 4 runner for this archive")
+    refs = json.loads(raw)
     providers = {}
     for name in args.providers.split(","):
         name = name.strip()

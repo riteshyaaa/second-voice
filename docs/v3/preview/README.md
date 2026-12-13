@@ -10,9 +10,9 @@
 
 ## Local handoff
 
-Start with a fresh local checkout of the preview tag and follow [setup](setup.md). This checkout needs no overlay or files from the developer's working directory. Real ASR requires separately authorized existing weights.
+Use the history-free source ZIP in an empty directory and follow [setup](setup.md). The original local preview tag predates remediation. Do not publish it. [Publication boundaries and private inputs](publication.md).
 
-The optional internal ZIP contains the changes relative to e5af6d0. Extract it only at the root of a disposable copy of that base revision. Never unpack over an active workspace. It includes the Phase 5B regression tests and SQLite helper, the historical Phase 7 probes and benchmark Dockerfile, and four documents previously missing from the base commit — [ADR 0009](../decisions/0009-phase5b-test-lifecycle.md), [5B lifecycle](../phase5b-lifecycle.md), [results](../phase5b-results.md) and [5C prerequisites](../phase5c-prerequisites.md). It contains no audio, database, environment file, weights or container archive. Existing authorized benchmark fixtures remain in the base checkout.
+The refreshed internal overlay targets a filtered export of e5af6d0. Never extract onto a normal checkout. ZIP overlays cannot remove files. For local reconstruction only, export the base without Git metadata or the infrastructure/bench-clips tree, then overwrite with the overlay in an isolated directory. The base also contains named paths and raw hypotheses, so keep every intermediate copy private. Use the verified standalone snapshot for review.
 
 ## Disposition
 

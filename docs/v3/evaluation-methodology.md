@@ -1,5 +1,7 @@
 # Phase 3 recognition evaluation method
 
+**Private inputs · 2026-12-14.** For archived speech only, complete the [external archive preflight](preview/publication.md#authorized-private-reproduction) first. Keep `$clips` and `SV_BENCH_ROOT` in the same private shell. Never download or stage audio. Public tests need neither variable.
+
 **2026-12-13 | Phase 19A.** [Protocol](phase19-protocol.md), [statistics](phase19-statistics.md) and [independent meaning ratings](phase19-meaning.md) extend the design. [Dry runs](phase19-results.md) cover synthetic pairs and typical archive only. No target or participant validation.
 
 **2026-12-12 | Phase 13 update.** Keep setup, ingestion acknowledgements, inference, complete workflows and coordination latency in separate populations. Preserve rejections and failed runs. No model quality or deployed latency conclusion follows from the two-process probe. [Evidence and reproduction](phase13-results.md).

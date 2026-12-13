@@ -25,3 +25,9 @@ pip/
 **/*.webm
 **/*.bin
 **/*.onnx
+
+# Authorized evaluation inputs must stay outside the checkout.
+infrastructure/bench-clips/
+**/bench-clips/
+**/refs.jsonl
+**/*.wav

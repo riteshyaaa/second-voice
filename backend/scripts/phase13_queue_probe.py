@@ -1,7 +1,7 @@
 """Run inside the isolated, warm ASR service. No output content leaves the worker."""
 import asyncio
 import base64
-import json
+import hashlib
 from pathlib import Path
 import time
 
@@ -9,10 +9,13 @@ import httpx
 
 
 async def exercise():
-    refs = json.loads(Path("/infrastructure/bench-clips/refs.jsonl").read_text())
-    path = Path("/") / next(r["file"] for r in refs if r["language"] == "hi")
-    assert path.resolve().is_relative_to("/infrastructure/bench-clips")
-    data = base64.b64encode(path.read_bytes()).decode()
+    path = Path("/private/hi_in_0.wav")
+    if not path.is_file() or path.is_symlink() or path.stat().st_size > 16 * 1024 * 1024:
+        raise ValueError("Private queue probe requires its read-only Hindi fixture")
+    raw = path.read_bytes()
+    if hashlib.sha256(raw).hexdigest() != "217f3abbd8e9cd3767d6e8b87d49fbf82421fc920a103de026b4586d7e644dc5":
+        raise ValueError("Unexpected queue probe fixture")
+    data = base64.b64encode(raw).decode()
     async with httpx.AsyncClient(transport=httpx.AsyncHTTPTransport(uds="/run/sv/asr.sock"),
                                  timeout=45) as client:
         async def submit(index):

@@ -1,5 +1,7 @@
 # Local replica runbook | 2026-12-12
 
+**Private inputs · 2026-12-14.** For archived speech only, complete the [external archive preflight](preview/publication.md#authorized-private-reproduction) first. Keep `$clips` and `SV_BENCH_ROOT` in the same private shell. Never download or stage audio. Public tests need neither variable.
+
 ## Focused Linux runtime runbook | 2026-12-12
 
 Use an entirely fresh project, empty loopback ports and the verified existing model in [the results](phase13-results.md). Tests intentionally pause API 1, kill and restart the inference worker, inject an unexpected file in a synthetic account directory and stop the worker. Run from the repository root in PowerShell using the backend test Python environment with websockets 17.4. Set the random SV13_PASSWORD and SV13_SECRET and the local-whisper SV13_PROVIDER and SV13_MODEL values in the Docker Linux section below. Keep them in the current shell. No model downloads.

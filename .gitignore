@@ -34,3 +34,9 @@ backend/**/*.partial
 /Microsoft/Windows/PowerShell/ModuleAnalysisCache
 /pip/cache/
 /artifacts/phase20a/*.zip
+
+# Authorized evaluation inputs must stay outside the checkout.
+infrastructure/bench-clips/
+**/bench-clips/
+**/refs.jsonl
+**/*.wav

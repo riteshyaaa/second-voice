@@ -1,5 +1,7 @@
 # Second Voice 3.0 build log
 
+**2026-12-14 | Publication remediation.** Preserved 16 audio files, manifest and unredacted results outside source. Removed image copies and named paths, introduced external pin checks and tested synthetic fixtures. Clean backend 382 passed and two Windows skips. [History and release hold](preview/publication.md). No change to dataset permissions or release gates.
+
 **2026-12-13 · Phase 20A integrity checkpoint.** Restored 19 synthetic lifecycle tests and one SQLite migration test with its helper. The clean full suite passed 380 with two skips. Frontend 57 passed, TypeScript, build and five browser workflows passed. Development coverage passed and strict acceptance failed for 37 modules. [Reconciliation and archive checks](preview/regression.md). No change to release gates.
 
 **2026-12-13 · Phase 20A.** [Internal preview](preview/README.md) over e5af6d0. Corrected offline browser outage simulation, updated setup and README with synthetic captures. Clean backend 360 passed and two skipped, PostgreSQL drill, 57 frontend tests, TypeScript, build, five browser checks and local WSS recovery passed. Strict coverage failed for 37 modules. Image findings unresolved. [Evidence](preview/regression.md). No pilot or release.

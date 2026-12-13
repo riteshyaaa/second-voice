@@ -1,5 +1,7 @@
 # Second Voice
 
+[Source publication review](docs/v3/preview/publication.md) · Use the sanitized source snapshot for review. The previous local preview tag and Git history still contain excluded data.
+
 **Research and engineering prototype for assistive communication.** People with dysarthria or other speech intelligibility difficulties may need a way to correct a transcript, show a message or use a phrase card when speech recognition is unreliable. Second Voice keeps the original transcript visible and lets the speaker decide which words can be spoken.
 
 **Internal preview only.** Target-user effectiveness, accessibility conformance and production readiness remain unverified. No controlled pilot or public release is authorized.
@@ -40,7 +42,7 @@ TypeScript, React and Tailwind power the workspace. Python, SQLAlchemy and Alemb
 
 ## Quick start without weights
 
-Use a **fresh disposable clone**, Windows PowerShell, Python 3.13, Node 24, npm and Chrome. No secrets or .env required. This launches temporary loopback servers, runs five browser programs and shuts them down. For a session you can operate yourself use the [interactive instructions](docs/v3/preview/setup.md#interactive-writing-and-review).
+Use a **fresh disposable copy of the sanitized source**, Windows PowerShell, Python 3.13, Node 24, npm and Chrome. No secrets or .env required. This launches temporary loopback servers, runs five browser programs and shuts them down. For a session you can operate yourself use the [interactive instructions](docs/v3/preview/setup.md#interactive-writing-and-review).
 
 ```powershell
 py -3.13 -m venv .venv
@@ -62,13 +64,13 @@ Push-Location backend
 Pop-Location
 ```
 
-The browser suite uses temporary SQLite, synthetic inputs and selected mocks. [PostgreSQL and real inference](docs/v3/preview/setup.md#postgresql-and-real-inference) require Linux containers and the existing authorized model for ASR. Windows application control blocked native decoding on the test machine. Do not disable protections.
+The browser suite uses temporary SQLite, synthetic inputs and selected mocks. [PostgreSQL and real inference](docs/v3/preview/setup.md#postgresql-and-real-inference) require Linux containers and, for the real speech exercise, a separately authorized model and private audio archive. Windows application control blocked native decoding on the test machine. Do not disable protections.
 
 ## Privacy and evidence
 
 Audio storage is optional. Sending text for review can create history. Contextual personalization, calibration, external processing and training have separate permission boundaries. A saved recording alone never grants training permission. Owner checks, revocation and deletion paths are tested locally. Backup reconciliation and independent security review remain open. Use synthetic data only. [Security and privacy review](docs/v3/preview/regression.md).
 
-On 13 December 2026 a disposable checkout passed 380 backend tests with two Windows skips, 57 frontend tests, TypeScript, production build and the five browser programs after a test harness correction. **37 critical modules missed the coverage threshold.** Image security acceptance also failed.
+The recording-free backend regression on 14 December passed 382 tests with two Windows skips. On 13 December 2026 a disposable checkout passed 380 backend tests with two Windows skips, 57 frontend tests, TypeScript, production build and the five browser programs after a test harness correction. **37 critical modules missed the coverage threshold.** Image security acceptance also failed.
 
 A 10.56 s archived English fixture over local WSS took 2.157 s to first provisional and 3.357 s from finalize to final. This unpaced observation cannot establish live latency. Four simultaneous workflows finished in one earlier wave. The 50-session and uptime targets remain open. [Benchmark ledger](docs/v3/preview/benchmarks.md).
 
@@ -80,4 +82,4 @@ Read [AGENTS.md](AGENTS.md) and [v3 documentation](docs/v3/README.md). Propose f
 
 ## Rights
 
-No repository-wide code license was found. Obtain permission before reuse or distribution. Dependencies retain their own terms. Archived typical-speech fixtures are from [Google FLEURS](https://huggingface.co/datasets/google/fleurs), CC BY 4.0, locally selected for engineering evaluation. See [dataset restrictions](docs/v3/phase19-datasets.md) and [model provenance](docs/v3/phase4-local-asr.md) for the separately held Hindi model, recorded upstream Apache-2.0 declaration and incomplete conversion lineage. This preview grants no model or dataset redistribution rights.
+No repository-wide code license was found. Obtain permission before reuse or distribution. Dependencies retain their own terms. Historical typical-speech measurements used [Google FLEURS](https://huggingface.co/datasets/google/fleurs), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), locally selected for engineering evaluation. The source snapshot excludes the recordings, transcript manifest and per-clip wording. See [dataset restrictions](docs/v3/phase19-datasets.md) and [model provenance](docs/v3/phase4-local-asr.md) for the separately held Hindi model, recorded upstream Apache-2.0 declaration and incomplete conversion lineage. This preview grants no model or dataset redistribution rights.

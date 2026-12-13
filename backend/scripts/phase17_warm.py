@@ -16,10 +16,8 @@ from app.services.audio_service import normalize_to_wav16k
 
 
 async def main():
-    clips = Path("/infrastructure/bench-clips")
-    refs = json.loads((clips/"refs.jsonl").read_text(encoding="utf8"))
-    path = (Path("/") / next(x["file"] for x in refs if x["language"] == "en")).resolve()
-    assert path.is_relative_to(clips)
+    from scripts.private_clips import first_clip
+    path = first_clip("en")
     wav = normalize_to_wav16k(path.read_bytes(), "audio/wav")
     with wave.open(io.BytesIO(wav)) as reader:
         pcm = reader.readframes(reader.getnframes())

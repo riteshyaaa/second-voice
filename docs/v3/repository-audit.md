@@ -1,6 +1,6 @@
 # Phase 0 repository audit
 
-Date: 2026-12-03. Scope: local working tree at `C:\Users\RITESH YADAV\desktop\muse_voice`. Existing untracked `Microsoft/`, `pip/`, `backend/dbg_probe.py`, `frontend/tsconfig.tsbuildinfo` were preserved. The original audit matrix below is historical and superseded where the dated Phase 0 updates or [baseline](baseline-evaluation.md) say so; it was not rerun in full.
+Date: 2026-12-03. Scope: local working tree at `<repository-root>`. Existing untracked `Microsoft/`, `pip/`, `backend/dbg_probe.py`, `frontend/tsconfig.tsbuildinfo` were preserved. The original audit matrix below is historical and superseded where the dated Phase 0 updates or [baseline](baseline-evaluation.md) say so; it was not rerun in full.
 
 **Gate A closure, 2026-12-04:** The owner accepted [ADR 0003](decisions/0003-readiness-gates-proposal.md). Direct Playwright Core resolved the prior browser-bridge `Buffer` blocker; authenticated Next 16 checks passed 9/9 on both isolated local and updated Linux images, with synthetic audio and a speech spy. Docker image builds, isolated PostgreSQL head `f140e919def2`, runtime versions, `pip check`, health/connectivity and default-disabled inference passed. Phase 0 is **VERIFIED FOR ENGINEERING DEVELOPMENT**, while target-speaker effectiveness (Gate B) and live provider, physical device, comprehensive accessibility, operational backup/recovery and release security (Gate C) are unverified. The earlier closure paragraph below records the state before this accepted decision; no full audit was repeated.
 

@@ -12,6 +12,7 @@ import os
 import ctypes
 from pathlib import Path
 
+from scripts.private_clips import archive, verified_clip
 from app.research.phase3 import (BenchmarkConfig, compare_paired, load_registry,
                                  public_report, run_benchmark, validate_manifest)
 from app.services.asr_providers import LocalWhisperProvider
@@ -45,8 +46,8 @@ async def run(args):
     model = args.model.resolve(strict=True)
     if not (model / "model.bin").is_file():
         raise ValueError("complete local CTranslate2 model required")
-    refs_path = root / "infrastructure/bench-clips/refs.jsonl"
-    refs = json.loads(refs_path.read_text(encoding="utf-8"))
+    private_root, refs = archive()
+    refs_path = private_root / "infrastructure/bench-clips/refs.jsonl"
     pools = [[r for r in refs if r["language"] == lang] for lang in args.languages]
     selected = []
     for offset in range(max(map(len, pools), default=0)):
@@ -58,7 +59,7 @@ async def run(args):
     rows = []
     for index, item in enumerate(selected):
         relative = item["file"]
-        audio_path = root / relative
+        audio_path = verified_clip(private_root, relative)
         data = audio_path.read_bytes()
         digest = hashlib.sha256(data).hexdigest()
         source_hash.update(relative.encode("utf-8") + bytes.fromhex(digest))
@@ -78,7 +79,7 @@ async def run(args):
     args.output.mkdir(parents=True)
     manifest = args.output / "locked-manifest.jsonl"
     manifest.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n", encoding="utf-8")
-    validated = validate_manifest(manifest, root, registry, max_samples=len(rows))
+    validated = validate_manifest(manifest, private_root, registry, max_samples=len(rows))
     if not validated["valid"]:
         raise ValueError(f"invalid archived sample manifest: {validated['errors']}")
     digest = hashlib.sha256()
@@ -97,7 +98,7 @@ async def run(args):
                                  decoding_parameters=json.dumps({"temperature": 0.0, "beam_size": 5,
                                                                  "compute_type": settings.LOCAL_ASR_COMPUTE,
                                                                  "word_timestamps": True, "vad_filter": False}))
-        result = await run_benchmark(validated["samples"], root, provider, config, registry)
+        result = await run_benchmark(validated["samples"], private_root, provider, config, registry)
         (args.output / f"private-{representation}.json").write_text(
             json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
         runs.append(result)

@@ -1,6 +1,6 @@
 # Clean local installation and demo
 
-Use a disposable local clone of the reviewed revision including the 20A harness. No repository .env, owner DB, participant data or API keys. Use Windows PowerShell, Git, x64 Python 3.13, Node 24 with npm, Chrome. Start with unused loopback ports 13000 and 18000. Use a fresh shell without inherited application secrets. Stop on any nonzero install, test or build exit. Commands start at the clone root.
+Extract the sanitized source ZIP to a new disposable directory. The steps do not require Git history. No repository .env, owner DB, participant data or API keys. Use Windows PowerShell, Git, x64 Python 3.13, Node 24 with npm, Chrome. Start with unused loopback ports 13000 and 18000. Use a fresh shell without inherited application secrets. Stop on any nonzero install, test or build exit. Commands start at the clone root.
 
 ```powershell
 $root = (Get-Location).Path
@@ -75,7 +75,7 @@ Expect five zero exits. Inspect browser-*.log locally. Use a production build, a
 
 Use Docker Desktop Linux amd64 with a local socket, Compose supporting !reset (tested 5.6.1), OpenSSL and [resource and port requirements](../local-staging.md). On this Windows host Code Integrity blocked ctranslate2.dll with WinError 4551 before decoding. Keep policy intact and use [Linux inference](../phase7a-runtime-results.md). No model is supplied. Without authorized existing weights, stop after the browser lane or run just the PostgreSQL test.
 
-From root build the postgres target in [local staging](../local-staging.md) or use its reviewed existing tag. The following starts a separate temporary PostgreSQL instance and checks migrations, upgrades and failure handling. No host database setup needed.
+The PostgreSQL test is independent of the audio archive. From root build the postgres target in [local staging](../local-staging.md) or use its reviewed existing tag. The following starts a separate temporary PostgreSQL instance and checks migrations, upgrades and failure handling. No host database setup needed.
 
 ```powershell
 $env:APP_ENV = "test"
@@ -97,6 +97,8 @@ Push-Location backend
 Pop-Location
 if ($LASTEXITCODE) { throw "Model check failed" }
 ```
+
+The optional --exercise path requires the [private archive preflight](publication.md#authorized-private-reproduction) in the same shell. Omit --exercise for readiness without recordings. No real-input run is available from this source tree alone.
 
 Follow the five sequential builds in [local staging](../local-staging.md), keeping the external model path and using a new application tag for rebuilds. Skip builds only for already verified matching local images. The rehearsed tag was h26. From backend run `& $py -m scripts.stage h26 --exercise` with the matching tag. The job generates secrets and a short-lived certificate, runs locked Alembic migrations before replica readiness, and uses only disposable project volumes. Do not run a second migration against owner storage.
 

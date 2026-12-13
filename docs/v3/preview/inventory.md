@@ -1,5 +1,7 @@
 # Feature and acceptance inventory · 13 December 2026
 
+[Source publication hold](publication.md) applies to all phases. Numeric evidence remains historical and local.
+
 Each row classifies **only the named scope**. V means implemented and verified within that evidence, P implemented but partially verified, B blocked by an external dependency, N not implemented, U not authorized. Multiple codes distinguish missing work from withheld permission. [Original criteria](../acceptance-criteria.md), [phase plans](../phases/) and [debt register](../technical-debt.md) remain controlling.
 
 |Phase and evidence|Demonstrated scope|Outstanding acceptance|

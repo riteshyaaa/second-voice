@@ -1,5 +1,7 @@
 ﻿# Phase 20 — Documentation/portfolio/release
 
+**2026-12-14.** [ADR 0028](../decisions/0028-public-source-boundary.md) separates public source from private evaluation materials. Remote publication remains on hold pending history resolution.
+
 **Priority/class:** M / medium. **Prerequisites/dependencies:** 17–19 evidence; accepted ADR 0003 Gate C before any public deployment or release claim. **Status:** IN PROGRESS. Internal 20A preparation complete in scope under [ADR 0027](../decisions/0027-internal-preview.md).
 
 ## Objective and technical requirements

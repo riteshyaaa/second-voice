@@ -1,5 +1,9 @@
 # Final local regression and security review · 2026-12-13
 
+**14 December 2026 | Sanitized candidate.** Full pytest from a clean staged export without SV_BENCH_ROOT or recordings passed 382 tests with two Windows symlink skips and two warnings in 140.96 s. The two additional checks cover missing inputs, synthetic WAV lookup, path refusal and tampering. Selected Ruff checks passed. Independently matched the private manifest and all 16 clip hashes. No new inference, browser, Docker, coverage or image scan claim.
+
+**Historical evidence.** The 27- and 37-file ZIP checks below describe earlier internal packages. [Publication remediation](publication.md) supersedes those handoff instructions.
+
 **Scope.** Disposable local Git clone at e5af6d0 without owner changes, .env, weights or databases. Fresh venv and npm install using available caches. Windows Python 3.13.0, Node 24.21.0, Linux Docker 29.9.2. Applied the two reviewed browser harness changes to that clone for the final run. [Commands](setup.md) and [CI flags](../ci-cd.md). No hosted execution.
 
 |Check|Observed result|

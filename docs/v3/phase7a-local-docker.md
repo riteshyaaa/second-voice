@@ -1,5 +1,7 @@
 # Phase 7A local Docker ASR verification
 
+**Private inputs · 2026-12-14.** For archived speech only, complete the [external archive preflight](preview/publication.md#authorized-private-reproduction) first. Keep `$clips` and `SV_BENCH_ROOT` in the same private shell. Never download or stage audio. Public tests need neither variable.
+
 **Scope:** local development and verification on the measured Windows host using Docker Desktop's Linux engine. The benchmark image is an isolated development artifact, **not** a production application container. It has no distributed admission, replay, cancellation, or hard native-inference isolation. Keep one backend worker and the existing four-connection cap. No model download is needed.
 
 ## Prerequisites and integrity
@@ -26,8 +28,8 @@ docker run --rm --network none --memory 4g --cpus 4 --mount "type=bind,source=$p
 Run the existing paired benchmark, then the stage/lock probe. Both use archived typical-speech clips, no external network, one model instance per process, and the same read-only artifact. The stage probe is a separate process, so its warm model cannot warm the browser backend.
 
 ```powershell
-docker run --rm --network none --memory 4g --cpus 4 --mount "type=bind,source=$phase7ModelPath,target=/models/whisper-small-hindi-ct2,readonly" secondvoice-asr-bench:phase7 python -m scripts.phase7_stream_bench --model /models/whisper-small-hindi-ct2 --max-samples 2 --first-s 2 --interval-s 4 --window-s 8
-docker run --rm --network none --memory 4g --cpus 4 --mount "type=bind,source=$phase7ModelPath,target=/models/whisper-small-hindi-ct2,readonly" secondvoice-asr-bench:phase7 python -m scripts.phase7_startup_probe /models/whisper-small-hindi-ct2
+docker run --rm -e SV_BENCH_ROOT=/private --mount "type=bind,source=$clips,target=/private/infrastructure/bench-clips,readonly" --network none --memory 4g --cpus 4 --mount "type=bind,source=$phase7ModelPath,target=/models/whisper-small-hindi-ct2,readonly" secondvoice-asr-bench:phase7 python -m scripts.phase7_stream_bench --model /models/whisper-small-hindi-ct2 --max-samples 2 --first-s 2 --interval-s 4 --window-s 8
+docker run --rm -e SV_BENCH_ROOT=/private --mount "type=bind,source=$clips,target=/private/infrastructure/bench-clips,readonly" --network none --memory 4g --cpus 4 --mount "type=bind,source=$phase7ModelPath,target=/models/whisper-small-hindi-ct2,readonly" secondvoice-asr-bench:phase7 python -m scripts.phase7_startup_probe /models/whisper-small-hindi-ct2
 ```
 
 Successful benchmark output has empty `incremental_failures`, null `final_error`, the expected model hash, and `model_reused_across_calls: true`. The stage probe reports import, preprocessing, model initialization, hash, first/warm provider calls and lock contention. Rebuild the image after modifying the probe source.

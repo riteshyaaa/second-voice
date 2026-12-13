@@ -4,7 +4,7 @@ from concurrent.futures import ThreadPoolExecutor
 import io
 import json
 import os
-from pathlib import Path
+from scripts.private_clips import first_clip
 import secrets
 import subprocess
 import sys
@@ -19,15 +19,11 @@ from app.services.audio_service import normalize_to_wav16k
 
 clock = time.perf_counter
 client = httpx.Client(trust_env=False, timeout=100)
-root = Path(__file__).resolve().parents[2]
 revision = "sha256:3fb5c3cf40b41940d9a8a75a90ff4659395580d7926181c8aa49d771e30695eb"
 
 
 def fixture(lang):
-    refs = json.loads((root/"infrastructure/bench-clips/refs.jsonl").read_text(encoding="utf8"))
-    path = (root/next(r["file"] for r in refs if r["language"] == lang)).resolve()
-    assert path.is_relative_to(root/"infrastructure/bench-clips")
-    return path.read_bytes()
+    return first_clip(lang).read_bytes()
 
 
 def base(i):

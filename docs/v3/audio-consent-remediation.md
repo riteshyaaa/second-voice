@@ -4,7 +4,7 @@ Initial finding: 2026-12-03. Constrained dry-run and authorized execution: 2026-
 
 ## Restricted database-only safety backup — retention decision pending
 
-Purpose: a short rollback and independent comparison point for the **already authorized** 14-record remediation. Exact location: `C:\Users\RITESH YADAV\AppData\Local\Temp\secondvoice-remediation-20261204.db` (139,264 bytes, last modified 2026-12-04). It contains **no copied audio bytes**, but does contain sensitive user/transcript metadata and 14 historical paths to the deleted files. Read-only inspection on 2026-12-04 found SQLite integrity `ok`, 5 users, 21 transcripts, 14 false-consent path references and **0 existing files at those referenced paths**. Do not print paths or transcript values in logs.
+Purpose: a short rollback and independent comparison point for the **already authorized** 14-record remediation. Historical location (redacted): `<private-backup-path>` (139,264 bytes, last modified 2026-12-04). It contains **no copied audio bytes**, but does contain sensitive user/transcript metadata and 14 historical paths to the deleted files. Read-only inspection on 2026-12-04 found SQLite integrity `ok`, 5 users, 21 transcripts, 14 false-consent path references and **0 existing files at those referenced paths**. Do not print paths or transcript values in logs.
 
 The backup's inherited ACL initially allowed additional sandbox groups. The ACL was restricted on 2026-12-04 to explicit FullControl entries for the owner account, Windows SYSTEM and Administrators only; a read-back verified exactly these three entries and no inheritance. Keep it local and out of Git, exports and shared backups. Its presence in the OS Temp directory does not itself establish an expiration policy or guarantee that another backup system has not copied it.
 
@@ -13,7 +13,7 @@ The backup's inherited ACL initially allowed additional sandbox groups. The ACL 
 After that explicit owner decision, an operator can use this **single-file** PowerShell step; it deliberately rejects a directory or reparse point and must not be generalized to wildcards or recursive deletion:
 
 ```powershell
-$backup = 'C:\Users\RITESH YADAV\AppData\Local\Temp\secondvoice-remediation-20261204.db'
+$backup = '<private-backup-path>'
 $item = Get-Item -LiteralPath $backup -Force
 if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -or $item.FullName -ne $backup) { throw 'Unexpected backup target' }
 Remove-Item -LiteralPath $backup
@@ -24,7 +24,7 @@ if (Test-Path -LiteralPath $backup) { throw 'Backup still present' }
 
 ## Authorized execution and independent verification, 2026-12-04
 
-The owner explicitly authorized execution for the 14 identified non-consented records in the preceding task. The utility was run with the reviewed fingerprint `1f8acc1768039872`, explicit IDs 1–14, `backend/secondvoice.db`, storage root `C:\data\audio`, and `secondvoice.db` as a protected cross-reference database. It created a **database-only** safety backup in the operator's restricted local Temp directory (`secondvoice-remediation-20261204.db`); it did not copy audio. This backup contains private transcript and account metadata and needs an owner-defined expiry and access review. Do not commit or distribute it.
+The owner explicitly authorized execution for the 14 identified non-consented records in the preceding task. The utility was run with the reviewed fingerprint `1f8acc1768039872`, explicit IDs 1–14, `backend/secondvoice.db`, storage root `<local-audio-root>`, and `secondvoice.db` as a protected cross-reference database. It created a **database-only** safety backup in the operator's restricted local Temp directory (`secondvoice-remediation-20261204.db`); it did not copy audio. This backup contains private transcript and account metadata and needs an owner-defined expiry and access review. Do not commit or distribute it.
 
 Execution returned **completed IDs 1–14; failures 0; verified true**. A separate read-only comparison against the database backup confirmed **14 deleted files and cleared paths**, **0** false-consent rows with paths remaining, **0** failed IDs, and unchanged counts of **5 users** and **21 transcripts**. The utility rechecked database integrity and foreign keys. Unrelated files, users, transcripts, databases, and Docker volumes were not deleted. The 754 other files in the storage root stayed outside scope. No known shared reference or linked derivative was found; unknown external backups, replicas or exports were not inspected. The active-storage privacy finding for these 14 rows is closed; backup expiration and independent environment inventories remain open operational work.
 

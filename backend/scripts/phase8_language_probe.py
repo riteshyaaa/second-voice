@@ -8,14 +8,14 @@ import resource
 import time
 from pathlib import Path
 
+from scripts.private_clips import archive, verified_clip
 from app.research.phase3 import score
 from app.services.asr_providers import LocalWhisperProvider
 
 
 async def main() -> None:
-    root = Path(__file__).resolve().parents[2]
+    root, refs = archive()
     model = Path(os.environ["LOCAL_ASR_MODEL"])
-    refs = json.loads((root / "infrastructure/bench-clips/refs.jsonl").read_text(encoding="utf-8"))
     selected = [next(row for row in refs if row["language"] == lang)
                 for lang in ("en", "hi")]
     digest = hashlib.sha256()
@@ -30,7 +30,7 @@ async def main() -> None:
               "results": []}
     for hint in ("auto", "explicit"):
         for row in selected:
-            data = (root / row["file"]).read_bytes()
+            data = verified_clip(root, row["file"]).read_bytes()
             chosen = row["language"] if hint == "explicit" else "auto"
             start = time.perf_counter()
             entry = {"reference_language": row["language"], "hint": chosen,
