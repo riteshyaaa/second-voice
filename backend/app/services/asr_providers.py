@@ -306,6 +306,32 @@ class LocalWhisperProvider(ASRProvider):
                 live = str(exc)
         return {"name": self.name, "model_version": self.model_id, "live": live}
 
+    def preload(self) -> None:
+        """Initialize under the same lock used by native decoding."""
+        with self._native_lock:
+            self._initialize(self._import())
+
+    def _initialize(self, fw) -> None:
+        from ..core import telemetry
+
+        if self._model is None:
+            started = time.perf_counter()
+            try:
+                self._model = fw.WhisperModel(self.model_id, device=settings.LOCAL_ASR_DEVICE,
+                                              compute_type=settings.LOCAL_ASR_COMPUTE,
+                                              num_workers=1, local_files_only=True)
+            except Exception:
+                telemetry.observe("load", "failed", time.perf_counter()-started, event=True)
+                raise
+            self.model_load_latency_s = time.perf_counter() - started
+            telemetry.observe('load', 'ok', self.model_load_latency_s, event=True)
+        if self._artifact_hash is None and (Path(self.model_id) / "model.bin").is_file():
+            digest = hashlib.sha256()
+            with (Path(self.model_id) / "model.bin").open("rb") as artifact:
+                for chunk in iter(lambda: artifact.read(1024 * 1024), b""):
+                    digest.update(chunk)
+            self._artifact_hash = digest.hexdigest()
+
     async def transcribe(self, data: bytes, mime: str, language_hint: str = "auto",
                          keywords: list[str] | None = None) -> dict:
         import asyncio
@@ -341,23 +367,7 @@ class LocalWhisperProvider(ASRProvider):
             if not self._native_lock.acquire(blocking=False):
                 raise ASRFailure("ASR_BUSY", "Local model is processing another request.", retryable=True)
             try:
-                if self._model is None:
-                    started = time.perf_counter()
-                    try:
-                        self._model = fw.WhisperModel(self.model_id, device=settings.LOCAL_ASR_DEVICE,
-                                                      compute_type=settings.LOCAL_ASR_COMPUTE,
-                                                      num_workers=1, local_files_only=True)
-                    except Exception:
-                        telemetry.observe("load", "failed", time.perf_counter()-started, event=True)
-                        raise
-                    self.model_load_latency_s = time.perf_counter() - started
-                    telemetry.observe('load', 'ok', self.model_load_latency_s, event=True)
-                if self._artifact_hash is None and (Path(self.model_id) / "model.bin").is_file():
-                    digest = hashlib.sha256()
-                    with (Path(self.model_id) / "model.bin").open("rb") as artifact:
-                        for chunk in iter(lambda: artifact.read(1024 * 1024), b""):
-                            digest.update(chunk)
-                    self._artifact_hash = digest.hexdigest()
+                self._initialize(fw)
             # Pass a float32 ndarray directly: avoids the engine's container
             # decoder (PyAV version-sensitive) — input is always our own
             # normalized mono s16le 16 kHz WAV at this point.

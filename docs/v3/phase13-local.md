@@ -36,7 +36,7 @@ Pop-Location
 docker @dc logs asr
 ```
 
-Check each step before proceeding. The queue saturation test is timing-sensitive. Interpret request order using sequence, provisional flag and timing logs. Development-only SV13_LOCAL_TIMINGS excludes private content. Keep it disabled outside isolated testing. If interrupted while API 1 is paused, unpause that project's api1. Verify the disposable project and volume names before running docker @dc down --volumes. Never use the fault probes with an owner stack.
+Check each step before proceeding. The queue probe measures real overload. Use tests/test_phase17.py for controlled scheduler assertions. Interpret request order using sequence, provisional flag and timing logs. Development-only SV13_LOCAL_TIMINGS excludes private content. Keep it disabled outside isolated testing. If interrupted while API 1 is paused, unpause that project's api1. Verify the disposable project and volume names before running docker @dc down --volumes. Never use the fault probes with an owner stack.
 
 Use fresh synthetic data only. Do not attach a developer or owner database, backup or private audio directory. All replicas must use the same writable PostgreSQL primary, session binding secret, API origin policy and protected storage mount. Never mix old and new workers. Stop old processes and migrate once before scaling. A pre-0019 installation requires fresh sign-in.
 

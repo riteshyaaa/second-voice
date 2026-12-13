@@ -27,8 +27,9 @@ export class LiveRecorder {
   onFailure: (message: string) => void = () => {};
 
   async start(sessionId: number, language: string, pauseTolerance: number, allowExternal: boolean) {
+    if (this.closed || this.ws) return;
     const ticket = await api.streamTicket(sessionId) as { ticket: string };
-    if (this.closed) return;
+    if (this.closed || this.ws) return;
     const url = new URL(API_URL);
     url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
     url.pathname = `/api/v1/audio/sessions/${sessionId}/stream`;
@@ -45,7 +46,11 @@ export class LiveRecorder {
       ws.onmessage = (message) => {
         let event: StreamEvent;
         try { event = JSON.parse(message.data) as StreamEvent; } catch { return; }
+        if (this.closed || !event || event.v !== 1 || !Number.isSafeInteger(event.event_seq) ||
+            event.event_seq < 1 || typeof event.type !== "string") return;
         if (event.type === "session_ready") {
+          if (this.session || typeof event.session_id !== "string" || !event.session_id ||
+              typeof event.generation !== "string" || !event.generation) return;
           clearTimeout(timeout);
           this.session = event.session_id;
           this.generation = event.generation;
@@ -53,17 +58,19 @@ export class LiveRecorder {
           resolve();
           return;
         }
-        if (event.session_id !== this.session || event.generation !== this.generation ||
+        if (!this.session || event.session_id !== this.session || event.generation !== this.generation ||
             event.event_seq <= this.eventSeq) return;
+        if (event.type === "final_transcript" && this.state !== "FINALIZING") return;
+        if (event.type === "provisional_transcript" &&
+            this.state !== "RECORDING" && this.state !== "PAUSED") return;
         this.eventSeq = event.event_seq;
-        if (this.closed) return;
         // Late acknowledgments cannot resume paused or finalized capture.
         if (event.type === "processing_state" && event.state !== this.state) {
           if (event.state !== "REVIEW_REQUIRED") return;
           this.state = "REVIEW_REQUIRED";
         }
         this.onEvent(event);
-        if (event.type === "final_transcript") { this.closed = true; this.release(); ws.close(); }
+        if (event.type === "final_transcript") { this.state = "REVIEW_REQUIRED"; this.closed = true; this.release(); ws.close(); }
         if (event.type === "terminal_error") this.fail(String(event.message || "Live recording failed."));
       };
     });
@@ -118,7 +125,7 @@ export class LiveRecorder {
         this.resampleCount = 0;
       }
     }
-    while (this.frame.length >= 8000) this.flush(8000);
+    while (!this.closed && this.frame.length >= 8000) this.flush(8000);
   }
 
   private flush(count = this.frame.length) {
@@ -136,6 +143,7 @@ export class LiveRecorder {
   pause() {
     if (this.state !== "RECORDING") return;
     this.flush();
+    if (this.closed) return;
     this.state = "PAUSED";
     this.send({ type: "pause" });
   }
@@ -147,11 +155,13 @@ export class LiveRecorder {
   finalize() {
     if (this.state !== "RECORDING" && this.state !== "PAUSED") return;
     if (this.state === "RECORDING") this.flush();
+    if (this.closed) return;
     this.state = "FINALIZING";
     this.release();
     this.send({ type: "finalize" });
   }
   cancel() {
+    if (this.closed) return;
     this.send({ type: "cancel" });
     this.closed = true;
     this.state = "CANCELLED";

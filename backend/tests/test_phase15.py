@@ -133,3 +133,28 @@ def test_interrupted_publication(user, monkeypatch):
         assert lc.inventory(db, owner) == {"verified": 1, "orphan_review": 1, "missing": 0}
         with pytest.raises(ValueError):
             lc.private_version(db, owner, 1)
+
+
+def test_inventory_interrupted_mid_scan_preserves_retry_evidence(user, monkeypatch):
+    from pathlib import Path
+    _, owner = user
+    orphan = jobs._private_file(owner, "test-model-" + "a"*64 + ".json")
+    partial = orphan.with_suffix(".json.partial")
+    orphan.write_bytes(b"orphan")
+    partial.write_bytes(b"partial")
+    original = Path.iterdir
+
+    def interrupt(folder):
+        if folder != orphan.parent:
+            yield from original(folder)
+            return
+        yield partial
+        raise OSError("interrupted inventory")
+
+    with jobs.SessionLocal() as db:
+        with monkeypatch.context() as patch:
+            patch.setattr(Path, "iterdir", interrupt)
+            with pytest.raises(OSError, match="interrupted inventory"):
+                lc.inventory(db, owner)
+        assert lc.inventory(db, owner) == {"partial": 1, "orphan_review": 1, "missing": 0}
+        assert partial.read_bytes() == b"partial" and orphan.read_bytes() == b"orphan"

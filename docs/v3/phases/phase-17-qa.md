@@ -1,6 +1,8 @@
 ﻿# Phase 17 — Quality engineering
 
-**Priority/class:** M / critical. **Prerequisites/dependencies:** Critical paths from all prior phases. **Status:** NOT STARTED.
+**Hardening follow-up, 2026-12-13.** [Assessment](../phase17-verification.md#hardening-assessment), [module coverage](../phase17-coverage.md), [warm measurements](../phase17-results.md#focused-hardening-follow-up--2026-12-13) and [50-session plan](../phase17-capacity.md). Added recorder race guards, session checks, deterministic scheduler and storage tests, PG lock tests and separate browser counters. Remaining work includes target latency, critical coverage, representative scale, accessibility and independent evidence. Phase 18 remains outside scope.
+
+**Priority/class:** M / critical. **Prerequisites/dependencies:** Critical paths from all prior phases. **Status:** IN PROGRESS.
 
 ## Objective and technical requirements
 
@@ -33,8 +35,8 @@ E2E, AI, accessibility, security and load evidence. The detailed acceptance crit
 
 ## Actual implementation findings
 
-No v3 implementation work has begun. Existing components listed above are reusable but do not satisfy v3 acceptance criteria by themselves.
+**2026-12-13** [ADR 0024](../decisions/0024-phase17-engineering.md) permits independently testable work only. [Measurements and capacity](../phase17-results.md), [fault, security, regression and coverage findings](../phase17-verification.md), [load runbook](../phase17-runbook.md).
 
-**Changed implementation files:** none for v3 Phase 17. **Database changes:** none. **Phase-specific tests and benchmarks:** pending unless recorded in ../baseline-evaluation.md. Replace this section with actual dated files, test commands/results, measurements, security/accessibility checks and unresolved issues as work progresses.
+Implemented worker preload option, coalescing of superseded provisional windows, disconnect and deadline checks, generation-specific lease cancellation, deterministic queue tests, isolated browser fixture and incremental load and replica fault drivers. No migration. Four real English workflows completed concurrently once. Latency and critical coverage remain below requirements. Continue with high-risk race coverage, representative capacity and failure testing, manual accessibility and independent empirical evaluation. No Phase 18 entry.
 
 **Accepted capacity verification assignment, 2026-12-06:** [ADR 0013](../decisions/0013-phase7-capacity-verification-proposal.md) assigns Phase 17 verification of the unchanged original **50 concurrent streaming sessions** requirement after Phase 13 distributed coordination and scalability controls. Test planning must retain actual active workflows, audio ingestion and ASR concurrency as a declared representative workload, the original `<1 s` first-partial and `<3 s` short-final thresholds, reliability/error results, p50/p95/p99, resource use and cleanup. A connected-idle-only test does not satisfy the requirement. Gate C stays blocked until all applicable original capacity, latency, reliability, security, privacy and effectiveness requirements pass.

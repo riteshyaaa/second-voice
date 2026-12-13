@@ -1,5 +1,13 @@
 # Second Voice 3.0 build log
 
+## 2026-12-13 | Phase 17 focused hardening
+
+Hardened SQLite commit and preview session checks and live recorder handling of stale, premature and interrupted events. Added worker and transport tests, synthetic late completion, interrupted inventory, isolated PostgreSQL races, browser instrumentation and coverage reports. No runtime dependencies, admission change, ASR tuning or schema change. Final backend 335 passed, two Windows skips with previous Linux evidence. Frontend 57 passed, TypeScript and production build passed. Five instrumented browser workflows including 18 axe scans passed. [Coverage](phase17-coverage.md), [fault assessment and test fixes](phase17-verification.md#hardening-assessment), [slower warm observations](phase17-results.md#focused-hardening-follow-up--2026-12-13), [sizing](phase17-capacity.md) and [runbook](phase17-runbook.md#focused-hardening). [Proposal 0025](decisions/0025-phase18-local-entry-proposal.md) awaits owner review. No Phase 18 work.
+
+## 2026-12-13 | Phase 17 engineering in progress
+
+[ADR 0024](decisions/0024-phase17-engineering.md). Updated streaming, PostgreSQL coordination, local provider and worker, focused Compose flag, Phase 13 probes, Phase 17 load and replica scripts, scheduler tests and Phase 10 browser fixture. No schema change. [Measurements](phase17-results.md), [regression, initial failures and outstanding criteria](phase17-verification.md), [runbook](phase17-runbook.md). Four real workflows completed with latency misses. 318 backend passes plus two skips covered on Linux, 50 frontend passes, TypeScript and production build passed. Gates B/C and Phase 18 remain closed.
+
 **Focused runtime verification | 2026-12-12.** Verified isolated Docker Linux Compose with PostgreSQL 16, two API replicas and one local CPU INT8 ASR worker. Fixed private root detection for /srv and added a regression test. Added opt-in timing and focused runtime probes. Backend 304 passed, one privilege skip. Verified graceful drain and recovery, then removed disposable project volumes. No owner data, historical backups or model weights changed. [Runtime evidence](phase13-results.md).
 
 **2026-12-12 | Phase 13 update.** Implemented PostgreSQL authoritative sessions, rolling limits, socket leases, synthetic dispatch recovery, optional request keys, publication checks, private audio checksums, local Compose and Linux-only socket ASR boundary. Fixed a Windows derivative path regression. Reused uncommitted Phase 5B work. No private migration, model execution or deployment. [Evidence and reproduction](phase13-results.md).

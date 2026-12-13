@@ -72,6 +72,7 @@ services:
     environment:
       LOCAL_ASR_MODEL: /models/whisper-small-hindi-ct2
       OMP_NUM_THREADS: 3
+      SV_ASR_PRELOAD: ${SV_ASR_PRELOAD:-0}
     volumes:
       - socket:/run/sv
       - ./models/whisper-small-hindi-ct2:/models/whisper-small-hindi-ct2:ro

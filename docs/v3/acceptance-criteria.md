@@ -1,5 +1,9 @@
 # Acceptance criteria and release gates
 
+**2026-12-13 | Phase 17 hardening.** [Critical paths and measurement boundaries](phase17-coverage.md) are now explicit. The original >=90% target is unmet. [Criterion assessment](phase17-verification.md#hardening-assessment) separates narrow local passes from unmet and externally blocked outcomes. First provisional <1 s, short final <3 s, 50 active streaming sessions, 99.9% pilot availability and WCAG 2.2 AA remain unchanged. No Gate B or C verification.
+
+**2026-12-13 | Phase 17 partial evidence.** [Local fixture load](phase17-results.md) reached four real active workflows with missed latency thresholds. [Coverage and fault tests](phase17-verification.md) leave critical coverage, operational recovery, WCAG 2.2 AA, empirical outcomes, 50 streams and 99.9% pilot availability open. All original criteria remain.
+
 **Focused runtime verification | 2026-12-12.** Scoped Linux evidence covers one native slot, two overlapping real batch requests, queue rejection, stale stream suppression, cross-worker privacy and recovery. No deployed or physical-device latency acceptance, 50-session verification, AI effectiveness or production approval. Preserve every original criterion. [Runtime evidence](phase13-results.md).
 
 **2026-12-12 | Phase 13 update.** Additional evidence applies only to the specific two-process synthetic checks. All original 13 and 14 requirements remain. Connected sockets and synthetic PCM do not establish the 50 concurrent streaming sessions, first partial under one second or short final under three seconds. [Evidence and reproduction](phase13-results.md).
@@ -51,8 +55,8 @@ Gate A authorizes Phase 1 engineering only when its own evidence passes. Gate B 
 |---|---|---|
 | Better ASR through personalization where effective | Held-out, speaker-disjoint baseline vs candidate with regressions reported | Not measured |
 | First partial <1 s; short final <3 s | Real microphone/provider, stated hardware/network and p50/p95, no excluded failures | Two-clip offline Linux inference and fixture browser flow completed, but real-microphone p50/p95 target not measured; cold first window took 13.985–20.471 s across the two exploratory configurations |
-| 50 concurrent streaming sessions | Repeatable representative load after Phase 13 distributed controls; error/reliability, p50/p95/p99 and resources | Phase 7A current per-process cap is 4; target remains unmet and assigned to Phase 17 verification |
-| Critical-module coverage >=90% | Defined critical module set and coverage report | Not measured; test counts are not coverage |
+| 50 concurrent streaming sessions | Repeatable representative load after Phase 13 distributed controls; error/reliability, p50/p95/p99 and resources | Phase 13 shared PostgreSQL cap is 4; target remains unmet and assigned to Phase 17 verification |
+| Critical-module coverage >=90% | Defined critical module set and coverage report | [Measured subset](phase17-verification.md) below target |
 | WCAG 2.2 AA | Automated checks plus manual keyboard/screen-reader/motor review | [Partial browser evidence](phase10-results.md), human review open |
 | Pilot 99.9% availability objective | Defined SLO window/monitoring and observed uptime | No pilot measurement |
 | Recovery and rollback | Tested restore, migration rollback and incident runbook | Historical restore only; fresh v3 check pending |

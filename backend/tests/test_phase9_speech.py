@@ -147,3 +147,22 @@ def test_stale_card_review(auth):
     response = client.post(f"/api/v1/cards/{card['id']}/speak", headers=auth,
                            json={"phrase": "different", "language": card["language"]})
     assert response.status_code == 409
+
+
+@pytest.mark.parametrize("route", ["synthesize", "preview"])
+def test_revocation_during_render_returns_no_speech(auth, monkeypatch, route):
+    from app.core import security
+
+    mid = approved(auth)
+    key = security.marker(auth["Authorization"].split()[1])
+
+    async def revoke_before_return(*args):
+        security.revoke(key)
+        return dict(provider="synthetic", voice="", fallback=False, audio_url="must-not-leak")
+
+    monkeypatch.setattr(speech, "render", revoke_before_return)
+    body = {"approved_message_id": mid} if route == "synthesize" else {"language": "en"}
+    response = client.post(base + route, headers=auth, json=body)
+    assert response.status_code == 401 and "must-not-leak" not in response.text
+    with SessionLocal() as db:
+        assert db.query(models.TTSRequest).filter_by(approved_message_id=mid).count() == 1

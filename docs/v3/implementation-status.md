@@ -1,10 +1,12 @@
 # Implementation status
 
+**Phase 17 hardening | 2026-12-13. IN PROGRESS.** Added local session revocation checks, recorder lifecycle guards, controlled PG lock ordering and independent browser source measurement. [Coverage](phase17-coverage.md), [verification](phase17-verification.md#hardening-assessment), [capacity](phase17-capacity.md) and [bounded timings](phase17-results.md#focused-hardening-follow-up--2026-12-13). Latency, 90% coverage, real capacity, accessibility and availability remain open. [Phase 18 local entry](decisions/0025-phase18-local-entry-proposal.md) is proposed for owner review only. Original prerequisites apply.
+
 **Focused runtime verification | 2026-12-12.** The local Linux distributed ASR subset passed with real English and Hindi fixtures on two replicas, one CPU INT8 worker, crash recovery and publication fencing. Phase 13 and Phase 14 remain in progress. Independent engineering tests may reuse this environment. ADR 0022 allows offline Phase 15A only. Full Phase 15 still requires 3 through 5 and 13. Gates B and C and 12B remain blocked. [Runtime evidence](phase13-results.md).
 
 **2026-12-12 | Phase 13 update.** Phase 13 in progress. Two PostgreSQL-backed processes passed scoped transport, recovery and security probes. The focused Linux run above supersedes the earlier worker limitation. Production deployment remains unverified. Phase 14 remains partial, 12B blocked, Gate A stands and B/C remain unverified. [Evidence and reproduction](phase13-results.md).
 
-Updated: 2026-12-12. Status vocabulary: NOT STARTED, IN PROGRESS, IMPLEMENTED, VERIFIED, VERIFIED FOR ENGINEERING DEVELOPMENT (Gate A only), BLOCKED, DEFERRED. **Phase 0: VERIFIED FOR ENGINEERING DEVELOPMENT. Phase 1: VERIFIED for its engineering acceptance under Gate A. Phase 2: VERIFIED for local engineering acceptance under Gate A. Phase 3: engineering infrastructure VERIFIED under Gate A; actual atypical-speech evaluation BLOCKED. Phase 4A: engineering implementation and real local baseline VERIFIED under Gate A; Phase 4B target-speaker effectiveness BLOCKED. Phase 5A: engineering VERIFIED; Phase 5B: synthetic infrastructure VERIFIED under Gate A; Phase 5C: BLOCKED. Phase 6A: engineering subset VERIFIED; Phase 6B: BLOCKED pending Gate B evidence. Phase 7A: IN PROGRESS, actual Linux CPU inference and browser final review verified but physical-device checks and original capacity/latency requirements outstanding; Phase 7B: BLOCKED. Phase 8: IN PROGRESS for explicit language-selection/routing engineering only; effectiveness unverified. Phase 9: IN PROGRESS, English synthesis engineering evidence only. Phase 10: IN PROGRESS with the browser engineering subset implemented. Phase 11: IN PROGRESS for public offline writing. Gates B and C: NOT VERIFIED.** Existing v2/CLARIS code is historical implementation, not v3 phase verification.
+Updated: 2026-12-13. Status vocabulary: NOT STARTED, IN PROGRESS, IMPLEMENTED, VERIFIED, VERIFIED FOR ENGINEERING DEVELOPMENT (Gate A only), BLOCKED, DEFERRED. **Phase 0: VERIFIED FOR ENGINEERING DEVELOPMENT. Phase 1: VERIFIED for its engineering acceptance under Gate A. Phase 2: VERIFIED for local engineering acceptance under Gate A. Phase 3: engineering infrastructure VERIFIED under Gate A; actual atypical-speech evaluation BLOCKED. Phase 4A: engineering implementation and real local baseline VERIFIED under Gate A; Phase 4B target-speaker effectiveness BLOCKED. Phase 5A: engineering VERIFIED; Phase 5B: synthetic infrastructure VERIFIED under Gate A; Phase 5C: BLOCKED. Phase 6A: engineering subset VERIFIED; Phase 6B: BLOCKED pending Gate B evidence. Phase 7A: IN PROGRESS, actual Linux CPU inference and browser final review verified but physical-device checks and original capacity/latency requirements outstanding; Phase 7B: BLOCKED. Phase 8: IN PROGRESS for explicit language-selection/routing engineering only; effectiveness unverified. Phase 9: IN PROGRESS, English synthesis engineering evidence only. Phase 10: IN PROGRESS with the browser engineering subset implemented. Phase 11: IN PROGRESS for public offline writing. Gates B and C: NOT VERIFIED.** Existing v2/CLARIS code is historical implementation, not v3 phase verification.
 
 **Phase 7A and capacity decisions, 2026-12-06:** Docker Linux is documented as supported local ASR runtime. Stage and contention measurements and exact owner physical-device steps are in [runtime results](phase7a-runtime-results.md). Physical-microphone latency, extended-pause behavior, cancellation timing, audible speech, and the original 50-session target remain outstanding; the four-session cap remains. Owner accepted [ADR 0013](decisions/0013-phase7-capacity-verification-proposal.md): Phase 13 owns distributed coordination/scalability implementation and Phase 17 verifies the unchanged capacity target after those controls. Gate C remains blocked until all applicable original requirements pass. Phase 7A remains IN PROGRESS; Phase 7B and Phase 6B remain outstanding; Phase 5C blocked; Gate B/C unverified.
 
@@ -189,20 +191,15 @@ Updated: 2026-12-12. Status vocabulary: NOT STARTED, IN PROGRESS, IMPLEMENTED, V
 ### Phase 16 — SRE
 
 - **IN PROGRESS, 2026-12-12.** [ADR 0023](decisions/0023-phase16-observability.md) permits independent 16A engineering. Implemented protected local diagnostics, structured events and bounded metrics across API, PostgreSQL, streaming, isolated inference and offline lifecycle. Added dashboard, simulations and recovery instructions.
-- [Tests, file scope, measured overhead and failures](phase16-results.md). Original latency and capacity targets remain open. No pilot window. Full [16B acceptance](phases/phase-16-sre.md) retains 1, 7, 13 and applicable 15B evidence. Gates B and C remain open. Phase 17 has not started.
+- [Tests, file scope, measured overhead and failures](phase16-results.md). Original latency and capacity targets remain open. No pilot window. Full [16B acceptance](phases/phase-16-sre.md) retains 1, 7, 13 and applicable 15B evidence. Gates B and C remain open. See the subsequent Phase 17 update.
 
 ### Phase 17 — QA
 
-- **Priority:** M / critical. **Dependencies:** Critical paths from all prior phases; Phase 13 controls before distributed capacity verification. **Status:** NOT STARTED.
-- **Completed tasks:** None in v3; prior v2/CLARIS code may be reusable.
-- **Remaining tasks:** All v3 requirements and phase acceptance checks, including verification of the unchanged original 50 concurrent streaming sessions target and associated latency/reliability conditions after Phase 13.
-- **Files created or modified:** None for implementation; the phase plan exists.
-- **Tests executed and actual results:** None for this phase.
-- **Benchmark results:** None for this phase.
-- **Known limitations:** Acceptance not evaluated.
-- **Blocking issues:** Phase 13 scale controls and a suitable load environment/workload are not yet available.
-- **Next recommended action:** Define representative active load and failure criteria, then verify after Phase 13 controls.
-- **Acceptance criteria status:** NOT EVALUATED. See [phases/phase-17-qa.md](phases/phase-17-qa.md).
+**IN PROGRESS, 2026-12-13.** M / critical. [ADR 0024](decisions/0024-phase17-engineering.md) permits independent engineering. Full acceptance retains all prior critical paths and Phase 13 distributed controls.
+
+- [Local performance and capacity](phase17-results.md) cover opt-in preload, superseded windows and one four-stream real ASR wave. No latency or capacity acceptance.
+- [Verification](phase17-verification.md) covers remote cancellation, overload, replica, worker and database failures, Linux security, offline artifacts, 318 backend passes, two Windows skips covered separately, 50 frontend passes and browser checks. Critical coverage remains below 90%.
+- [Runbook](phase17-runbook.md). Complete representative 50-session tests, sustained recovery, critical coverage, independent security, device and empirical evidence before acceptance. Gates B and C remain open. Phase 18 has not begun.
 
 ### Phase 18 — CI/staging
 

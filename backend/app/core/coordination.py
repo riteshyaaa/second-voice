@@ -99,6 +99,21 @@ def stream_valid(conn, key: str, uid: int, tag: str, token: str, renew: bool = F
     return valid
 
 
+def cancel_stream(key: str, uid: int, tag: str, token: str) -> bool:
+    """Serialize cancellation against the final publication share lock."""
+    with transaction() as conn:
+        if lookup(conn, key, True) != (uid, tag):
+            return False
+        removed = conn.scalar(text("""DELETE FROM sv_coord WHERE scope='stream'
+            AND owner=:uid AND binding=:key AND token=:token RETURNING token"""),
+            dict(uid=uid, key=key, token=token))
+        if removed:
+            conn.execute(text("""DELETE FROM sv_coord WHERE scope='recording'
+                AND owner=:uid AND binding=:key AND token=:token"""),
+                dict(uid=uid, key=key, token=token))
+        return bool(removed)
+
+
 def begin_deletion(db, uid: int, tag: str):
     """Durable denial before unlinking. Only authenticated deletion retries are permitted."""
     db.execute(text("SELECT id FROM users WHERE id=:uid FOR UPDATE"), dict(uid=uid))

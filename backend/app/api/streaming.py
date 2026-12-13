@@ -10,6 +10,7 @@ from ..core import telemetry as t
 from ..core.logging import new_trace
 import wave
 
+from pydantic import BaseModel, Field
 from fastapi import APIRouter, Depends, HTTPException, Request, WebSocket, WebSocketDisconnect
 from ..core.security import consume_ticket, issue_ticket, identity
 from sqlalchemy.orm import Session
@@ -54,6 +55,27 @@ def stream_ticket(request: Request, session_id: int, user: models.User = Depends
     t.link(ticket)
     t.observe("ticket", event=True)
     return {"ticket": ticket, "expires_in_s": 60, "protocol": 1}
+
+
+class CancelStream(BaseModel):
+    generation: str = Field(pattern=r"^[a-zA-Z0-9_-]{11}$")
+
+
+def _lease_key(key: str, session_id: int, generation: str) -> str:
+    return coord.digest(f"stream:{key}:{session_id}:{generation}")
+
+
+@router.post("/audio/sessions/{session_id}/stream-cancel")
+def cancel_stream(request: Request, session_id: int, body: CancelStream,
+                  user: models.User = Depends(current_user)):
+    """Fence future publications after a lost socket. Already committed rows remain."""
+    key = request.state.session_key
+    if not coord.shared:
+        raise HTTPException(409, "Use the active socket to cancel.")
+    token = _lease_key(key, session_id, body.generation)
+    if not coord.cancel_stream(key, user.id, account_tag(user.password_hash), token):
+        raise HTTPException(404, "Stream unavailable")
+    return {"lease_released": True}
 
 
 def _message(raw: str) -> dict:
@@ -113,6 +135,7 @@ class StreamSession:
         self.sequence = 0
         self.event_sequence = 0
         self.revision = 0
+        self.final_requested = asyncio.Event()
         self.partial_task: asyncio.Task | None = None
         self.final_task: asyncio.Task | None = None
         self.next_window = 64000  # first provisional after 2 seconds
@@ -163,6 +186,16 @@ class StreamSession:
                                      code, "Streaming could not continue. Use batch recording, typing, or the board."))
 
     async def partial(self, end: int, revision: int):
+        # Coalesce follow-up windows during burst uploads. A final always
+        # decodes the full clip. Never delay the first provisional.
+        if revision > 1:
+            try:
+                await asyncio.wait_for(self.final_requested.wait(), timeout=0.25)
+                return
+            except asyncio.TimeoutError:
+                pass
+            if self.closed or revision != self.revision:
+                return
         # Snapshot a bounded window. Never repeatedly transcribe the entire growing clip.
         start = max(0, end - 8 * RATE * 2)
         window = bytes(self.pcm[start:end])
@@ -295,6 +328,7 @@ class StreamSession:
             if self.ingesting:
                 coord.release("recording", self.lease)
                 self.ingesting = False
+            self.final_requested.set()
             self.state = "FINALIZING"
             self.revision += 1
             await self.emit("processing_state", state=self.state)
@@ -407,7 +441,9 @@ async def stream(ws: WebSocket, session_id: int):
     current = StreamSession(ws, user_id, session_id, tag, key)
     if coord.shared:
         try:
-            current.lease = coord.reserve("stream", user_id, key, 12, MAX_CONNECTIONS, 1)
+            current.lease = coord.reserve(
+                "stream", user_id, key, 12, MAX_CONNECTIONS, 1,
+                _lease_key(key, session_id, current.generation))
         except HTTPException:
             await ws.close(code=1013)
             return

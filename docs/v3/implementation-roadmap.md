@@ -1,5 +1,9 @@
 # Dependency-aware implementation roadmap
 
+**2026-12-13 | No sequencing change.** [Proposal 0025](decisions/0025-phase18-local-entry-proposal.md) assesses independent local Phase 18 engineering. It has no effect without owner acceptance. Dependencies 13-17 remain in force.
+
+**2026-12-13 | Phase 17 in progress.** [ADR 0024](decisions/0024-phase17-engineering.md) permits scoped QA on available critical paths. Full dependencies and Phase 18 entry remain unchanged. [Evidence](phase17-results.md).
+
 **2026-12-12 | Phase 13 update.** ADR 0021 permits Phase 13 engineering after local 14 regression. Finish distributed fault and Linux worker verification before accepting either phase. Phase 17 retains all 50-session verification. 12B stays blocked. [ADR 0022](decisions/0022-phase15-engineering.md) permits only offline 15A on the verified subsets. [Evidence and reproduction](phase13-results.md).
 
 2026-12-12 ? [ADR 0020](decisions/0020-phase14-security.md) moves Phase 14 engineering before 13 and 12B. [Local evidence](phase14-results.md) leaves both follow-on phases blocked. No release criteria changed.

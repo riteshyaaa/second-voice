@@ -42,17 +42,20 @@ def current_user(
         raise HTTPException(status_code=401, detail="Account no longer exists")
     if request.method in {"PATCH", "POST", "PUT"} and request.url.path != "/api/v1/auth/logout":
         check_write_budget(tag)
+    from sqlalchemy import event
+
+    def fence(session):
+        # PostgreSQL holds the session lock until commit. Local requests
+        # also need a fresh check after awaiting a provider.
+        active = coordination.lookup(session, key, True, deleting) if coordination.shared else identity(key)
+        if active != owner:
+            from .telemetry import observe
+            observe("auth", "revoked", event=True)
+            raise HTTPException(401, "Session revoked")
+
+    event.listen(db, "before_commit", fence)
+    db.info["fence"] = fence
     if coordination.shared:
-        from sqlalchemy import event
-
-        def fence(session):
-            if coordination.lookup(session, key, True, deleting) != owner:
-                from .telemetry import observe
-                observe("auth", "revoked", event=True)
-                raise HTTPException(401, "Session revoked")
-
-        event.listen(db, "before_commit", fence)
-        db.info["fence"] = fence
         dedupe = request.headers.get("idempotency-key")
         if dedupe is not None and request.method == "POST":
             if request.scope["route"].name not in {"confirm", "authored", "synthesize", "create_job",

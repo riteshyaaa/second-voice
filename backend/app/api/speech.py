@@ -156,7 +156,9 @@ async def preview(body: schemas.PreviewIn, user: models.User = Depends(current_u
     db.rollback()
     with admission(uid):
         text = tts_service.PREVIEW_LINES[body.language]
-        return result(await render(body, text, body.language), text, body.language, preview=True)
+        info = await render(body, text, body.language)
+        db.info["fence"](db)  # Previews have no commit to trigger the session check.
+        return result(info, text, body.language, preview=True)
 
 
 @router.get("/audio/{tts_id}")

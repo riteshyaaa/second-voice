@@ -1,5 +1,13 @@
 # Current architecture: observed v3 Phase 0 baseline
 
+**2026-12-13 | Phase 17 hardening.** Login identity is rechecked at SQLAlchemy commit for local SQLite as well as shared PG. PG retains its transaction lock and deletion retry path. Fixed previews explicitly check the same fence after rendering. LiveRecorder accepts one generation per instance, filters stale and out-of-state transcripts, and preserves failure during an overloaded flush. Reconnection uses a fresh recorder and ticket. No schema, inference, consent or speech confirmation changes. [Test boundaries](phase17-verification.md#hardening-assessment).
+
+## Phase 17 local engineering | 2026-12-13
+
+[ADR 0024](decisions/0024-phase17-engineering.md). PostgreSQL replicas derive a lease token from the authenticated session key, numeric communication session and random stream generation. POST /api/v1/audio/sessions/{session_id}/stream-cancel accepts a JSON generation from session_ready. Same login required. Owner and binding scoped DELETE of stream and recording leases in one transaction fences subsequent publication under the existing share lock. Returns lease_released on success, 404 for absent or mismatched leases and 409 on single-process SQLite. It cannot undo committed rows or stop native CPU work. Peers detect loss on authorization or heartbeat. Browser still uses in-band cancel. Restart all replicas together after draining old generations.
+
+SV_ASR_PRELOAD=1 initializes the pinned worker before readiness, default off. Loaded and verified remain separate. Later partials allow a 250 ms finalize signal to supersede dispatch. Full PCM and final evidence paths stay intact. Worker checks disconnect and timeout again on completion. [Measured boundaries](phase17-results.md).
+
 **2026-12-12 | Phase 13 update.** PostgreSQL mode supersedes the historical single-process description for the tested paths. SQLite retains single-worker development semantics. See the linked inventory for durable state, transient coordination, private request data, model ownership and shutdown limits. [Evidence and reproduction](phase13-results.md).
 
 2026-12-12 ? [Phase 14 authentication and lifecycle](phase14-results.md) supersedes historical JWT and SQLite initialization descriptions. One API process owns opaque sessions and tickets. The browser uses a cookie plus a public session marker. No new service or private offline data store.

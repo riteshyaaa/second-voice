@@ -64,8 +64,8 @@ class Account:
         self.api(1,"account/data",method="DELETE")
 
 
-def stream(i, lang, mode="normal"):
-    a = Account()
+def stream(i, lang, mode="normal", *, record=None, account=None):
+    a = account or Account()
     path = a.path+"/stream"
     ticket = a.api(1-i,path+"-ticket",{})["ticket"]
     with connect(base(i).replace("http:", "ws:")+"/api/v1/"+path,origin="http://localhost:13000",
@@ -91,17 +91,46 @@ def stream(i, lang, mode="normal"):
             pcm = reader.readframes(reader.getnframes())
         start = clock()
         for seq,offset in enumerate(range(0,len(pcm),32000),1):
+            sent = clock()
             send("audio_chunk",seq=seq,data=base64.b64encode(pcm[offset:offset+32000]).decode())
             ack = receive()
             assert ack["type"]=="chunk_ack" and ack["seq"]==seq
+            if record:
+                record("ack", clock()-sent)
+            if mode == "ingest" and seq == 1:
+                send("cancel")
+                assert receive()["type"] == "cancelled"
+                return
             if seq == 2 and mode == "normal":
                 part = receive()
                 assert part["type"]=="provisional_transcript" and part["text"] and part["segment_id"]
+                if record:
+                    record("partial", clock()-start)
                 print(lang,"first provisional s",round(clock()-start,3),flush=True)
-        before = starts() if mode=="lease" else None
+        before = starts() if mode in ("lease", "remote") else None
         end = clock()
         send("finalize")
         assert receive()["state"]=="FINALIZING"
+        if mode == "remote":
+            until = clock()+12
+            while starts() == before:
+                assert clock() < until
+                time.sleep(.05)
+            other = Account()
+            body = dict(generation=keys["generation"])
+            other.api(1-i, path+"-cancel", body, status=404)
+            other.delete()
+            assert a.api(1-i, path+"-cancel", body)["lease_released"]
+            a.api(1-i, path+"-cancel", body, status=404)
+            try:
+                while True:
+                    assert json.loads(ws.recv(8))["type"] != "final_transcript"
+            except ConnectionClosed:
+                pass
+            assert not a.detail()["items"]
+            a.delete()
+            print("cross-account rejection and remote lease cancellation passed")
+            return
         if mode=="lease":
             until = clock()+12
             while starts()==before:
@@ -143,6 +172,8 @@ def stream(i, lang, mode="normal"):
         final = receive()
         assert final["type"]=="final_transcript" and final["provider"]=="local-whisper"
         assert final["text"] and not final["audio_retained"] and final["revision"]>part["revision"]
+        if record:
+            record("final", clock()-end)
         print(lang,"audio s",len(pcm)/32000,"final s",round(clock()-end,3),flush=True)
         assert receive()["state"]=="REVIEW_REQUIRED"
     detail = a.detail()
@@ -159,7 +190,8 @@ def stream(i, lang, mode="normal"):
                                               provider="device"))
     assert speech["confirmed_text"]==exact and a.detail()["items"][0]["original"]==final["text"]
     print(lang,"evidence and exact confirmation passed")
-    a.delete()
+    if account is None:
+        a.delete()
 
 
 def worker():
@@ -358,6 +390,8 @@ if __name__=="__main__":
             parallel()
         elif sys.argv[1]=="crash":
             crash()
+        elif sys.argv[1]=="remote":
+            stream(0, "hi", "remote")
         elif sys.argv[1]=="lease":
             stream(0,"hi","lease")
         elif sys.argv[1]=="drain":
@@ -376,4 +410,4 @@ if __name__=="__main__":
             assert not a.detail()["items"]
             a.delete()
         else:
-            raise SystemExit("use streams, privacy, parallel, crash, lease, job, timeout, cleanup or drain")
+            raise SystemExit("use streams, privacy, parallel, crash, remote, lease, job, timeout, cleanup or drain")

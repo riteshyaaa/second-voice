@@ -91,6 +91,10 @@ async def lifespan(app):
     app.state.ready = await provider.readiness()
     if not app.state.ready["model_ready"]:
         raise RuntimeError("Local ASR unavailable")
+    if os.getenv("SV_ASR_PRELOAD") == "1":
+        await asyncio.to_thread(provider.preload)
+        if provider.capabilities().model_revision != EXPECTED:
+            raise RuntimeError("Local model changed during startup")
     app.state.provider = provider
     app.state.verified = app.state.busy = False
     t.observe("worker", "opened", time.monotonic()-t.started, event=True)
@@ -144,12 +148,18 @@ async def infer(request: Request):
                             payload, result, started, t.trace.get(), t.correlation.get()))
         while not result.done():
             if await request.is_disconnected():
-                raise HTTPException(499)
+                raise HTTPException(499, "Client disconnected")
             if not started.is_set() and loop.time()-now > 5:
                 raise HTTPException(429)
             if loop.time()-now > settings.ASR_TIMEOUT_S:
                 raise HTTPException(503)
             await asyncio.wait([result], timeout=.1)
+        # Completion may wake us after a deadline or disconnect, before
+        # the next polling iteration. Never return that late output.
+        if loop.time()-now >= settings.ASR_TIMEOUT_S:
+            raise HTTPException(503)
+        if await request.is_disconnected():
+            raise HTTPException(499, "Client disconnected")
         return result.result()
     except asyncio.CancelledError:
         t.observe("worker", "cancelled", loop.time()-now, event=True)
@@ -163,4 +173,5 @@ async def infer(request: Request):
         t.observe("queue", "busy", event=True)
         raise HTTPException(429) from None
     finally:
-        result.cancel()
+        if not result.cancel() and not result.cancelled():
+            result.exception()  # consume an exception racing disconnect
