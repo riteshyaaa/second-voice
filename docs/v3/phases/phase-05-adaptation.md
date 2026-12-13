@@ -5,7 +5,7 @@
 ## Approved milestones (owner approval recorded 2026-12-06)
 
 - **5A VERIFIED FOR GATE A ENGINEERING (2026-12-06):** Optional calibration, separate revocable consent, confirmed references, contextual profile and correction controls. Current task only; evidence and limits are in [Phase 5A results](../phase5a-results.md). Engineering tests do not establish target-speaker benefit.
-- **5B NOT STARTED:** Adaptation infrastructure and lifecycle. Independently authorized under Gate A, but outside this implementation task; explicitly labelled test trainers only until real prerequisites are met.
+- **5B IMPLEMENTED for Gate A engineering (2026-12-06):** Private consent-aware dataset snapshots, versioned test-only config, fixed subprocess test trainer, bounded jobs, synthetic artifact registry, revocation/deletion and fail-closed evaluation decisions. Verification and limits are in [Phase 5B results](../phase5b-results.md). No neural training or active personalized model.
 - **5C BLOCKED:** Real acoustic adaptation, separate validation/final target evaluation and evidence-backed activation. No acoustic model may be activated without required evidence.
 
 All original requirements below remain mandatory. Gate B/C remain unverified; Phase 6 is outside scope.
@@ -43,4 +43,4 @@ Optional calibration; train only if feasible; gated model promotion. The detaile
 
 The 2026-12-05 [focused assessment](../phase5-personalization-assessment.md) established the reusable services and found the cloud demo consent gap, unbounded/provisional context, incomplete correction forgetting and misleading acoustic UI. The owner then approved ADR 0008. Phase 5A implemented those controls and optional calibrated-reference recording while preserving baseline communication and the confirmation gate. Exact code/schema/API changes, checks and limits are in [Phase 5A results](../phase5a-results.md).
 
-Phase 5B infrastructure, training lifecycle, model registry and activation controls were not started in this task. Phase 5C real acoustic training/evaluation remains blocked by authorized target recordings, trainable checkpoint, suitable compute and separate validation/final evidence. No Gate B/C effectiveness or release claim follows from the Phase 5A checks.
+Phase 5B infrastructure, training lifecycle, synthetic registry and activation refusal are implemented under [ADR 0009](../decisions/0009-phase5b-test-lifecycle.md). Phase 5C real acoustic training/evaluation remains blocked by authorized target recordings, verified trainable checkpoint/environment, suitable compute and separate validation/final evidence. No Gate B/C effectiveness or release claim follows from 5A/5B checks.

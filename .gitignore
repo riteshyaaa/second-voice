@@ -27,3 +27,10 @@ backend/**/*.partial
 *.key
 *.pem
 *.cdx.json
+/frontend/*.tsbuildinfo
+/frontend/.sv17-disposable
+/frontend/browser-*.log
+/frontend/coverage/
+/Microsoft/Windows/PowerShell/ModuleAnalysisCache
+/pip/cache/
+/artifacts/phase20a/*.zip

@@ -1,6 +1,6 @@
 # Phase 5 personalization design and lifecycle proposal
 
-Prepared 2026-12-05. **ADR 0008 accepted by the owner, approval recorded 2026-12-06.** The approved engineering dependency adjustment applies to 5A/5B; original evidence prerequisites remain for 5C. Phase 5A implemented details and deliberate limits are in [results](phase5a-results.md). The 5B/5C dataset/job/model design below remains prospective; those features have not been implemented. [Assessment](phase5-personalization-assessment.md) identifies reusable code and gaps; [methodology](phase5-adaptation-methodology.md) covers models/resources/evaluation.
+Prepared 2026-12-05; implementation update 2026-12-06. **ADR 0008 accepted by the owner, approval recorded 2026-12-06.** The approved engineering dependency adjustment applies to 5A/5B; original evidence prerequisites remain for 5C. Phase 5A implementation is in [results](phase5a-results.md). Phase 5B synthetic infrastructure is in [results](phase5b-results.md) and [ADR 0009](decisions/0009-phase5b-test-lifecycle.md); the real training/serving design below remains prospective for 5C. [Assessment](phase5-personalization-assessment.md) identifies reusable code and gaps; [methodology](phase5-adaptation-methodology.md) covers models/resources/evaluation.
 
 ## Separate contextual and acoustic paths
 

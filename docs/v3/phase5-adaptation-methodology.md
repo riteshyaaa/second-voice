@@ -1,6 +1,8 @@
 # Phase 5 adaptation research, resources and evaluation plan
 
-Research date: 2026-12-05. **No real training, checkpoint download, adapter creation, conversion, deployment or target-speaker evaluation was performed.** This plan accompanies accepted [ADR 0008](decisions/0008-phase5-personalization-milestones-proposal.md); 5A contextual engineering is implemented, 5B has not begun, and 5C retains the original prerequisites. Research was reused without repeating model investigation; see [5A results](phase5a-results.md).
+Research date: 2026-12-05; Phase 5B infrastructure update 2026-12-06. **No real training, checkpoint download, adapter creation, conversion, deployment or target-speaker evaluation was performed.** This plan accompanies accepted [ADR 0008](decisions/0008-phase5-personalization-milestones-proposal.md); 5A contextual engineering and 5B synthetic lifecycle infrastructure are implemented, while 5C retains the original prerequisites. Research was reused without repeating model investigation; see [5A results](phase5a-results.md) and [5B results](phase5b-results.md).
+
+Phase 5B adds a metadata-only `Checkpoint` contract and `checkpoint_compatibility` decision. Native safetensors, CTranslate2, quantized, adapter, merged and unsupported formats are distinct. The current CT2 artifact remains inference-only. The deterministic worker does not load any checkpoint, so its configuration's base metadata is a reproducibility label, not validation of actual weights or license. A future real trainer must verify the exact local artifact, safe loader, model code, revision, hash and license in a separate approved environment. The private manifest uses Phase 3 text normalization for cross-split utterance checks; evaluation policy remains a fail-closed interface until trusted real metrics exist. See [lifecycle](phase5b-lifecycle.md) and [Phase 5C prerequisites](phase5c-prerequisites.md).
 
 ## Checkpoint candidates and provenance
 

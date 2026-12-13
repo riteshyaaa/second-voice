@@ -1,5 +1,7 @@
 # Implementation status
 
+**2026-12-13 · Phase 20A.** [Internal preparation complete in scope](preview/README.md). Full Phase 20 remains in progress. Phase 19B NO-GO. Gates B and C unverified. [Phase inventory](preview/inventory.md) supersedes earlier next-action notes.
+
 **Phase 17 hardening | 2026-12-13. IN PROGRESS.** Added local session revocation checks, recorder lifecycle guards, controlled PG lock ordering and independent browser source measurement. [Coverage](phase17-coverage.md), [verification](phase17-verification.md#hardening-assessment), [capacity](phase17-capacity.md) and [bounded timings](phase17-results.md#focused-hardening-follow-up--2026-12-13). Latency, 90% coverage, real capacity, accessibility and availability remain open. [Phase 18 local entry](decisions/0025-phase18-local-entry-proposal.md) is approved for 18A only. Full prerequisites apply.
 
 **Focused runtime verification | 2026-12-12.** The local Linux distributed ASR subset passed with real English and Hindi fixtures on two replicas, one CPU INT8 worker, crash recovery and publication fencing. Phase 13 and Phase 14 remain in progress. Independent engineering tests may reuse this environment. ADR 0022 allows offline Phase 15A only. Full Phase 15 still requires 3 through 5 and 13. Gates B and C and 12B remain blocked. [Runtime evidence](phase13-results.md).

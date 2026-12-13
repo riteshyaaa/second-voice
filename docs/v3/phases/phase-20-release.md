@@ -1,6 +1,6 @@
 ﻿# Phase 20 — Documentation/portfolio/release
 
-**Priority/class:** M / medium. **Prerequisites/dependencies:** 17–19 evidence; accepted ADR 0003 Gate C before any public deployment or release claim. **Status:** NOT STARTED.
+**Priority/class:** M / medium. **Prerequisites/dependencies:** 17–19 evidence; accepted ADR 0003 Gate C before any public deployment or release claim. **Status:** IN PROGRESS. Internal 20A preparation complete in scope under [ADR 0027](../decisions/0027-internal-preview.md).
 
 ## Objective and technical requirements
 
@@ -33,6 +33,4 @@ Truthful release and interview artifacts. Gate C additionally requires no unacce
 
 ## Actual implementation findings
 
-No v3 implementation work has begun. Existing components listed above are reusable but do not satisfy v3 acceptance criteria by themselves.
-
-**Changed implementation files:** none for v3 Phase 20. **Database changes:** none. **Phase-specific tests and benchmarks:** pending unless recorded in ../baseline-evaluation.md. Replace this section with actual dated files, test commands/results, measurements, security/accessibility checks and unresolved issues as work progresses.
+2026-12-13 · [20A package](../preview/README.md). Updated README, documentation, local ignores and Phase 17 browser runner with Phase 11 outage coordination. No schema or application runtime changes. [Regression](../preview/regression.md) and [measurements](../preview/benchmarks.md) cover synthetic UI and local fixture workflows. Validated personalization, physical speech and access, coverage, security, operational and real-user requirements remain open. [Checklist](../preview/next.md). Full Phase 20 incomplete.

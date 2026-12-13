@@ -40,4 +40,4 @@ Extend the modular monolith and existing `personalization_service`, vocabulary/c
 
 ## Decision record and verification
 
-The original 2026-12-05 proposal changed no application code, schema, dependencies, private manifests or model weights. No tests were rerun, training performed or evaluation results produced. Approval is now recorded here and in the roadmap; Phase 5A engineering implementation and checks are recorded in [results](../phase5a-results.md). Phase 5B has not begun. Exact existing and proposed checks are in the linked design; this ADR is not verification of those checks.
+The original 2026-12-05 proposal changed no application code, schema, dependencies, private manifests or model weights. No tests were rerun, training performed or evaluation results produced at that decision point. Approval is recorded here and in the roadmap. Subsequent Phase 5A and Phase 5B engineering results are recorded in their separate reports and [ADR 0009](0009-phase5b-test-lifecycle.md). This approval record alone is not verification.

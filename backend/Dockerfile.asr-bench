@@ -1,0 +1,8 @@
+FROM secondvoice-backend:latest
+COPY backend/requirements-asr-local.txt /srv/requirements-asr-local.txt
+RUN pip install --no-cache-dir faster-whisper==1.2.1 ctranslate2==4.9.2
+COPY backend/app /srv/app
+COPY backend/scripts /srv/scripts
+COPY infrastructure/bench-clips /infrastructure/bench-clips
+ENV LOCAL_ASR_DEVICE=cpu LOCAL_ASR_COMPUTE=int8
+WORKDIR /srv

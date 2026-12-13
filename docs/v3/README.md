@@ -1,5 +1,7 @@
 # Second Voice 3.0 documentation
 
+**2026-12-13 · Phase 20A.** [Internal engineering preview](preview/README.md) · [Setup](preview/setup.md) · [Outstanding acceptance](preview/next.md).
+
 **2026-12-13 | Phase 19A.** [Engineering results and review materials](phase19-results.md). [19B remains blocked](phase19b-checklist.md).
 
 Phase 11 · [Offline capabilities, storage and evidence](phase11-results.md) · [Installation, recovery and device checks](phase11-manual.md) · [Scope](decisions/0018-phase11-offline.md)

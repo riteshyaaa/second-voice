@@ -1,5 +1,9 @@
 # Second Voice 3.0 build log
 
+**2026-12-13 · Phase 20A integrity checkpoint.** Restored 19 synthetic lifecycle tests and one SQLite migration test with its helper. The clean full suite passed 380 with two skips. Frontend 57 passed, TypeScript, build and five browser workflows passed. Development coverage passed and strict acceptance failed for 37 modules. [Reconciliation and archive checks](preview/regression.md). No change to release gates.
+
+**2026-12-13 · Phase 20A.** [Internal preview](preview/README.md) over e5af6d0. Corrected offline browser outage simulation, updated setup and README with synthetic captures. Clean backend 360 passed and two skipped, PostgreSQL drill, 57 frontend tests, TypeScript, build, five browser checks and local WSS recovery passed. Strict coverage failed for 37 modules. Image findings unresolved. [Evidence](preview/regression.md). No pilot or release.
+
 **2026-12-13 | Phase 19A.** Owner accepted ADR 0026 for internal work. Extended Phase 15 synthetic analysis and rehearsed Phase 4 twice on existing Linux CPU INT8. Backend 380 passed, two Windows skips. [Results and files](phase19-results.md) and [19B no-go](phase19b-checklist.md). No participant work or gate change.
 
 ## 2026-12-13 | Phase 17 focused hardening

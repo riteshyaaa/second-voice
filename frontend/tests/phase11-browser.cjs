@@ -6,6 +6,18 @@ const { chromium } = require(
 );
 const baseURL = "http://localhost:13000";
 const api = "http://localhost:18000/api/v1";
+async function switchTestServer(request, ready) {
+  const dir = process.env.SV_OFFLINE_CONTROL;
+  if (!dir) return; // Standalone runs only emulate offline mode.
+  const fs = require("node:fs");
+  const path = require("node:path");
+  fs.writeFileSync(path.join(dir, request), "", { flag: "wx" });
+  for (let i = 0; i < 450; i++) {
+    if (fs.existsSync(path.join(dir, ready))) return;
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+  throw new Error("Disposable server did not acknowledge " + request);
+}
 async function main() {
   const browser = await chromium.launch({
     executablePath: process.env.CHROMIUM_PATH,
@@ -158,6 +170,7 @@ async function main() {
     }
     await page.goto("/write");
     await status("Server reachable");
+    await switchTestServer("disconnect", "down");
     await context.setOffline(true);
     await status("Browser offline");
     const warm = Date.now();
@@ -225,6 +238,7 @@ async function main() {
       if (r.method() !== "GET" || r.url().includes("PRIVATE_TEST")) uploads++;
     });
     const reconnect = Date.now();
+    await switchTestServer("connect", "up");
     await context.setOffline(false);
     await status("Server reachable");
     console.log("reconnect ms", Date.now() - reconnect);

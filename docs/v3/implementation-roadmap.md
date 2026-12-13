@@ -1,5 +1,7 @@
 # Dependency-aware implementation roadmap
 
+**2026-12-13 · Phase 20A.** [ADR 0027](decisions/0027-internal-preview.md) allows internal documentation and synthetic demonstration after Gate A using 17, 18A and 19A evidence. The full release row and every original criterion still apply.
+
 **2026-12-13 | Phase 19A.** [ADR 0026](decisions/0026-phase19-preparation-proposal.md) permits independent internal preparation only. [19A results](phase19-results.md) do not satisfy 19B dependencies.
 
 **2026-12-13 | [ADR 0025 accepted](decisions/0025-phase18-local-entry-proposal.md).** 18A permits local CI and synthetic staging engineering on tested subsets. 18B external verification remains blocked. Full 13-17 prerequisites and original acceptance remain mandatory.
