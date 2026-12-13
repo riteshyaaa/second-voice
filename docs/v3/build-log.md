@@ -1,5 +1,7 @@
 # Second Voice 3.0 build log
 
+**2026-12-13 | Phase 19A.** Owner accepted ADR 0026 for internal work. Extended Phase 15 synthetic analysis and rehearsed Phase 4 twice on existing Linux CPU INT8. Backend 380 passed, two Windows skips. [Results and files](phase19-results.md) and [19B no-go](phase19b-checklist.md). No participant work or gate change.
+
 ## 2026-12-13 | Phase 17 focused hardening
 
 Hardened SQLite commit and preview session checks and live recorder handling of stale, premature and interrupted events. Added worker and transport tests, synthetic late completion, interrupted inventory, isolated PostgreSQL races, browser instrumentation and coverage reports. No runtime dependencies, admission change, ASR tuning or schema change. Final backend 335 passed, two Windows skips with previous Linux evidence. Frontend 57 passed, TypeScript and production build passed. Five instrumented browser workflows including 18 axe scans passed. [Coverage](phase17-coverage.md), [fault assessment and test fixes](phase17-verification.md#hardening-assessment), [slower warm observations](phase17-results.md#focused-hardening-follow-up--2026-12-13), [sizing](phase17-capacity.md) and [runbook](phase17-runbook.md#focused-hardening). [Proposal 0025](decisions/0025-phase18-local-entry-proposal.md) awaits owner review. No Phase 18 work.

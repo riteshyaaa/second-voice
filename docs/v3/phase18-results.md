@@ -2,7 +2,7 @@
 
 ## Current decision after focused hardening
 
-**18A remains in progress. 18B is blocked. Phase 19 is not ready.** Security and unit coverage gates fail. Phase 17 remains incomplete and neither Gate B nor Gate C is verified. [ADR 0026](decisions/0026-phase19-preparation-proposal.md) is an unapproved desk-review proposal only.
+**18A remains in progress. 18B is blocked. Phase 19B is not ready.** Security and unit coverage gates fail. Phase 17 remains incomplete and neither Gate B nor Gate C is verified. [ADR 0026](decisions/0026-phase19-preparation-proposal.md) was subsequently approved for internal 19A preparation only.
 
 ### Supply chain
 
@@ -70,4 +70,4 @@ Two single-stream English fixture trials with the same preloaded worker settings
 
 ## Remaining acceptance
 
-Staging exercised actual HTTPS and WSS clients. Full browser flows used separate loopback servers. Public trust, continuous long-stream draining, real devices and audible output, manual accessibility, clean hosted execution, complete dependency provenance, independent security, durable off-host recovery, selective deletion reconciliation, representative 50-stream capacity, original latency, pilot availability and all remaining 13-17 criteria stay open. 18B needs separate authorization and infrastructure. Phase 19 is not ready. No owner credentials, private recordings, application database or model versions were changed.
+Staging exercised actual HTTPS and WSS clients. Full browser flows used separate loopback servers. Public trust, continuous long-stream draining, real devices and audible output, manual accessibility, clean hosted execution, complete dependency provenance, independent security, durable off-host recovery, selective deletion reconciliation, representative 50-stream capacity, original latency, pilot availability and all remaining 13-17 criteria stay open. 18B needs separate authorization and infrastructure. Phase 19B is not ready. No owner credentials, private recordings, application database or model versions were changed.

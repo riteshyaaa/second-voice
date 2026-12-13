@@ -1,5 +1,7 @@
 # Phase 3 recognition evaluation method
 
+**2026-12-13 | Phase 19A.** [Protocol](phase19-protocol.md), [statistics](phase19-statistics.md) and [independent meaning ratings](phase19-meaning.md) extend the design. [Dry runs](phase19-results.md) cover synthetic pairs and typical archive only. No target or participant validation.
+
 **2026-12-12 | Phase 13 update.** Keep setup, ingestion acknowledgements, inference, complete workflows and coordination latency in separate populations. Preserve rejections and failed runs. No model quality or deployed latency conclusion follows from the two-process probe. [Evidence and reproduction](phase13-results.md).
 
 **Phase 6 semantic engineering addendum, 2026-12-06:** The [Phase 6 method](phase6-semantic-evaluation.md) separates deterministic discrepancy fixtures from the still-required authorized target-speaker and intended-message evaluation. Existing eight-category guard scores are compatibility output, not a comprehensive semantic correctness measure. No measured Phase 6 effectiveness is claimed.

@@ -206,20 +206,12 @@ Updated: 2026-12-13. Status vocabulary: NOT STARTED, IN PROGRESS, IMPLEMENTED, V
 - **18A IN PROGRESS** under accepted ADR 0025. Focused hardening on 2026-12-13 verified disposable candidate builds, PostgreSQL 16.16, HTTPS/WSS, worker recovery, quarantine and failed-release rollback. 348 backend tests passed with two skips. 57 frontend tests passed. 11 high advisory IDs and 37 critical module shortfalls remain. [Results, files and limitations](phase18-results.md).
 - **18B BLOCKED** pending authorized infrastructure, hosted CI, production recovery, independent security review and all original 13-17 dependencies. Coverage and image acceptance fail. Phase 17 remains in progress. Gates B and C remain open.
 
-The [preparation proposal](decisions/0026-phase19-preparation-proposal.md) is pending review and grants no authority.
+### Phase 19 ? Pilot
 
-### Phase 19 — Pilot
+**IN PROGRESS. M for usefulness claims / high.** [ADR 0026](decisions/0026-phase19-preparation-proposal.md) accepted 2026-12-13 for independent preparation only.
 
-- **Priority:** M for usefulness claims / high. **Dependencies:** 10, 14, 17–18; participants. **Status:** NOT STARTED.
-- **Completed tasks:** None in v3; prior v2/CLARIS code may be reusable.
-- **Remaining tasks:** All v3 requirements and phase acceptance checks.
-- **Files created or modified:** None for implementation; the phase plan exists.
-- **Tests executed and actual results:** None for this phase.
-- **Benchmark results:** None for this phase.
-- **Known limitations:** Acceptance not evaluated.
-- **Blocking issues:** Prerequisites and external needs in linked phase plan are not yet revalidated.
-- **Next recommended action:** Start only after Phase 0 direction and relevant safety gates are addressed.
-- **Acceptance criteria status:** NOT EVALUATED. See [phases/phase-19-pilot.md](phases/phase-19-pilot.md).
+- 19A internal preparation complete in scope. [Files, protocols, measurements and limitations](phase19-results.md). Backend 380 passed, two skips. Synthetic rehearsal and two typical fixture runs only.
+- **19B BLOCKED** on 10, 14, 17?18, authorized datasets, independent review, separate approval and consenting participants. [Prerequisites](phase19b-checklist.md). All [original acceptance requirements](phases/phase-19-pilot.md) retained. Gates B and C unverified.
 
 ### Phase 20 — Release
 

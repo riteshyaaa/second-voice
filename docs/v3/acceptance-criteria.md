@@ -1,5 +1,7 @@
 # Acceptance criteria and release gates
 
+**2026-12-13 | Phase 19A.** [Preparation evidence](phase19-results.md) documents methodology, separates observations from assumptions, states limitations and restricts readiness claims. Participant consent and privacy in practice, all original tasks, actual baseline comparisons and consented outcomes remain unevaluated. [19B blocked](phase19b-checklist.md). All original criteria and gates remain binding.
+
 **2026-12-13 | Phase 17 hardening.** [Critical paths and measurement boundaries](phase17-coverage.md) are now explicit. The original >=90% target is unmet. [Criterion assessment](phase17-verification.md#hardening-assessment) separates narrow local passes from unmet and externally blocked outcomes. First provisional <1 s, short final <3 s, 50 active streaming sessions, 99.9% pilot availability and WCAG 2.2 AA remain unchanged. No Gate B or C verification.
 
 **2026-12-13 | Phase 17 partial evidence.** [Local fixture load](phase17-results.md) reached four real active workflows with missed latency thresholds. [Coverage and fault tests](phase17-verification.md) leave critical coverage, operational recovery, WCAG 2.2 AA, empirical outcomes, 50 streams and 99.9% pilot availability open. All original criteria remain.

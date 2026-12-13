@@ -1,5 +1,7 @@
 # Phase 3 dataset access and licensing review
 
+**2026-12-13 | Phase 19A.** [Owner review queue](phase19-datasets.md) refreshes public sources. Registry grants unchanged.
+
 **Phase 5 planning review, 2026-12-05:** No project dataset permission changed. Existing FLEURS engineering evaluation permission does not authorize training in this registry; target-speaker access remains blocked. Future personal calibration requires independently recorded storage, training/evaluation and research purposes with current revocation checks, not a blanket grant inferred from communication use. Model checkpoint licenses and data-use permission are separate. [Model research](phase5-adaptation-methodology.md) records declared checkpoint licenses and hashes; [privacy/lifecycle design](phase5-personalization-design.md) covers proposed sample/grant lineage. Neither creates a dataset, captures consent or permits cloud transfer. ADR 0008 is now accepted for independent 5A/5B engineering. Phase 5A captures separate per-sample storage/reference/training choices; 5B has not begun.
 
 Reviewed 2026-12-05 from the linked owner pages. This is an engineering access inventory, not permission to acquire, train on, redistribute, or transmit a corpus. The machine-readable gate is [datasets.registry.json](datasets.registry.json); every atypical-speech entry has all uses disabled until the owner and specific agreement are reviewed. No restricted corpus was downloaded or uploaded.

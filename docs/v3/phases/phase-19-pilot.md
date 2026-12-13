@@ -1,6 +1,6 @@
 ﻿# Phase 19 — Real-user evaluation
 
-**Priority/class:** M for usefulness claims / high. **Prerequisites/dependencies:** 10, 14, 17–18; participants. **Status:** NOT STARTED.
+**Priority/class:** M for usefulness claims / high. **Prerequisites/dependencies:** 10, 14, 17–18; participants. **Status:** IN PROGRESS. Dependencies above apply in full to 19B.
 
 ## Objective and technical requirements
 
@@ -33,6 +33,6 @@ Consented observations, task outcomes, transparent limits. The detailed acceptan
 
 ## Actual implementation findings
 
-No v3 implementation work has begun. Existing components listed above are reusable but do not satisfy v3 acceptance criteria by themselves.
+2026-12-13 ? [ADR 0026](../decisions/0026-phase19-preparation-proposal.md) allows 19A internal preparation only. [Results, files and measurements](../phase19-results.md) document the engineering rehearsal and draft methods. No schema or application changes. No participant claims.
 
-**Changed implementation files:** none for v3 Phase 19. **Database changes:** none. **Phase-specific tests and benchmarks:** pending unless recorded in ../baseline-evaluation.md. Replace this section with actual dated files, test commands/results, measurements, security/accessibility checks and unresolved issues as work progresses.
+19B remains blocked. Require the [execution checklist](../phase19b-checklist.md) and all original requirements above. Preserve voluntary consent and privacy, distinguish actual observations from assumptions, document limitations prominently and constrain product readiness claims to evidence. Use actual findings to prioritize improvements.
