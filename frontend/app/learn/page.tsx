@@ -35,15 +35,15 @@ export default function Learn() {
 
   return (
     <RequireAuth>
-    <div className="space-y-5 shell max-w-3xl">
-      <h1 className="font-serif text-3xl">What the system has learned</h1>
-      <p className="text-lg">Only from words and corrections you approved. Remove anything, any time.</p>
+    <div className="space-y-5 shell learning">
+      <h1 className="tool-heading font-serif text-3xl">Your <em>personalization</em></h1>
+      <p className="text-lg">Review the words and corrections you approved. Remove entries you no longer want to use.</p>
       <PersonalizationControls />
       <CorrectionReview onChange={() => { api.review().then(r => setReview(r as Review)).catch(e => setMessage(e.message)); api.stats().then(s => setStats(s as Stats)).catch(e => setMessage(e.message)); }} />
       <p role="status">{message}</p>
-      <p>Acceptance counts describe your choices, not recognition accuracy or acoustic training.</p>
+      <p>These counts track which suggestions you accepted. They cannot measure speech recognition accuracy.</p>
       {!stats ? <p className="text-lg">Loading…</p> : (
-        <div className="grid sm:grid-cols-3 gap-3">
+        <div className="grid sm:grid-cols-3 gap-3 readings">
           {[
             ["Words learned", stats.words_learned],
             ["Corrections approved", stats.corrections_approved],
@@ -54,16 +54,17 @@ export default function Learn() {
         </div>
       )}
       {stats && (
-        <>
-          <section className="card">
+        <div className="usage-summary">
+          <section>
             <h2 className="font-serif text-2xl">Languages used</h2>
-            <p className="text-lg mt-1">{Object.entries(stats.languages_used).map(([l, n]) => `${l}: ${n}`).join(" · ") || "—"}</p>
+            <p className="text-lg mt-1">{Object.entries(stats.languages_used).map(([l, n]) => `${l}: ${n}`).join(" · ") || "No language recorded yet."}</p>
           </section>
-          <section className="card">
+          <section>
             <h2 className="font-serif text-2xl">Top vocabulary</h2>
+            {stats.top_vocabulary.length === 0 && <p>No vocabulary used yet.</p>}
             <ul className="list-disc ml-6 text-lg">{stats.top_vocabulary.map((v) => <li key={v.term}>{v.term} (used {v.times_used}×)</li>)}</ul>
           </section>
-        </>
+        </div>
       )}
       {review && review.correction_patterns.length > 0 && (
         <section className="card">
@@ -82,7 +83,7 @@ export default function Learn() {
       {review && (
         <section className="card">
           <h2 className="font-serif text-2xl">Your vocabulary</h2>
-          {review.vocabulary.length === 0 && <p className="text-lg mt-1">Nothing saved yet.</p>}
+          {review.vocabulary.length === 0 && <p className="text-lg mt-1">No words saved yet. <a href="/vocabulary">Add a word or name</a></p>}
           <ul className="mt-1 space-y-1 text-lg">
             {review.vocabulary.map((v) => (
               <li key={v.id}>{v.term} <span className="opacity-70">({v.language}, {v.status}, used {v.times_used}×)</span></li>
@@ -93,7 +94,7 @@ export default function Learn() {
       )}
       <section className="card" aria-label="Evaluation demo">
         <p>This local text-only illustration does not run ASR, contact a cloud model or measure acoustic effectiveness.</p>
-        <h2 className="font-serif text-2xl">Local contextual illustration</h2>
+        <h2 className="font-serif text-2xl">Compare example suggestions</h2>
         <div className="mt-2 flex gap-2">
           <input aria-label="Sample transcript" className="flex-1 text-lg border rounded-lg px-4 py-3" value={sample} onChange={(e) => setSample(e.target.value)} />
           <button className="btn-big bg-ink text-white" onClick={() => api.pipelineDemo(sample).then((d) => setDemo(d as never)).catch(e => setMessage(e.message))}>Compare</button>
@@ -104,7 +105,7 @@ export default function Learn() {
             <div><dt className="font-semibold">2 · General text rules</dt><dd>{demo.context_heavy?.text}</dd></div>
             <div><dt className="font-semibold">3 · Conservative rules</dt><dd>{demo.evidence_first?.text} — {demo.evidence_first?.explanation}</dd></div>
             <div><dt className="font-semibold">4 · Personalized ({demo.personalized?.provider})</dt><dd>{demo.personalized?.text}</dd></div>
-            <p className="opacity-70">You remain in control: none of these speak until confirmed.</p>
+            <p className="opacity-70">These examples only display text.</p>
           </dl>
         )}
       </section>

@@ -35,6 +35,7 @@ async function main() {
     await page.goto(frontend);
     await page.evaluate((value) => localStorage.setItem('sv_session', value), marker);
     await page.goto(`${frontend}/communicate/${sid}`);
+    await page.getByRole("button", {name:"Language and recording settings", exact:true}).click();
     const group = page.getByRole('group', { name: 'Language you will speak' });
     await group.getByRole('button', { name: 'Detect automatically' }).click();
     assert.equal(await group.getByRole('button', { name: 'Detect automatically' }).getAttribute('aria-pressed'), 'true');
@@ -42,6 +43,7 @@ async function main() {
     await page.getByText('Writing and speech preferences').click();
     await page.getByLabel('Language for confirmed speech').selectOption('hi');
     await page.getByLabel('Preferred writing script').selectOption('roman');
+    await page.getByText("Type your sentence", {exact:true}).click();
     await page.getByLabel('Type your sentence').fill('I need help.');
     await page.getByRole('button', { name: 'Understand', exact: true }).click();
     await page.getByLabel('Edit suggestion').waitFor();

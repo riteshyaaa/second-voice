@@ -1,0 +1,288 @@
+/* Private workspaces share the same page rhythm and honor the device palette. */
+body:has(.workspace) .shell { max-width:78rem; padding:clamp(1rem,3.2vw,3.6rem) clamp(1rem,3.4vw,4rem) 4rem }
+body:has(.workspace) main { min-height:90vh }
+.workspace ~ .site-footer .brand { display:none }
+.workspace ~ .site-footer .footer-main {
+  width:92%;
+  max-width:78rem;
+  grid-template-columns:minmax(0,1fr);
+}
+.workspace ~ .site-footer nav {
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:0;
+  border:0;
+  padding:0;
+  text-align:center;
+}
+.workspace ~ .site-footer .footer-group { padding:.4rem .5rem }
+.workspace ~ .site-footer .footer-group + .footer-group { border-inline-start:1px solid var(--footer-divider) }
+.workspace ~ .site-footer h2 { font-size:1rem; margin-bottom:.3rem }
+.workspace ~ .site-footer nav a { justify-content:center; max-width:100% }
+@media(max-width:37rem) {
+  .workspace ~ .site-footer nav { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .workspace ~ .site-footer .footer-group:last-child {
+    grid-column:1 / -1;
+    border-inline-start:0;
+    border-top:1px solid var(--footer-divider);
+    margin-top:.5rem;
+    padding:1rem 0 0;
+  }
+  .workspace ~ .site-footer .footer-group:last-child ul {
+    display:grid;
+    grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:.75rem;
+  }
+}
+@media(max-width:26rem) {
+  .scaled-text .workspace ~ .site-footer :is(nav,.footer-group:last-child ul) { grid-template-columns:minmax(0,1fr) }
+  .scaled-text .workspace ~ .site-footer .footer-group + .footer-group {
+    border-inline-start:0;
+    border-top:1px solid var(--footer-divider);
+    padding-top:1rem;
+  }
+}
+.shell h1 { font-size:clamp(2.15rem,3.6vw,3.45rem); font-weight:570; letter-spacing:-.048em; text-wrap:balance }
+.shell h2 { font-weight:610 }
+.shell :is(.panel, .card) { border-radius:1.1rem; box-shadow:0 4px 12px #02162105 }
+.shell :is(button,select,textarea,input,summary) { transition:background-color .18s,box-shadow .2s,border-color .18s,transform .18s }
+.shell input[type=range] { accent-color:var(--accent) }
+.shell input[type=checkbox] { border-radius:.3rem }
+.shell :where(input,textarea,select):focus { border-color:var(--accent) }
+.shell .actions :is(button,a):has(svg) { display:inline-flex; align-items:center; gap:.55rem; justify-content:center }
+.shell svg { flex:none }
+.shell .action:enabled:hover { box-shadow:0 .2rem .8rem rgb(var(--sv-primary)/.2); transform:translateY(-1px) }
+.shell details summary { line-height:1.5; padding:.78rem 1rem; border-color:var(--line) }
+.shell summary::marker { color:var(--accent) }
+.shell details[open] > summary { background:var(--tint); color:var(--accent) }
+.shell .notice { padding:.9rem 1.15rem; border-radius:0 .8rem .8rem 0 }
+.shell > .actions:first-child button { border-radius:2rem; padding-inline:1.2rem }
+.shell.stack { gap:calc(var(--gap) * 1.2) }
+.shell .panel.stack { gap:var(--gap) }
+
+.studio-layout, .board-layout, .word-tools {
+  display:grid; grid-template-columns:minmax(0,1fr); align-items:start; gap:calc(var(--gap) * 1.2);
+}
+.studio :is(.compose,.playback-column) h2, .write-label, .guide h2 {
+  font-family:var(--display); display:flex; gap:.7rem; align-items:center; font-size:1.32rem; letter-spacing:-.035em; font-weight:620;
+}
+.studio h2 svg, .write-label svg, .guide h2 svg { color:var(--accent); width:1.28rem; height:1.28rem }
+.studio-layout .compose { padding:1.2rem 0; border:0; box-shadow:none; background:transparent }
+.studio-layout .compose textarea { font-size:1.25rem; border:1px solid rgb(var(--sv-outline)); padding:1rem }
+.studio-layout .compose textarea:focus { border-color:var(--accent) }
+.studio .notice.stack { border:none; border-radius:.85rem; background:var(--sky) }
+/* Inline progress keeps the workshop available while the request runs. */
+.studio .speech-progress {
+  display:grid; place-items:center; position:relative; isolation:isolate; container-type:inline-size;
+  border-radius:1.25rem; color:white; scroll-margin-block:5rem;
+  background:radial-gradient(ellipse at 50% 0%, #21174a 0%, transparent 47%),
+    radial-gradient(ellipse at 25% 87%, #073250 0%, transparent 49%),
+    radial-gradient(ellipse at 92% 76%, #371532 0%, transparent 51%), #080f25;
+}
+.spectrum-core {
+  display:flex; flex-direction:column; align-items:center; justify-content:center;
+  position:relative; width:min(22rem,100%); aspect-ratio:1; gap:.85rem;
+  background:radial-gradient(circle, #080f25 36%, transparent 63%);
+  scroll-margin-block:5rem;
+}
+.spectrum { position:absolute; width:100%; height:100%; inset:0; pointer-events:none; filter:drop-shadow(0 0 4px #69e5ff52) }
+.spectrum-core p { font:600 1.07rem/1.3 var(--display); letter-spacing:-.015em; z-index:1 }
+.studio .spectrum-core button {
+  display:flex; gap:.3rem; align-items:center; justify-content:center; position:relative;
+  background:#f1f8ff; color:#0b2349; font-weight:700; border-radius:2rem; padding:.65rem .95rem;
+  min-height:max(3rem,var(--target)); border:1px solid transparent;
+}
+.studio .spectrum-core button:focus-visible { outline:3px solid #58eeff; outline-offset:4px }
+.spectrum-core button svg { width:1.1rem; height:1.1rem }
+.spectrum-tail {
+  position:absolute; z-index:-1; width:max(0px,calc(50% - 8rem)); height:50%;
+  color:#34e8ff; mask-image:linear-gradient(90deg,transparent,#000 47%, #000 85%,transparent);
+}
+.spectrum-tail.left { left:0 }
+.spectrum-tail.right { right:0; transform:scaleX(-1); color:#ff68ae }
+.spectrum-tail path { animation:spectrum-flow 5s linear infinite }
+.spectrum-tail path:nth-child(even) { animation-direction:reverse; animation-duration:7s }
+@keyframes spectrum-flow { to { stroke-dashoffset:-61 } }
+@media (prefers-reduced-motion:reduce) { .spectrum-tail path { animation:none } }
+@media (forced-colors:active) { .spectrum { opacity:.5 } .spectrum-tail { display:none } }
+@media (max-width:420px) {
+  .spectrum-tail { display:none }
+  .spectrum-core p { font-size:1rem }
+  .studio .spectrum-core button { padding-inline:.7rem }
+}
+/* At large text sizes leave the center for the control alone. */
+@container (width < 19rem) {
+  .spectrum-core { margin-bottom:2.6rem }
+  .spectrum-core p { position:absolute; top:100%; font-size:1rem; text-align:center; overflow-wrap:anywhere }
+  .studio .spectrum-core button { width:52%; padding:.22rem 0; letter-spacing:-.025em; line-height:1.2 }
+  .spectrum-core button svg { display:none }
+}
+.studio .capture-actions > button { flex:1 1 11rem; min-height:max(3.65rem,var(--target)) }
+.studio .compose .actions + p { margin-top:-.4rem }
+.studio-layout .compose h2,.studio-layout .compose .write-label { font-size:1.55rem }
+.studio .compose > label { padding-top:1.65rem }
+.studio .playback-column .output { background:var(--sky); border:none; padding:1.5rem }
+.studio .playback-column .output .action:disabled { background:var(--fill); border:1px dashed rgb(var(--sv-outline)) }
+.studio .playback-column .output summary { background:transparent; border-width:1px 0 0; border-radius:0; padding-inline:0 }
+.studio .playback-column .output[data-confirmed=true] { box-shadow:inset 0 3px var(--accent) }
+.studio .playback-column .output .action:not(:disabled) { color:rgb(var(--sv-on-primary)) }
+@media(min-width:78rem) {
+  .studio[data-simple=false] .studio-layout { column-gap:clamp(2rem,3vw,3rem) }
+}
+
+.compose > label { border-top:1px solid var(--line); padding-top:1.3rem }
+.compose :is(p:not(.message),.capture-actions button), .output { font-size:.975rem }
+.compose .write-label, .board-editor .write-label { margin-bottom:.85rem }
+.compose textarea, .board-editor textarea { resize:vertical }
+.studio-layout .capture-actions > button { padding-inline:.63rem }
+.studio-layout .compose .actions button:has(svg) { gap:.48rem }
+.studio-layout .output .actions { gap:.55rem }
+.output .actions :is(label,button) { flex:1 1 8rem }
+.output .actions button { padding:.59rem .6rem }
+.output input[type=range] { min-width:0 }
+.output details > div > p, .compose p:not(.message), .studio-layout > .stack > p { color:var(--muted) }
+.studio-layout fieldset > details.panel { padding:0; background:none; border:0; box-shadow:none }
+.studio-layout fieldset > .actions { gap:.45rem }
+.studio-layout fieldset > .actions button { padding-inline:.88rem }
+.playback-column .panel > .actions:has(h2) { justify-content:space-between }
+.playback-column .panel > .actions:has(h2) a { padding:0 }
+.playback-column :is(.actions,fieldset) { min-width:0 }
+@media(min-width:78rem) {
+  :root:not(.scaled-text) .studio[data-simple=false] .studio-layout {
+    grid-template-columns:minmax(0,1.47fr) minmax(22rem,1fr)
+  }
+  :root:not(.scaled-text) .board-layout { grid-template-columns:minmax(19rem, .92fr) minmax(0,1.6fr) }
+  :root:not(.scaled-text) .board .board-editor { position:sticky; top:1.5rem }
+  :root:not(.scaled-text) .word-tools { grid-template-columns:1fr 1fr }
+}
+@media(min-width:70rem) {
+  :root:not(.scaled-text) .workspace { background:rgb(var(--sv-surface-container-low)) }
+}
+.board .board-editor { background:var(--tint); box-shadow:none }
+.board .board-editor:focus-within { border-color:var(--accent) }
+.board .board-editor button:not(:disabled,.bg-primary) { background:var(--fill) }
+.board-editor label { display:block }
+.board .library { gap:.9rem }
+.board .library section > .grid { grid-template-columns:repeat(auto-fill,minmax(min(100%,15rem),1fr)); gap:.85rem }
+.board .library section > .grid > div {
+  position:relative; display:grid; align-items:start; grid-template-columns:minmax(0,1fr) auto;
+  min-height:0; padding:.55rem; border-radius:1rem; transition:border-color .2s,box-shadow .2s;
+}
+.board .library section > .grid > div:has(button:focus-visible),
+.board .library section > .grid > div:hover { border-color:var(--accent); box-shadow:0 .3rem .8rem #0017260c }
+.board .library section > .grid > div > div { flex-direction:column; margin-top:0 }
+.board .library section .grid > div > button { align-self:stretch; min-height:7.5rem }
+.board .library section .grid > div > button span { max-width:100% }
+.board .board-categories button { font-size:.945rem; padding-inline:.9rem; border-radius:.8rem; text-transform:capitalize }
+.board form { align-items:end; flex-wrap:wrap }
+.board form > label { min-width:min(12rem,100%) }
+.board form > button { padding-inline:1.3rem }
+.board form > label select { min-height:52px }
+@media(max-width:64rem) { .board form { align-items:stretch } }
+.shell h1.tool-heading { display:block }
+.shell .phrase-symbol { color:var(--accent); margin-bottom:.4rem }
+.shell .bg-error-container .phrase-symbol { color:inherit }
+.shell .output > .flex > button:first-child { flex-basis:100% }
+.shell .output > .flex > button:has(svg), .studio .actions > button:has(svg) { display:inline-flex; align-items:center; justify-content:center; gap:.6rem }
+.board .library section .grid > div[data-selected=true] { border-color:var(--accent); box-shadow:0 0 0 2px var(--accent) }
+.board .library section .grid [aria-pressed]:has(svg) { display:grid; place-items:center; padding:.4rem; border:0; border-radius:50%; background:transparent; color:inherit }
+.board .library section .grid [aria-pressed=true]::before { content:none }
+.board .library section [aria-pressed=true] [data-icon="favorite"] path[opacity] { opacity:1 }
+@media(max-width:37rem) {
+  .shell h1.tool-heading { font-size:clamp(1.72rem,7vw,2.2rem) }
+}
+
+.shell .guide { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,23rem),1fr)); gap:calc(var(--gap)*1.6) }
+.guide section { display:flex; flex-direction:column; gap:.6rem }
+.guide h2 { margin:0 }
+.welcome-mast { padding:clamp(1.42rem,4vw,3.4rem); position:relative; overflow:hidden; background:var(--fill); border:1px solid var(--line); border-radius:1.6rem }
+.welcome-mast h1 { font-size:clamp(2.55rem,4.55vw,4.6rem); line-height:1.06 }
+.welcome-mast .strands { position:absolute; height:90%; width:76%; top:0; left:45%; mask-image:linear-gradient(90deg,transparent,#000 34%); pointer-events:none }
+.welcome-mast .actions { position:relative; margin-top:1.7rem }
+.welcome-mast .actions a:nth-child(2) { background:var(--fill); border-radius:1rem }
+.welcome > .actions { padding-top:1rem; border-top:1px solid var(--line) }
+.shell .welcome-mast .strands { animation:sv-etch 1.1s ease-out both }
+.history-review:has(.empty-history) { overflow:hidden; padding-inline:0 }
+.empty-history svg { height:4.5rem; width:100%; color:var(--accent) }
+.history > .grid { align-items:start; gap:var(--gap) }
+.history .card[aria-current] { box-shadow:inset 4px 0 var(--accent); background:var(--tint) }
+.history .card span.underline { text-decoration:none; font-weight:580 }
+.history .card span.opacity-70 { display:block; color:var(--muted); opacity:1 }
+.history .history-review { padding:clamp(1.25rem,2.4vw,2.5rem) }
+.empty-history p { margin:1.3rem auto 0; padding:0 1rem; text-align:center; font-size:1.46rem; line-height:1.35; letter-spacing:-.04em; color:var(--muted); max-width:20ch }
+.shell .card p { max-width:75ch }
+.shell .card .text-lg { font-size:1.03rem }
+.shell .card .opacity-70 { opacity:1; color:var(--muted) }
+.shell :is(.card, fieldset) :is(input:not([type=checkbox],[type=range]),select,textarea) { min-width:0 }
+.usage-summary { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr)); gap:1.5rem; padding-bottom:1.5rem; border-bottom:1px solid var(--line) }
+.usage-summary p { color:var(--muted) }
+.learning .readings { padding-block:1rem; border-block:1px solid var(--line) }
+.learning .readings .card { border:0; padding:.4rem; box-shadow:none; background:none }
+.learning .readings .font-serif { font:580 2.3rem var(--display); color:var(--accent) }
+.shell section[aria-label="Personalization preferences"] {
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,23rem),1fr)); column-gap:1.5rem;
+}
+.shell section[aria-label="Personalization preferences"] > :not(label) { grid-column:1 / -1 }
+.shell section[aria-label="Personalization preferences"] > label { border-top:1px solid var(--line); padding-top:.7rem }
+.calibration > p { max-width:70ch }
+.calibration > fieldset { padding:clamp(.86rem,2.5vw,2rem); border:1px solid var(--line); border-radius:1.3rem; background:var(--fill) }
+.calibration > fieldset label { max-width:100% }
+.calibration > fieldset .btn-big { margin-block:.35rem }
+.layout-heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.5rem }
+.layout-heading span { line-height:1; font-size:2.9rem; letter-spacing:-.04em; color:var(--accent) }
+.layout-heading span em { font-family:var(--display); font-style:normal }
+.display-choices { display:flex; align-items:flex-end; gap:var(--gap); flex-wrap:wrap; padding-bottom:var(--gap); border-bottom:1px solid var(--line) }
+.display-choices label { flex:1 1 13rem }
+.preferences > nav { display:flex; flex-wrap:wrap; gap:.45rem; border-block:1px solid var(--line) }
+.preferences > nav a { gap:.5rem; text-decoration:none; font-weight:560; padding:.7rem .8rem }
+.preferences > nav a:is(:hover,:focus) { text-decoration:underline }
+.preferences > section { scroll-margin-top:1.25rem }
+.shell.preferences > section, .shell.learning > section.card, .shell.vocabulary > section.card, .shell .word-tools section.card {
+  border:0; border-bottom:1px solid var(--line); border-radius:0; box-shadow:none; padding:1rem 0 2rem; background:none;
+}
+.shell.preferences > section:target h2 { color:var(--accent) }
+.shell.preferences > nav a:hover { text-decoration:none; background:var(--sky) }
+.preferences .layout-heading span { font-weight:600 }
+.shell .word-tools { gap:2.3rem }
+.shell .word-tools section.card { border:0 }
+.shell .word-tools section.card + section { padding:1.5rem; background:var(--sky); border-radius:1.2rem }
+.shell.calibration > fieldset:first-of-type { background:var(--sky); border:none }
+.shell.calibration > fieldset + p { font-weight:540 }
+.shell.calibration > fieldset:not(:first-of-type) { padding:1.5rem 0; border:0; border-block:1px solid var(--line); border-radius:0; background:none }
+.history .history-review:has(.empty-history) { background:var(--sky); border:0; box-shadow:none }
+.history .history-review .empty-history p { color:var(--ink) }
+.history ul button.card { border-radius:.6rem; border:0; border-bottom:1px solid var(--line); box-shadow:none }
+.shell .board-editor { background:var(--sky); border:0 }
+.shell .board-editor .actions button:has(svg) { display:inline-flex; align-items:center; gap:.55rem }
+.shell .board-editor .actions button:not(.bg-primary) { border-color:rgb(var(--sv-outline)) }
+.shell .board-editor .actions .bg-primary { flex:1 1 55% }
+.shell .library .board-categories button:not([aria-pressed=true]) { border-color:transparent; background:var(--sky); color:var(--accent) }
+.shell .library .board-categories button:hover { border-color:var(--accent) }
+@media(min-width:82rem) {
+  :root:not(.scaled-text) .preferences > section { display:grid; align-items:start; grid-template-columns:24% 1fr; column-gap:3rem }
+  .preferences > section > :first-child { grid-column:1; grid-row:1 / span 2 }
+  .preferences > section > :not(:first-child) { grid-column:2 }
+  .preferences .layout-heading { align-items:start; flex-direction:column-reverse; gap:.7rem }
+  .preferences > section .columns { grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr)) }
+  .preferences > section .display-choices { align-items:center }
+  .preferences > section > button { justify-self:start }
+}
+.preferences > section:target { border-color:var(--accent) }
+.preferences > section h2 { font-size:1.62rem; letter-spacing:-.04em }
+.preferences > section p { color:var(--muted); max-width:72ch }
+.preferences > section :is(label,button) { min-width:0 }
+.preferences > section button { align-self:start }
+.preferences > section :is(.columns, fieldset) { gap:var(--gap) }
+.preferences > section .columns { grid-template-columns:repeat(auto-fit,minmax(min(100%,21rem),1fr)) }
+@media(max-width:45rem) {
+  .shell h1 { font-size:2.05rem }
+  .preferences > nav { font-size:.93rem; gap:0 }
+  .preferences > nav a { padding-inline:.42rem }
+  body:has(.workspace) .shell { padding-block:1.6rem 2.8rem }
+  .studio .compose .capture-actions button { flex-basis:10rem }
+  .shell > .actions:first-child button { padding-inline:.8rem }
+  .board .library section > .grid > div { grid-template-columns:minmax(0,1fr) minmax(0,max-content) }
+  .welcome-mast .strands { height:9rem; left:24%; width:110%; top:-5rem }
+  .welcome-mast { padding-top:3.1rem }
+  .shell .btn-big { padding-inline:.9rem }
+  .studio .playback-column .output { padding:1rem }
+}

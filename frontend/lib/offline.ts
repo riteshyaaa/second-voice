@@ -35,26 +35,75 @@ const documentTemplate = `<!doctype html>
 <link rel="icon" href="/voice-192.png">
 <link rel="manifest" href="/manifest.webmanifest"><title>Write · Second Voice</title>
 <style>
-*{box-sizing:border-box}body{margin:auto;max-width:46rem;padding:1rem;background:#08151c;color:#eafafa;font:1.1rem/1.55 system-ui;overflow-wrap:anywhere}
-a,summary{color:#99efe3;display:inline-block;padding:.65rem 0;min-height:48px;cursor:pointer}
-button,textarea{font:inherit;color:inherit;background:#15212a;border:2px solid #99efe3;border-radius:.7rem;padding:.65rem;min-height:48px;max-width:100%;overflow-wrap:anywhere}
-button{cursor:pointer}button:disabled{border-style:dashed;color:#c1ced1;cursor:default}
-.primary:enabled,[aria-pressed=true]{background:#99efe3;color:#003732;font-weight:bold}
-textarea{display:block;width:100%;margin:.5rem 0;font-size:1.3rem}
-.row{display:flex;gap:.6rem;flex-wrap:wrap}h1,h2,p{margin:.6rem 0}h1{font-size:1.6rem}h2{font-size:1.2rem}
-:focus-visible{outline:4px solid #ffce69;outline-offset:3px}
+*{box-sizing:border-box}
+:root{--ink:#0d2239;--paper:#fff;--panel:white;--blue:#0b4e9a;--onblue:white;--rule:#5f7589;--wash:#e3f1fc}
+:root.dark{--ink:#fff;--paper:#0e132a;--panel:#19203e;--blue:#88d2ff;--onblue:#0c1439;--rule:#a1accf;--wash:#232f56}
+body{margin:auto;max-width:73rem;padding:clamp(.95rem,3vw,2.25rem);background:var(--paper);color:var(--ink);font:1.06rem/1.55 system-ui;overflow-wrap:anywhere}
+a,summary{color:var(--blue);display:inline-block;padding:.7rem 0;min-height:48px;cursor:pointer;font-weight:600}
+button,textarea{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--rule);border-radius:.7rem;padding:.72rem 1rem;min-height:48px;max-width:100%;overflow-wrap:anywhere}
+button{cursor:pointer;font-weight:600}
+button:disabled{border-style:dashed;background:var(--wash);cursor:default}
+.primary:enabled,[aria-pressed=true]{background:var(--blue);color:var(--onblue);border-color:var(--blue)}
+#editor [aria-pressed=true]::before{content:"✓ " / ""}
+textarea:focus{border-color:var(--blue)}textarea{display:block;width:100%;margin:.6rem 0 1rem;font-size:1.35rem}
+.row{display:flex;gap:.65rem;flex-wrap:wrap;margin-block:.8rem}
+h1,h2,p{margin:.7rem 0}h1{font-size:2rem;letter-spacing:-.05em;line-height:1.25}h2{font-size:1.25rem;margin-top:1.5rem}
+#status{background:var(--wash);padding:.8rem 1rem;border-radius:.75rem}
+#editor label svg{vertical-align:middle;margin-right:.6rem;color:var(--blue)}#editor label{display:block;font-weight:650;font-size:1.25rem;letter-spacing:-.035em}
+#editor:not([hidden]){margin-block:1.75rem;display:grid;gap:1.6rem;align-items:start}
+#editor>div{min-width:0}
+.desk{background:var(--wash);padding:clamp(1.1rem,2.5vw,2rem);border:1px solid transparent;border-radius:1.35rem}
+#draft{resize:vertical;min-height:9rem;line-height:1.6}
+.desk .row{margin-bottom:0}
+.desk button{flex:1 1 auto;border-radius:.8rem}
+#board button{border-radius:.7rem}
+#board h2{margin-top:.3rem}
+#editor>div>h2{margin-top:0;font-size:1.55rem}
+#editor .desk label{font-size:1.5rem}
+.contrast .desk{border-color:var(--rule)}
+#board{padding-top:.2rem}
+#board button{min-width:min(6rem,100%)}
+#editor h2:first-child{margin:0;font-size:1.6rem;letter-spacing:-.035em}
+#status{border-radius:0 .7rem .7rem 0}
+#display:not([hidden]){padding:1.2rem 0}
+#display p{padding:2rem 1rem;font-size:clamp(2rem,5vw,5rem);line-height:1.25;font-weight:600;letter-spacing:-.025em}
+body>a{position:absolute;top:-20rem;background:var(--panel)}
+body>a:focus{top:0;left:.5rem}
+h1{display:flex;align-items:center;gap:.55rem;flex-wrap:wrap;letter-spacing:-.045em;font-size:clamp(1.35rem,3.6vw,2.35rem);margin:0 0 1.35rem}
+h1 svg{color:var(--blue);width:1.65em;height:1.5em}
+h1 i{font-style:normal;font-weight:inherit}
+h1 span+span{color:var(--blue);margin-left:auto;font-weight:610}
+@media(min-width:54rem){
+:root:not(.zoom) #editor:not([hidden]){grid-template-columns:minmax(0,1.04fr) minmax(0,1fr);gap:3rem}
+:root:not(.zoom) #draft{min-height:13rem}
+:root:not(.zoom) .desk{position:sticky;top:1.5rem}
+}
+@media(max-width:31rem){.desk{padding:1rem}#editor:not([hidden]){margin-top:1.2rem}}
+
+:focus-visible{outline:3px solid var(--blue);outline-offset:4px}
 #message{white-space:pre-wrap;font-size:2rem;line-height:1.55}
-.contrast body,.contrast button,.contrast textarea{background:black;color:white;border-color:white}
-.contrast a,.contrast summary{color:yellow}.large button,.large summary,.large a{min-height:64px}
-.roomy .row{gap:1rem}details{margin-top:1rem;border-top:1px solid #91bcb8}
+:root.contrast{--paper:black;--panel:black;--rule:white;--ink:white;--blue:yellow;--onblue:black;--wash:#161616}
+.large button,.large summary,.large a{min-height:64px}
+.roomy .row{gap:1rem}details{margin-top:.65rem;border-top:1px solid var(--rule)}
+summary{display:list-item}
+button:enabled:hover{border-color:var(--blue);text-decoration:underline}
+@media(prefers-reduced-motion:no-preference){
+@keyframes reveal{from{opacity:.6;transform:translateY(5px)}to{opacity:1;transform:none}}
+#display:not([hidden]),details[open] .row{animation:reveal .22s ease-out}
+@keyframes ink{from{stroke-dasharray:55;stroke-dashoffset:55}to{stroke-dasharray:55;stroke-dashoffset:0}}
+.desk:focus-within svg path{animation:ink .5s ease-out}
+@keyframes mark{50%{transform:scaleY(.45)}}
+h1 svg path:last-child{transform-origin:center;animation:mark .6s ease-out}
+button:enabled:active{transform:scale(.975)}
+button{transition:transform .14s,background .2s ease,border-color .2s ease}}
 </style></head><body><a href="#draft">Skip to writing</a>
-<main><h1>Second Voice · Write</h1>
+<main><h1><svg viewBox="-3 0 48 40" aria-hidden="true"><path transform="translate(4 0) skewX(-10)" d="M2 16.5v7M7.4 11v18M12.8 5v30M18.2 9.5v21M23.6 14v12M29 8.5v23M34.4 4v32M39.8 11.5v17" stroke="currentColor" stroke-width="3.85" stroke-linecap="round"/></svg><span>Second <i>Voice</i></span><span>Write offline</span></h1>
 <p role="status" id="status">Writing available. Checking connection…</p>
 <p>Your words stay on this screen. No saving, sending or speech. Clear before sharing this device.</p>
-<section id="editor"><label for="draft">Your message</label>
+<section id="editor"><div class="desk"><label for="draft"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round"><path d="M4 15 17 2l5 5L9 20l-6 1Z M14 5l5 5"/><path d="M13 21h9"/></svg>Your message</label>
 <textarea rows="3" maxlength="4000" id="draft" autocomplete="off" autocorrect="off" spellcheck="false" dir="auto"></textarea>
-<div class="row"><button id="show" class="primary" disabled>Show message</button><button id="clear">Clear / Cancel</button></div>
-<h2>Quick phrases</h2><p>Choose on an empty page, then review. Help displays words only. It does not call anyone.</p>
+<div class="row"><button id="show" class="primary" disabled>Show message</button><button id="clear">Clear / Cancel</button></div></div>
+<div><h2>Quick phrases</h2><p>Choose a phrase when the message is empty. “Help” only displays the word. It can’t call anyone.</p>
 <div class="row" role="group" aria-label="Phrase language">
 <button id="en" aria-pressed="true">English</button><button id="hi" lang="hi" aria-pressed="false">हिन्दी</button></div>
 <div id="board">${publicGroups.map(([title, pairs], i) => {
@@ -64,7 +113,7 @@ textarea{display:block;width:100%;margin:.5rem 0;font-size:1.3rem}
     '<button lang="en">' + english + '</button><button lang="hi" hidden>' + hindi + '</button>').join("") + '</div>';
   return i ? '<details><summary>' + heading + '</summary>' + buttons + '</details>'
     : '<h2>' + heading + '</h2>' + buttons;
-}).join("")}</div></section>
+}).join("")}</div></div></section>
 <section hidden id="display"><p id="message" tabindex="-1" dir="auto"></p><button id="edit">Edit message</button> <button id="dismiss">Stop showing and clear</button></section>
 <details><summary>Display settings</summary><div class="row">
 <button id="zoom" aria-pressed="false">Double text</button>
@@ -115,6 +164,11 @@ const root = document.documentElement;
 function read(key){
   try{return localStorage.getItem("sv_display_"+key)}catch{return null}
 }
+const theme = read("theme");
+const dark = matchMedia("(prefers-color-scheme: dark)");
+function applyTheme(){root.classList.toggle("dark",theme==="dark" || (theme==="system" && dark.matches))}
+applyTheme();
+dark.addEventListener("change",applyTheme);
 root.classList.toggle("roomy",read("spacing")==="roomy");
 for(const id of ["zoom","contrast","large"]){
   function apply(value){

@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 export type Preferences = Record<string, string | number | boolean>;
 export function applyDisplay(p: Preferences) {
   const root = document.documentElement;
+  root.classList.toggle("scaled-text", Number(p.font_scale) > 1);
   root.style.setProperty("--font-scale", String(Math.min(2, Math.max(1, Number(p.font_scale) || 1))));
   root.classList.toggle("high-contrast", p.high_contrast === true);
   root.classList.toggle("reduced-motion", p.reduced_motion === true);
@@ -15,7 +16,7 @@ const choices = {
   large: ["false", "true"],
 };
 type LayoutKey = keyof typeof choices;
-const defaults = { theme: "system", spacing: "normal", simple: "false", large: "false" };
+const defaults = { theme: "light", spacing: "normal", simple: "false", large: "false" };
 
 export function useLayoutChoices() {
   const [layout, setLayout] = useState(defaults);

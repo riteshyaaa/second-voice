@@ -1,77 +1,28 @@
-export const COLORS = {
-  primary: "#99efe3",
-  onPrimary: "#003732",
-  primaryContainer: "#7dd3c7",
-  onPrimaryContainer: "#005b53",
-  primaryFixed: "#9cf2e6",
-  primaryFixedDim: "#80d6ca",
-  secondary: "#a0d0c6",
-  secondaryContainer: "#215149",
-  tertiary: "#d0e2f0",
-  tertiaryContainer: "#b4c6d3",
-  surface: "#08151c",
-  surfaceDim: "#08151c",
-  surfaceBright: "#2f3b43",
-  surfaceLowest: "#040f17",
-  surfaceLow: "#111d25",
-  surfaceContainer: "#152129",
-  surfaceHigh: "#202b34",
-  surfaceHighest: "#2a363f",
-  error: "#ffb4ab",
-  errorContainer: "#93000a",
-} as const;
-
-export const FONTS = {
-  headline: "Manrope",
-  body: "Inter",
-  symbols: "Material Symbols Outlined",
-} as const;
-
-export const RADIUS = {
-  DEFAULT: "0.25rem",
-  lg: "0.5rem",
-  xl: "0.75rem",
-  full: "9999px",
-} as const;
-
-export const SPACING = {
-  xs: "0.25rem",
-  sm: "0.5rem",
-  md: "1rem",
-  lg: "1.5rem",
-  xl: "2.5rem",
-  margin: "2rem",
-  gutter: "1.5rem",
-  gutterSm: "1rem",
-} as const;
-
+// Public examples mirror the fixed speech endpoint. Layout and color tokens live in globals.css.
 export const LANG_DATA = {
-  hinglish: {
-    badge: "Code-Switched Hindi-English",
-    confidence: "Illustrative text",
-    raw: '"Mujhe... wa-ter... cha-hi-ye... bohot jaldi"',
-    clean: '"मुझे पानी चाहिए, कृपया थोड़ा जल्दी दीजिए।"',
-    translation: '"I need some water, please bring it quickly."',
-    alternates: ["Urgent Hydration", "Polite Request", "Direct Command"],
-    btnText: "Synthesize in Hinglish Voice",
+  english: {
+    label: "English",
+    raw: "Pl-ease... call... doc-tor... now",
+    clean: "Please contact the attending physician immediately.",
+    translation: "",
   },
   hindi: {
-    badge: "शुद्ध हिंदी (Standard Hindi)",
-    confidence: "Illustrative text",
-    raw: '"ह-म-को... चाई... दी-जी-ए... ग-रम"',
-    clean: '"कृपया मुझे एक कप गर्म चाय दीजिए।"',
-    translation: '"Please give me a cup of hot tea."',
-    alternates: ["चाय का अनुरोध", "नाश्ते का समय", "गर्म पेय"],
-    btnText: "हिंदी वाणी में बोलें",
+    label: "Hindi",
+    raw: "ह-म-को... चाई... दी-जी-ए... ग-रम",
+    clean: "कृपया मुझे एक कप गर्म चाय दीजिए।",
+    translation: "Please give me a cup of hot tea.",
   },
-  english: {
-    badge: "Standard Indian English",
-    confidence: "Illustrative text",
-    raw: '"Pl-ease... call... doc-tor... now"',
-    clean: '"Please contact the attending physician immediately."',
-    translation: '"Direct high-priority clinical assistance notice."',
-    alternates: ["Clinical Notice", "Doctor Call", "Urgent Care"],
-    btnText: "Synthesize in English Voice",
+  hinglish: {
+    label: "Hinglish",
+    raw: "Mujhe... wa-ter... cha-hi-ye... bohot jaldi",
+    clean: "मुझे पानी चाहिए, कृपया थोड़ा जल्दी दीजिए।",
+    translation: "I need some water, please bring it quickly.",
+  },
+  hero: {
+    label: "Bilingual",
+    raw: "Mujhe wa-ter chai-ye",
+    clean: "मुझे पानी चाहिए. I would like some water, please.",
+    translation: "",
   },
 } as const;
 

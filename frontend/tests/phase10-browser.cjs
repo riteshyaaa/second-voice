@@ -64,6 +64,101 @@ async function main() {
   }
   let headers;
   try {
+    // Inspect public navigation and examples before signing in. No speech output.
+    const guest = await browser.newPage({ baseURL: front, viewport: { width: 360, height: 800 }, hasTouch: true });
+    guest.setDefaultTimeout(8000);
+    await guest.emulateMedia({ reducedMotion: "reduce" });
+    await guest.goto("/");
+    await guest.waitForFunction(() => document.documentElement.dataset.theme !== undefined);
+    assert.equal(await guest.locator(".sound-field canvas").isVisible(), false);
+    const shortcuts = guest.getByRole("navigation", { name: "Communication tools" });
+    for (const [href, part, animation] of [
+      ["/communicate", "path", "sv-waveform"],
+      ["/write", "[data-caret]", "sv-caret"],
+      ["/board", "path", "sv-grid"],
+    ]) {
+      const link = shortcuts.locator(`a[href="${href}"]`);
+      const mark = link.locator("[data-mark]").locator(part).first();
+      const motion = () => mark.evaluate(el => getComputedStyle(el).animationName);
+      await link.hover();
+      assert.equal(await motion(), "none");
+      await guest.emulateMedia({ reducedMotion: "no-preference" });
+      await link.hover();
+      assert.equal(await motion(), animation);
+      await guest.emulateMedia({ reducedMotion: "reduce" });
+      assert.equal(await motion(), "none");
+    }
+    const walk = guest.locator("#how-it-works");
+    for (const [step, sample] of [["Review the wording", "Example edit"], ["Choose how to share", "shown on screen"], ["Start with your words", "Example transcript"]]) {
+      await walk.getByRole("button", { name: new RegExp(step) }).tap();
+      assert.ok((await walk.locator("#illustration").innerText()).includes(sample));
+    }
+    await guest.evaluate(() => document.fonts.ready);
+    for (const width of [320, 390, 1024, 1440]) {
+      await guest.setViewportSize({ width, height: 800 });
+      const height = () => walk.evaluate(el => el.offsetHeight);
+      const initial = await height();
+      await walk.getByRole("button", { name: "Review words" }).press("Enter");
+      await guest.waitForFunction(() => document.activeElement?.getAttribute("aria-pressed") === "true");
+      await walk.getByRole("button", { name: /^coffee$/i }).tap();
+      assert.equal(await height(), initial, "Editing moved the page at " + width);
+      await walk.getByRole("button", { name: "Show message" }).tap();
+      assert.match(await walk.locator("#illustration").innerText(), /Could I have some coffee/i);
+      assert.equal(await height(), initial, "Display moved the page at " + width);
+      await walk.getByRole("button", { name: "Start again" }).tap();
+      assert.match(await walk.locator("#illustration").innerText(), /some water/);
+    }
+    // A quick second click during the entrance animation must keep the example in view.
+    await walk.locator("#illustration").evaluate(el => el.scrollIntoView({ block: "center", behavior: "instant" }));
+    await guest.emulateMedia({ reducedMotion: "no-preference" });
+    const top = await guest.evaluate(() => scrollY);
+    for (const name of ["Review words", "Coffee", "Show message", "Start again"]) {
+      await walk.getByRole("button", { name, exact: true }).click();
+      assert.equal(await guest.evaluate(() => scrollY), top, "Unexpected scroll at " + name);
+    }
+    await guest.emulateMedia({ reducedMotion: "reduce" });
+    await guest.setViewportSize({ width: 360, height: 800 });
+    const menu = guest.getByRole("button", { name: "Menu" });
+    await menu.tap();
+    await guest.keyboard.press("Escape");
+    assert.equal(await menu.getAttribute("aria-expanded"), "false");
+    assert.ok(await menu.evaluate(el => document.activeElement === el));
+    await menu.tap();
+    await guest.locator("header").getByRole("link", { name: "Demo", exact: true }).tap();
+    await guest.waitForURL(/#interactive-demo$/);
+    const play = guest.getByRole("button", { name: "Play example" });
+    const confirm = guest.getByLabel("Confirm this example");
+    for (const [label, key] of [["English","english"], ["Hindi","hindi"], ["Hinglish","hinglish"], ["Bilingual","hero"]]) {
+      await guest.getByRole("button", { name: label, exact: true }).tap();
+      assert.ok(await play.isDisabled());
+      assert.ok(!await confirm.isChecked());
+      const response = await guest.request.get(api + "/speech/examples/" + key);
+      assert.equal(await guest.locator("#sample-wording").innerText(), (await response.json()).confirmed_text);
+      await confirm.check();
+      assert.ok(await play.isEnabled());
+    }
+    await guest.locator("main summary").first().press("Enter");
+    for (const width of [320, 360, 390, 768, 1024, 1440, 1920]) {
+      await guest.setViewportSize({ width, height: 800 });
+      assert.ok(await guest.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Overview " + width);
+    }
+    const publicHeader = guest.locator("header");
+    await publicHeader.getByRole("link", { name: "How it works" }).click();
+    await guest.waitForFunction(() =>
+      document.querySelector("header a[aria-current=location]")?.hash === "#how-it-works");
+    await publicHeader.getByRole("link", { name: "Log in" }).click();
+    const secret = guest.getByLabel("Password", { exact: true });
+    await secret.fill("example");
+    await guest.getByRole("button", { name: "Show characters" }).click();
+    assert.equal(await secret.getAttribute("type"), "text");
+    await guest.getByRole("button", { name: "Hide characters" }).click();
+    assert.equal(await secret.getAttribute("type"), "password");
+    for (const width of [320, 390, 995, 1024, 1110, 1440]) {
+      await guest.setViewportSize({ width, height: 800 });
+      assert.ok(await guest.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Login " + width);
+    }
+    await guest.close();
+
     const account = await page.request.post(api + "/auth/register", {
       data: { email: randomUUID() + "@example.com", password: randomUUID() },
     });
@@ -88,7 +183,7 @@ async function main() {
       }
     }, marker);
     await page.goto(route);
-    await type.waitFor();
+    await type.waitFor({state:"attached"});
     console.log(
       "Chrome",
       browser.version(),
@@ -110,6 +205,8 @@ async function main() {
     assert.ok(await page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle === "solid"));
     await sizes("workspace");
     await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.getByText("Type your sentence", {exact:true}).click();
+    await page.getByRole("button", {name:"Language and recording settings", exact:true}).click();
     await page.getByText("Writing and speech preferences").click();
     await page.getByText("Recording options and permissions").click();
     await sizes("expanded default");
@@ -227,7 +324,7 @@ async function main() {
     // Install the mock before the document creates any sockets. Keep the
     // real pause/cancel path above separate from synthetic recognition.
     await page.goto(route);
-    await type.waitFor();
+    await type.waitFor({state:"attached"});
     await button("Start live recording").click();
     try {
       await page.getByText("May change", { exact: true }).waitFor();
@@ -269,13 +366,13 @@ async function main() {
       assert.ok(saved.ok());
     }
     await page.goto(route);
-    await type.waitFor();
+    await type.waitFor({state:"attached"});
     await page.waitForFunction(() => document.documentElement.classList.contains("reduced-motion"));
     assert.equal(await button("Simple mode").getAttribute("aria-pressed"), "true");
     assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize), "32px");
     await sizes("200% simple");
     await audit("high contrast");
-    await page.getByText(/Language and recording settings/).click();
+    await page.getByRole("button", {name:"Language and recording settings", exact:true}).click();
     await page.getByText("Writing and speech preferences").click();
     await page.getByText("Recording options and permissions").click();
     await page.getByText("Voice and speed").click();

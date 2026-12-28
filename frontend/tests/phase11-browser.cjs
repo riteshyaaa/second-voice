@@ -82,9 +82,11 @@ async function main() {
         icon.sizes,
       );
     }
-    assert.equal(manifest.start_url, "/write");
+    assert.equal(manifest.start_url, "/");
     assert.equal(manifest.display, "standalone");
     assert(manifest.icons.some((i) => i.purpose === "maskable"));
+    await page.goto("/");
+    await page.getByRole("heading", {name: /Your words.*Your pace/}).waitFor();
     const start = Date.now();
     await page.goto("/write");
     console.log(
@@ -173,6 +175,10 @@ async function main() {
     await switchTestServer("disconnect", "down");
     await context.setOffline(true);
     await status("Browser offline");
+    await page.goto("/");
+    await page.getByRole("heading", {name: "Second Voice is offline"}).waitFor();
+    await page.getByRole("link", {name: "Open offline writing"}).waitFor();
+    assert.equal(new URL(page.url()).pathname, "/");
     const warm = Date.now();
     await page.goto("/board");
     await page.locator("#draft").waitFor();

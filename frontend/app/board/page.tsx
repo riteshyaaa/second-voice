@@ -1,9 +1,19 @@
 "use client";
+import { phrases } from "@/components/PhraseSymbols";
+import { Icon } from "@/components/Brand";
 import RequireAuth from "@/components/RequireAuth";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { playSpeech, usePlayback, stopSpeech } from "@/lib/playback";
 import { api } from "@/lib/api";
 import { CARD_CATEGORIES, groupCards, tapToSpeak, type Card } from "@/lib/cards";
+
+function PhraseSymbol({ emoji }: { emoji: string }) {
+  if (!emoji) return null;
+  if (!Object.prototype.hasOwnProperty.call(phrases, emoji)) return <span aria-hidden>{emoji}</span>;
+  return <svg className="phrase-symbol" aria-hidden="true" viewBox="0 0 256 256" width="34" height="34" fill="currentColor">
+    {phrases[emoji as keyof typeof phrases]}
+  </svg>;
+}
 
 export default function Board() {
   return <RequireAuth><OwnerBoard /></RequireAuth>;
@@ -101,75 +111,79 @@ function OwnerBoard() {
 
   return (
 
-    <div className="w-full px-margin py-space-xl max-w-7xl mx-auto flex flex-col gap-space-lg">
+    <div className="shell stack board">
       <div>
-        <h1 className="font-headline-lg text-headline-lg text-on-surface">Communication board</h1>
-        <p className="font-body-sm text-body-sm text-on-surface-variant">Choose a private account card or type below. Only confirmed card speech saves a message to account history.</p>
-        <a className="inline-block underline py-3" href="/write">Public English and Hindi board · offline writing (leaves this page)</a>
+        <h1 className="tool-heading mb-3">Communication <em>board</em></h1>
+        <p className="text-on-surface-variant">Pick a card or type your own message. Only phrases you confirm for speech are saved in your history.</p>
+        <a className="inline-block underline py-3" href="/write">Open the offline English and Hindi board (leaves this page)</a>
       </div>
 
-      <div className="bg-surface-container-high rounded-xl p-space-md">
-        <label>Review message
-          <textarea ref={editor} dir="auto" autoComplete="off" spellCheck={false} rows={3} maxLength={4000}
-            className="block w-full rounded-xl p-3 my-2" value={draft}
-            onChange={event => { stopSpeech(); setDraft(event.target.value); }} />
-        </label>
-        {selected && <p>Card language · {selected.language}. Edits are for display only. The saved card stays unchanged.</p>}
-        <div className="actions">
-          <button disabled={!draft.trim()} className="bg-primary text-on-primary rounded-xl p-3"
-            onClick={() => { stopSpeech(); display.current?.showModal(); }}>Show message</button>
-          {selected && <button disabled={playback.busy || selected.phrase !== draft}
-            onClick={() => void playSpeech(signal => tapToSpeak(selected, signal), playback.report)}>Confirm and speak card</button>}
-          <button onClick={stopSpeech} aria-label="Stop speech">Stop</button>
-          <button onClick={cancel}>Cancel and clear</button>
-        </div>
-        <p role="status">{playback.status}</p>
-        <dialog ref={display} style={{width:"100vw", maxWidth:"100vw", height:"100dvh", maxHeight:"100dvh"}} className="p-5 bg-surface text-on-surface" aria-label="Presented message">
+      <div className="board-layout">
+        <div className="board-editor panel">
+          <label><span className="write-label"><Icon name="pen"/>Review message</span>
+            <textarea ref={editor} dir="auto" autoComplete="off" spellCheck={false} rows={3} maxLength={4000}
+              className="block w-full rounded-xl p-3 my-2" value={draft}
+              onChange={event => { stopSpeech(); setDraft(event.target.value); }} />
+          </label>
+          {selected && <p>Card language · {selected.language}. Edits are for display only. The saved card stays unchanged.</p>}
           <div className="actions">
-            <button onClick={() => display.current?.close()}>Edit message</button>
-            <button onClick={cancel}>Stop showing and clear</button>
+            <button disabled={!draft.trim()} className="bg-primary text-on-primary rounded-xl p-3"
+              onClick={() => { stopSpeech(); display.current?.showModal(); }}><Icon name="screen"/>Show message</button>
+            {selected && <button disabled={playback.busy || selected.phrase !== draft}
+              onClick={() => void playSpeech(signal => tapToSpeak(selected, signal), playback.report)}>Confirm and speak card</button>}
+            <button onClick={stopSpeech} aria-label="Stop speech"><Icon name="stop"/>Stop</button>
+            <button onClick={cancel}>Cancel and clear</button>
           </div>
-          <p dir="auto" className="whitespace-pre-wrap [overflow-wrap:anywhere] text-4xl mt-6">{draft}</p>
-        </dialog>
-      </div>
-      <label>Search account cards
-        <input type="search" className="block w-full rounded-xl p-3" value={search} onChange={e => setSearch(e.target.value)} />
-      </label>
-      {!groups.length && <p role="status">No cards to show.</p>}
+          <p role="status">{playback.status}</p>
+          <dialog ref={display} style={{width:"100vw", maxWidth:"100vw", height:"100dvh", maxHeight:"100dvh"}} className="p-5 bg-surface text-on-surface" aria-label="Presented message">
+            <div className="actions">
+              <button onClick={() => display.current?.close()}>Edit message</button>
+              <button onClick={cancel}>Stop showing and clear</button>
+            </div>
+            <p dir="auto" className="whitespace-pre-wrap [overflow-wrap:anywhere] text-4xl mt-6">{draft}</p>
+          </dialog>
+        </div>
+        <div className="stack library">
+        <label>Search account cards
+          <input type="search" className="block w-full rounded-xl p-3" value={search} onChange={e => setSearch(e.target.value)} />
+        </label>
+        {!groups.length && <p role="status">No cards to show.</p>}
 
-      {playback.busy && <button className="sticky top-2 bg-surface z-10" onClick={stopSpeech}>Stop playback</button>}
-      {error && <div role="alert" className="actions"><p className="text-error">{error}</p><button onClick={load}>Reload board</button></div>}
+        {playback.busy && <button className="sticky top-2 bg-surface z-10" onClick={stopSpeech}>Stop playback</button>}
+        {error && <div role="alert" className="actions"><p className="text-error">{error}</p><button onClick={load}>Reload board</button></div>}
 
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by category">
-        <button aria-pressed={!filter} onClick={() => setFilter("")} className={`min-h-[48px] px-4 rounded-full font-semibold ${!filter ? "bg-primary text-on-primary" : "bg-surface-container"}`}>All</button>
-        {CARD_CATEGORIES.map((c) => (
-          <button key={c} aria-pressed={filter === c} onClick={() => setFilter(filter === c ? "" : c)} className={`min-h-[48px] px-4 rounded-full font-semibold ${filter === c ? "bg-primary text-on-primary" : "bg-surface-container"}`}>{c}</button>
-        ))}
-      </div>
+        <div className="board-categories flex flex-wrap gap-2" role="group" aria-label="Filter by category">
+          <button aria-pressed={!filter} onClick={() => setFilter("")} className={`min-h-[48px] px-4 rounded-full font-semibold ${!filter ? "bg-primary text-on-primary" : "bg-surface-container"}`}>All</button>
+          {CARD_CATEGORIES.map((c) => (
+            <button key={c} aria-pressed={filter === c} onClick={() => setFilter(filter === c ? "" : c)} className={`min-h-[48px] px-4 rounded-full font-semibold ${filter === c ? "bg-primary text-on-primary" : "bg-surface-container"}`}>{c}</button>
+          ))}
+        </div>
 
-      <button aria-pressed={manage} onClick={() => setManage(!manage)}>Manage cards</button>
-      {groups.map((g) => (
-        <section key={g.key} aria-label={g.title}>
-          <h2 className="font-headline-sm text-headline-sm text-on-surface mb-2">{g.title}</h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-space-sm">
-            {g.cards.map((c) => (
-              <div key={c.id} className={`min-w-0 [overflow-wrap:anywhere] text-left min-h-[9rem] p-space-md rounded-xl flex flex-col gap-1 ${c.category === "emergency" ? "bg-error-container text-on-error-container" : "bg-surface-container"}`}>
-                <button onClick={event => choose(c, event.currentTarget)} className="text-left flex flex-col gap-1 flex-1" aria-label={`Review: ${c.phrase} (${c.label})`} lang={c.language === "hi" ? "hi" : undefined}>
-                  <span className="text-[24px]" aria-hidden>{c.emoji || ""}</span>
-                  <span className="font-headline-sm text-headline-sm font-semibold">{c.label}</span>
-                  {c.label !== c.phrase && <span className="block break-words">{c.phrase}</span>}
-                  {c.label_native && <span className="font-body-sm text-body-sm">{c.label_native}</span>}
-                </button>
-                <div className="flex flex-wrap gap-2 mt-1">
-                  <button onClick={() => toggleFav(c)} aria-pressed={c.favorite} aria-label={c.favorite ? `Remove ${c.label} from favorites` : `Add ${c.label} to favorites`} className="min-h-[44px] min-w-[44px] rounded-lg font-semibold">{c.favorite ? "★" : "☆"}</button>
-                  {manage && <button onClick={() => { if (confirm("Delete this card?")) remove(c.id); }} aria-label={`Delete ${c.label}`} className="min-h-[44px] min-w-[44px] rounded-lg opacity-70">Delete</button>}
+        <button className="self-start" aria-pressed={manage} onClick={() => setManage(!manage)}>Manage cards</button>
+        {groups.map((g) => (
+          <section key={g.key} aria-label={g.title}>
+            <h2 className="font-headline-sm text-headline-sm text-on-surface mb-2">{g.title}</h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-space-sm">
+              {g.cards.map((c) => (
+                <div key={c.id} data-selected={selected?.id === c.id} className={`min-w-0 [overflow-wrap:anywhere] text-left min-h-[9rem] p-space-md rounded-xl flex flex-col gap-1 ${c.category === "emergency" ? "bg-error-container text-on-error-container" : "bg-surface-container"}`}>
+                  <button onClick={event => choose(c, event.currentTarget)} className="text-left flex flex-col gap-1 flex-1" aria-label={`Review: ${c.phrase} (${c.label})`} lang={c.language === "hi" ? "hi" : undefined}>
+                    <PhraseSymbol emoji={c.emoji}/>
+                    <span className="font-headline-sm text-headline-sm font-semibold">{c.label}</span>
+                    {c.label !== c.phrase && <span className="block break-words">{c.phrase}</span>}
+                    {c.label_native && <span className="font-body-sm text-body-sm">{c.label_native}</span>}
+                  </button>
+                  <div className="flex flex-wrap gap-2 mt-1">
+                    <button onClick={() => toggleFav(c)} aria-pressed={c.favorite} aria-label={c.favorite ? `Remove ${c.label} from favorites` : `Add ${c.label} to favorites`} className="min-h-[44px] min-w-[44px] rounded-lg font-semibold"><Icon name="favorite"/></button>
+                    {manage && <button onClick={() => { if (confirm("Delete this card?")) remove(c.id); }} aria-label={`Delete ${c.label}`} className="min-h-[44px] min-w-[44px] rounded-lg opacity-70">Delete</button>}
+                  </div>
                 </div>
-              </div>
-            ))}
-          </div>
-        </section>
-      ))}
+              ))}
+            </div>
+          </section>
+        ))}
 
+        </div>
+      </div>
       <h2>Add a phrase</h2>
       <form className="bg-surface-container p-space-md rounded-xl flex flex-col lg:flex-row gap-2" onSubmit={add}>
         <label className="flex-1">Card label<input required maxLength={200} aria-label="Card label" className="w-full rounded-lg px-4 py-3 min-h-[52px]" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="For example, water" /></label>

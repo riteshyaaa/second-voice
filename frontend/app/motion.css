@@ -1,0 +1,65 @@
+/* Short, interruptible gestures. No animation is needed to read a state. */
+@keyframes sv-mark-entry { from { clip-path:inset(0 85% 0 0) } to { clip-path:inset(0) } }
+@keyframes sv-waveform { 24% { transform:scaleY(.35) } 62% { transform:scaleY(1.08) } }
+@keyframes sv-caret { 18%,58% { opacity:0 } 38%,82% { opacity:1 } }
+@keyframes sv-grid { 42% { transform:scale(.5) rotate(-22deg); opacity:.4 } }
+@keyframes sv-pen-stroke {
+  0%,100% { transform:translate(0,0) }
+  20% { transform:translate(-10px,-9px) }
+  40% { transform:translate(-4px,0) }
+  62% { transform:translate(9px,-12px) }
+  78% { transform:translate(15px,-3px) }
+}
+@keyframes sv-turn { from { transform:rotate(-54deg) } }
+@keyframes sv-ping { from { transform:scale(.88) } 60% { transform:scale(1.05) } }
+@keyframes sv-tone { 50% { opacity:.52 } }
+@keyframes sv-write { from { stroke-dashoffset:1 } to { stroke-dashoffset:0 } }
+@keyframes sv-orbit { to { transform:rotate(1turn) } }
+@keyframes sv-surface { from { opacity:.65; transform:translateY(7px) } }
+@keyframes sv-open { from { transform:scaleY(.25) } }
+@keyframes sv-bars { 50% { transform:scaleY(.28) } }
+@keyframes sv-etch { from { clip-path:inset(0 100% 0 0) } to { clip-path:inset(0) } }
+
+@media(prefers-reduced-motion:no-preference) {
+  html:not(.reduced-motion) {
+    --gesture:.46s cubic-bezier(.25,.75,.22,1);
+    --sweep:.7s cubic-bezier(.15,.7,.2,1);
+  }
+  [data-icon] path, .levels path { transform-origin:center; transform-box:fill-box }
+  :is(a,button,summary):is(:hover,:focus-visible,:active) [data-icon] path[opacity],
+  .account-field:focus-within [data-icon] path[opacity],
+  .library button:is(:hover,:focus-visible,:active) .phrase-symbol path[opacity] { animation:sv-tone var(--sweep) }
+  :is(a,button,summary):is(:hover,:focus-visible,:active) [data-icon="pen"] > g { animation:sv-pen-stroke .58s ease-in-out }
+  .rail a:is(:hover,:focus-visible) [data-icon="history"] { animation:sv-turn var(--sweep) }
+  [data-mark] path { transform-box:fill-box; transform-origin:center }
+  a:is(:hover,:focus-visible,:active) [data-mark="mic"] path { animation:sv-waveform .72s ease-in-out }
+  a:is(:hover,:focus-visible,:active) [data-caret] { animation:sv-caret 1.16s ease-in-out }
+  a:is(:hover,:focus-visible,:active) [data-mark="grid"] path { animation:sv-grid .55s ease-in-out }
+  :is(a,button):is(:hover,:focus-visible,:active) :is([data-icon="mic"],[data-icon="grid"],[data-icon="audio"]),
+  .empty-history svg { animation:sv-ping var(--gesture) }
+  .written-wave path { stroke-dasharray:1 }
+  html:not(.reduced-motion) section:has(> div > a[href="/write"]:is(:hover,:focus-visible)) .written-wave path { animation:sv-write 1.45s ease-out }
+  .learning :is(dl > div,.readings .card) { animation:sv-surface var(--gesture) backwards }
+  .learning :is(dl > div,.readings .card):nth-child(2) { animation-delay:.08s }
+  .learning :is(dl > div,.readings .card):nth-child(3) { animation-delay:.16s }
+  .board [aria-pressed=true] [data-icon=favorite] { animation:sv-ping var(--gesture) }
+  .speaker .contours { transition:transform var(--sweep) }
+  .speaker:hover .contours { transform:rotate(22deg) }
+  .speaker[data-playing="true"] .contours { animation:sv-orbit 12s linear infinite }
+  .speaker[data-playing="true"] .levels path { animation:sv-bars .65s ease-in-out infinite }
+  .shell :is(input,textarea,select):focus { box-shadow:0 0 0 4px var(--tint) }
+  .workspace .rail a[aria-current]::after { animation:sv-open var(--gesture) }
+  .studio-layout .output, .library section, .preferences section:target, .guide section, .word-tools section { animation:sv-surface var(--gesture) backwards }
+  .guide section:nth-child(even), .word-tools section:nth-child(2) { animation-delay:.08s }
+  @supports (animation-timeline:view()) {
+    html:not(.reduced-motion) [data-mark] {
+      animation:sv-mark-entry linear; animation-timeline:view(); animation-range:entry 0% entry 100%;
+    }
+    html:not(.reduced-motion) .written-wave path {
+      animation:sv-write linear; animation-timeline:view(); animation-range:entry 0% entry 95%;
+    }
+    html:not(.reduced-motion) .showcase :is(h2,.speaker) {
+      animation:sv-surface linear; animation-timeline:view(); animation-range:entry 0% entry 90%;
+    }
+  }
+}

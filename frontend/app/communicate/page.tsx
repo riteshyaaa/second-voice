@@ -1,42 +1,38 @@
-"use client";
-import RequireAuth from "@/components/RequireAuth";
-import Link from "next/link";
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
-import { api } from "@/lib/api";
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { API_URL } from "@/lib/api";
+import NewWorkshop from "./NewWorkshop";
 
-/** The workshop is the home screen: open the latest session, or start one. */
-export default function CommunicateHome() {
-  const [failed, setFailed] = useState(false);
-  const router = useRouter();
-  useEffect(() => {
-    (async () => {
-      try {
-        const sessions = (await api.sessions()) as { id: number }[];
-        if (sessions && sessions.length > 0) {
-          router.replace(`/communicate/${sessions[0].id}`);
-          return;
-        }
-      } catch {}
-      try {
-        const prefs = (await api.prefs()) as { preferred_language?: string };
-        const s = (await api.createSession(
-          `Session ${new Date().toLocaleString()}`,
-          (prefs as { preferred_language?: string }).preferred_language || "en",
-        )) as { id: number };
-        router.replace(`/communicate/${s.id}`);
-      } catch {
-        setFailed(true);
-      }
-    })();
-  }, [router]);
+/** Resume the latest workshop before sending any workshop entry UI. */
+export default async function CommunicateHome() {
+  const jar = await cookies();
+  const session = jar.get("__Host-sv")?.value ?? jar.get("sv_dev")?.value;
+  // With a separate API hostname, only the browser can send that host's cookie.
+  if (!session) return <NewWorkshop />;
+  if (!/^[\w-]{43}$/.test(session)) redirect("/login");
+
+  const response = await fetch(new URL("/api/v1/sessions", API_URL), {
+    headers: { Authorization: `Bearer ${session}` },
+    cache: "no-store",
+    redirect: "error",
+    signal: AbortSignal.timeout(5000),
+  }).catch(() => null);
+
+  if (response?.status === 401) redirect("/login?expired=1");
+  const sessions: unknown = response?.ok ? await response.json().catch(() => null) : null;
+
+  if (Array.isArray(sessions)) {
+    if (sessions.length === 0) return <NewWorkshop />;
+    const id = sessions[0]?.id;
+    if (Number.isSafeInteger(id) && id > 0) redirect(`/communicate/${id}`);
+  }
+
   return (
-    <RequireAuth>
-      {failed ? <div className="shell stack"><h1>Connection unavailable</h1>
-        <p role="alert">Could not open your messages. Check your connection or type here to show your words.</p>
-        <label>Show a written message<textarea className="message" rows={5}/></label>
-        <button onClick={() => location.reload()}>Retry</button><Link href="/board">Communication board</Link>
-      </div> : <p role="status">Opening communication…</p>}
-    </RequireAuth>
+    <div className="shell stack">
+      <h1>Could not open your workshop</h1>
+      <p role="alert">The server could not load your sessions. Try again in a moment.</p>
+      <a href="/communicate">Try again</a>
+      <a href="/write">Write offline</a>
+    </div>
   );
 }

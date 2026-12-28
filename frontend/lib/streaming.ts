@@ -26,7 +26,8 @@ export class LiveRecorder {
   onEvent: (event: StreamEvent) => void = () => {};
   onFailure: (message: string) => void = () => {};
 
-  async start(sessionId: number, language: string, pauseTolerance: number, allowExternal: boolean) {
+  async start(sessionId: number, language: string, pauseTolerance: number, allowExternal: boolean,
+              asrProvider?: string, enhanceAudio = false) {
     if (this.closed || this.ws) return;
     const ticket = await api.streamTicket(sessionId) as { ticket: string };
     if (this.closed || this.ws) return;
@@ -94,7 +95,8 @@ export class LiveRecorder {
       this.worklet.port.onmessage = ({ data }: MessageEvent<Float32Array>) => this.ingest(data);
       this.stream.getAudioTracks().forEach((track) => { track.onended = () => this.fail("Microphone disconnected. Restart live recording or use batch recording."); });
       this.send({ type: "start", format: "pcm_s16le", sample_rate: 16000, language,
-        pause_tolerance_s: pauseTolerance, allow_external_processing: allowExternal });
+        pause_tolerance_s: pauseTolerance, allow_external_processing: allowExternal,
+        asr_provider: asrProvider, enhance_audio: enhanceAudio });
       this.state = "RECORDING";
       this.heartbeat = setInterval(() => this.send({ type: "ping" }), 10000);
 

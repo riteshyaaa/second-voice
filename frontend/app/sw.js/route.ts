@@ -36,6 +36,13 @@ async function navigate(request) {
     if (response.status < 500) return response;
   } catch { /* Navigation failure. Never retry user operations. */ }
   finally { clearTimeout(timer); }
+  // The root is the main website. A failed load must not present writing
+  // under the homepage URL or make an installed app appear to start there.
+  if (new URL(request.url).pathname === "/") {
+    return new Response("<!doctype html><html lang='en'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Second Voice offline</title><main><h1>Second Voice is offline</h1><p>Reconnect to open the main website.</p><p><a href='/write'>Open offline writing</a></p></main></html>", {
+      status: 503, headers: {"Content-Type":"text/html; charset=utf-8", "Cache-Control":"no-store"}
+    });
+  }
   return documentResponse();
 }
 self.addEventListener("fetch", event => {

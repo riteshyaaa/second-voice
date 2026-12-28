@@ -15,8 +15,8 @@ export default function PersonalizationControls() {
     finally { setBusy(false); }
   }
   return <section className="card space-y-3" aria-label="Personalization preferences">
-    <h2 className="text-2xl">Your contextual profile</h2>
-    <p>Saved words and confirmed corrections can help suggest spellings. No acoustic model has been trained. You can communicate without personalization or calibration.</p>
+    <h2 className="text-2xl">How saved words are used</h2>
+    <p>Saved words and corrections can guide spelling suggestions. They do not train a speech model. You can communicate with personalization and calibration turned off.</p>
     {prefs && (Object.entries({
       use_personalization: "Use my saved contextual profile",
       learning_enabled: "Allow saving corrections I explicitly approve",

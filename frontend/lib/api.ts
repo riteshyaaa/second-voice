@@ -40,6 +40,12 @@ export function loggedIn(): boolean {
   return !!token();
 }
 
+export class ApiFailure extends Error {
+  constructor(public status: number, public code: string, message: string) {
+    super(message);
+  }
+}
+
 async function req(path: string, opts: RequestInit = {}) {
   const headers: Record<string, string> = { ...(opts.headers as Record<string, string>) };
   const t = token();
@@ -65,7 +71,8 @@ async function req(path: string, opts: RequestInit = {}) {
     if (res.ok) throw new Error("Unexpected response. Please retry.");
   }
   if (!res.ok) {
-    throw new Error(res.status === 401 ? "Please check your sign-in details and try again."
+    const code = (data as { error?: { code?: unknown } } | null)?.error?.code;
+    throw new ApiFailure(res.status, typeof code === "string" ? code : "", res.status === 401 ? "Please check your sign-in details and try again."
       : res.status === 403 ? "Permission unavailable. Check your settings before retrying."
       : res.status === 422 ? "Check the entered values and try again."
       : res.status === 429 ? "Too many requests. Please try again shortly."
@@ -79,7 +86,22 @@ async function req(path: string, opts: RequestInit = {}) {
   return data as never;
 }
 
+export type SpeechOption = {
+  id: string;
+  label: string;
+  model: string;
+  configured: boolean;
+  external: boolean;
+};
+export type SpeechOptionsList = {
+  asr: SpeechOption[];
+  reasoning: SpeechOption[];
+  default_asr: string;
+  default_reasoning?: string;
+};
+
 export const api = {
+  speechOptions: (signal?: AbortSignal) => req("/api/v1/speech/options", { signal }) as Promise<SpeechOptionsList>,
   logout: () => req("/api/v1/auth/logout", { method: "POST" }),
   register: (email: string, password: string, display_name = "") =>
     req("/api/v1/auth/register", { method: "POST", body: JSON.stringify({ email, password, display_name }) }),
@@ -98,34 +120,44 @@ export const api = {
     if (!response.ok || token() !== t) throw new Error("Unavailable");
     return response.blob();
   },
-  uploadAudio: async (sessionId: number, blob: Blob, storageConsent: boolean, pauseToleranceS = 2, signal?: AbortSignal) => {
+  uploadAudio: async (sessionId: number, blob: Blob, storageConsent: boolean, pauseToleranceS = 2, signal?: AbortSignal, retentionDays?: number) => {
     if (!storageConsent) throw new Error("Recording storage requires your permission.");
-    return req(`/api/v1/audio/sessions/${sessionId}/audio?pause_tolerance_s=${pauseToleranceS}`, {
+    return req(`/api/v1/audio/sessions/${sessionId}/audio?pause_tolerance_s=${pauseToleranceS}${retentionDays ? `&expected_retention_days=${retentionDays}` : ""}`, {
       method: "POST", signal, body: blob,
       headers: { "Content-Type": blob.type || "audio/wav", "X-Audio-Storage-Consent": "true" },
     }) as Promise<{audio_id:number; audio_quality?:{advice?:string[]}}>;
   },
-  transcribeFile: (sessionId: number, blob: Blob, languageHint = "auto", allowExternalProcessing = false, pauseToleranceS = 2, signal?: AbortSignal) => {
+  transcribeFile: (sessionId: number, blob: Blob, languageHint = "auto", allowExternalProcessing = false,
+                   pauseToleranceS = 2, signal?: AbortSignal, asrProvider?: string, enhanceAudio = false) => {
     const form = new FormData();
     form.append("file", blob, "recording.wav");
-    return req(`/api/v1/transcription/file?session_id=${sessionId}&language_hint=${encodeURIComponent(languageHint)}&allow_external_processing=${allowExternalProcessing}&pause_tolerance_s=${pauseToleranceS}`, {
+    const params = new URLSearchParams({
+      session_id: String(sessionId), language_hint: languageHint,
+      allow_external_processing: String(allowExternalProcessing), pause_tolerance_s: String(pauseToleranceS),
+      enhance_audio: String(enhanceAudio),
+    });
+    if (asrProvider) params.set("asr_provider", asrProvider);
+    return req(`/api/v1/transcription/file?${params}`, {
       method: "POST", signal, body: form,
     });
   },
-  transcribe: (audio_id: number, language_hint = "auto", allowExternalProcessing = false, signal?: AbortSignal) =>
+  transcribe: (audio_id: number, language_hint = "auto", allowExternalProcessing = false,
+               signal?: AbortSignal, asr_provider?: string, enhance_audio = false) =>
     req("/api/v1/transcription", { signal, method: "POST", body: JSON.stringify({ audio_id, language_hint,
-      allow_external_processing: allowExternalProcessing }) }),
+      allow_external_processing: allowExternalProcessing, asr_provider, enhance_audio }) }),
   transcribeManual: (audioId: number | null, manualTranscript: string, language = "en", sessionId?: number, signal?: AbortSignal) =>
     req(`/api/v1/transcription/manual?${audioId === null ? `session_id=${sessionId}` : `audio_id=${audioId}`}&language=${language}`, { method: "POST", signal, body: JSON.stringify({typed_text: manualTranscript}) }),
   revokeAudioStorage: (sessionId: number, audioId: number) =>
     req(`/api/v1/audio/sessions/${sessionId}/audio/${audioId}/storage`, { method: "DELETE" }),
-  reconstruct: (transcript_id: number, user_request = "", allowExternalProcessing = false, signal?: AbortSignal) =>
+  reconstruct: (transcript_id: number, user_request = "", allowExternalProcessing = false,
+                signal?: AbortSignal, reasoning_provider?: string) =>
     req("/api/v1/reconstruction", { method: "POST", body: JSON.stringify({ transcript_id, user_request,
-      allow_external_processing: allowExternalProcessing }), signal }),
+      allow_external_processing: allowExternalProcessing, local_only: !allowExternalProcessing,
+      reasoning_provider }), signal }),
   alternatives: (transcript_id: number) =>
     req("/api/v1/reconstruction/alternatives", { method: "POST", body: JSON.stringify({ transcript_id }) }),
   clarify: (suggestion_id: number) => req(`/api/v1/reconstruction/clarify/${suggestion_id}`, { method: "POST" }),
-  confirm: (payload: { suggestion_id?: number; transcript_id?: number; final_text: string; language: string; source?: string; save_as_learning?: boolean }) =>
+  confirm: (payload: { suggestion_id?: number; transcript_id?: number; final_text: string; language: string; source?: string; save_as_learning?: boolean; review_revision?: string }) =>
     req("/api/v1/confirmation", { method: "POST", body: JSON.stringify(payload) }),
   feedback: (payload: { suggestion_id?: number; transcript_id?: number; final_text: string; kind?: string; save?: boolean }) =>
     req("/api/v1/feedback", { method: "POST", body: JSON.stringify(payload) }),
@@ -135,7 +167,7 @@ export const api = {
       { method: "POST", body: JSON.stringify(body), signal }),
   authored: (final_text: string, language: string, signal: AbortSignal) =>
     req("/api/v1/speech/authored", { method: "POST", signal, body: JSON.stringify({ final_text, language, confirm: true }) }),
-  example: (key: string, signal: AbortSignal) => req("/api/v1/speech/examples/" + encodeURIComponent(key), {signal}),
+  example: (key: string, signal: AbortSignal) => req("/api/v1/speech/examples/" + encodeURIComponent(key), {signal}) as Promise<ConfirmedSpeechResponse>,
   voices: (language: string) => req(`/api/v1/speech/voices?language=${language}`),
   sessions: () => req("/api/v1/sessions"),
   sessionDetail: (id: number) => req(`/api/v1/sessions/${id}`),
@@ -173,8 +205,9 @@ export const api = {
   delCard: (id: number) => req(`/api/v1/cards/${id}`, { method: "DELETE" }),
   speakCard: (id: number, phrase: string, language: string, signal?: AbortSignal) =>
     req(`/api/v1/cards/${id}/speak`, { signal, method: "POST", body: JSON.stringify({phrase, language}) }),
+  messages: (before?: number) => req(`/api/v1/history/messages${before ? "?before=" + before : ""}`),
   questions: (suggestion_id: number) => req(`/api/v1/reconstruction/questions/${suggestion_id}`),
-  answerQuestion: (suggestion_id: number, payload: { question_id: string; kind: string; value?: string }) =>
+  answerQuestion: (suggestion_id: number, payload: { question_id: string; kind: string; value?: string; draft?: string; review_revision?: string }) =>
     req(`/api/v1/reconstruction/questions/${suggestion_id}/answer`, { method: "POST", body: JSON.stringify(payload) }),
   addVocabPhrase: (phrase: string, language = "en") =>
     req("/api/v1/vocabulary", { method: "POST", body: JSON.stringify({ term: phrase, language, category: "phrase" }) }),
@@ -189,6 +222,7 @@ export function speechLang(lang: string): string {
 export type SpeakResult = { ok: boolean; voiceMatched: boolean | null; lang: string };
 
 export type ConfirmedSpeechResponse = {
+  provider?: string;
   audio_url: string;
   fallback: boolean;
   confirmed_text: string;
@@ -234,6 +268,7 @@ export function pickBrowserVoice(voices: BrowserVoiceLike[], tag: string): Brows
 }
 
 export type SpeechOptions = {
+  prefer_browser?: boolean;
   provider: "device" | "configured";
   expected_provider?: string;
   voice: string;

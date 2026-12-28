@@ -84,6 +84,7 @@ exports.run = async ({ page, check, api }) => {
     await page.reload();
     assert.equal(await page.getByRole('checkbox', { name: 'Use my saved contextual profile', exact: true }).isChecked(), false);
     await page.goto('/communicate');
+    await page.getByText("Type your sentence", {exact:true}).click();
     await page.getByRole('textbox', { name: 'Type your sentence' }).fill('Please wait');
     await page.getByRole('button', { name: 'Understand', exact: true }).click();
     await page.getByRole('button', { name: 'Accept suggestion', exact: true }).waitFor();

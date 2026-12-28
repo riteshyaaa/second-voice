@@ -1,4 +1,5 @@
 "use client";
+import { Icon } from "@/components/Brand";
 import RequireAuth from "@/components/RequireAuth";
 import Guide from "@/components/Guide";
 import { useEffect, useRef, useState } from "react";
@@ -74,9 +75,9 @@ export default function Settings() {
 
   return (
     <RequireAuth>
-      <div className="shell stack">
+      <div className="shell stack preferences">
         <div className="actions">
-          <h1>Settings</h1>
+          <h1 className="tool-heading">Settings</h1>
           <button onClick={() => guide.current?.showModal()}>View onboarding preview</button>
         </div>
         <dialog ref={guide} className="panel" aria-label="Onboarding preview">
@@ -86,9 +87,14 @@ export default function Settings() {
             <button>Done</button>
           </form>
         </dialog>
-        <section className="panel stack">
-          <h2>Layout on this browser</h2>
-          <p>These choices apply to everyone using this browser.</p>
+        <nav aria-label="Settings sections">
+          <a href="#layout"><Icon name="screen"/>Display</a>
+          <a href="#preferences"><Icon name="person"/>Account preferences</a>
+          <a href="#privacy"><Icon name="key"/>Privacy</a>
+        </nav>
+        <section className="panel stack" id="layout">
+          <div className="layout-heading"><h2>Layout on this browser</h2><span aria-hidden="true">A<em>a</em></span></div>
+          <p>Everyone who uses this browser shares these display settings.</p>
           <div className="columns">
             <label>
               Appearance
@@ -107,57 +113,61 @@ export default function Settings() {
               </select>
             </label>
           </div>
-          <label>
-            <input
-              type="checkbox"
-              checked={layout.large === "true"}
-              onChange={(e) => choose("large", String(e.target.checked))}
-            />
-            Larger controls
-          </label>
-          <label>
-            <input
-              type="checkbox"
-              checked={layout.simple === "true"}
-              onChange={(e) => choose("simple", String(e.target.checked))}
-            />
-            Simple communication mode
-          </label>
+          <div className="columns">
+            <label>
+              <input
+                type="checkbox"
+                checked={layout.large === "true"}
+                onChange={(e) => choose("large", String(e.target.checked))}
+              />
+              Larger controls
+            </label>
+            <label>
+              <input
+                type="checkbox"
+                checked={layout.simple === "true"}
+                onChange={(e) => choose("simple", String(e.target.checked))}
+              />
+              Simple communication mode
+            </label>
+          </div>
           {warning && <p role="alert">{warning}</p>}
         </section>
-        <section className="panel stack">
+        <section className="panel stack" id="preferences">
           <h2>Account preferences</h2>
           <p role="status">{msg}</p>
           <fieldset className="stack" aria-label="Display and speech" aria-busy={msg === "Saving…"} disabled={!ready}>
-            <label>
-              Text size
-              <select
-                value={Number(prefs.font_scale || 1)}
-                onChange={(e) => save({ font_scale: Number(e.target.value) })}
-              >
-                {[100, 112, 125, 140, 160, 200].map((n) => (
-                  <option key={n} value={n / 100}>
-                    {n}%
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              <input
-                type="checkbox"
-                checked={!!prefs.high_contrast}
-                onChange={(e) => save({ high_contrast: e.target.checked })}
-              />
-              High contrast (overrides appearance)
-            </label>
-            <label>
-              <input
-                type="checkbox"
-                checked={!!prefs.reduced_motion}
-                onChange={(e) => save({ reduced_motion: e.target.checked })}
-              />
-              Reduce motion
-            </label>
+            <div className="display-choices">
+              <label>
+                Text size
+                <select
+                  value={Number(prefs.font_scale || 1)}
+                  onChange={(e) => save({ font_scale: Number(e.target.value) })}
+                >
+                  {[100, 112, 125, 140, 160, 200].map((n) => (
+                    <option key={n} value={n / 100}>
+                      {n}%
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={!!prefs.high_contrast}
+                  onChange={(e) => save({ high_contrast: e.target.checked })}
+                />
+                High contrast (overrides appearance)
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={!!prefs.reduced_motion}
+                  onChange={(e) => save({ reduced_motion: e.target.checked })}
+                />
+                Reduce motion
+              </label>
+            </div>
             <div className="columns">
               {(["preferred_language", "output_language"] as const).map((key) => (
                 <label key={key}>
@@ -204,7 +214,7 @@ export default function Settings() {
             </p>
           </fieldset>
         </section>
-        <section className="panel stack">
+        <section className="panel stack" id="privacy">
           <h2>Privacy</h2>
           <p>
             Choose storage for each recording in Communicate. You can revoke it there. Transcripts and confirmed

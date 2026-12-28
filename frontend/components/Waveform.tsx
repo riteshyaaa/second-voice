@@ -25,6 +25,8 @@ export default function Waveform({ analyser, active, label, bars = 48 }: Props) 
     let raf = 0;
     const data = analyser ? new Uint8Array(analyser.frequencyBinCount) : new Uint8Array(0);
 
+    const palette = getComputedStyle(canvas);
+    const ink = palette.getPropertyValue(active ? "--sv-primary" : "--sv-outline");
     const draw = (levels: ArrayLike<number> | null) => {
       const w = canvas.width;
       const h = canvas.height;
@@ -34,7 +36,7 @@ export default function Waveform({ analyser, active, label, bars = 48 }: Props) 
         const v = levels ? (levels[Math.floor((i / bars) * levels.length)] ?? 0) / 255 : 0.06 + 0.05 * Math.abs(Math.sin(i * 0.7));
         const bh = Math.max(3, v * h * 0.92);
         const x = i * bw + bw * 0.22;
-        ctx.fillStyle = active ? "#99efe3" : "#3e5a58";
+        ctx.fillStyle = `rgb(${ink})`;
         const y = (h - bh) / 2;
         const r = Math.min(bw * 0.28, 3);
         ctx.beginPath();

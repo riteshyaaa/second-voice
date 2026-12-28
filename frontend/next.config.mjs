@@ -2,6 +2,18 @@ import { fileURLToPath } from "node:url";
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  devIndicators: false,
+  async redirects() {
+    // Route the initial document before rendering. The API still authenticates
+    // the workspace request. Hash fragments never reach the server.
+    return ["sv_dev", "__Host-sv"].map(key => ({
+      source: "/",
+      has: [{ type: "cookie", key }],
+      missing: [{ type: "query", key: "view", value: "overview" }],
+      destination: "/communicate",
+      permanent: false,
+    }));
+  },
   async headers() {
     const origin = new URL(process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000").origin;
     const socket = origin.replace(/^http/, "ws");

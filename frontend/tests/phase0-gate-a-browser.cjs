@@ -58,9 +58,10 @@ async function main() {
       try { await route.continue(); } catch { /* cancelled browser request */ }
     };
     await page.route('**/api/v1/reconstruction', delayed);
+    await page.getByText("Type your sentence", {exact:true}).click();
     await page.getByRole('textbox', { name: 'Type your sentence' }).fill('I need water');
     await page.getByRole('button', { name: 'Understand' }).click();
-    await page.getByRole('button', { name: 'Cancel reconstruction' }).click();
+    await page.getByRole('region', { name: /Understanding/ }).getByRole('button', { name: 'Stop waiting' }).click();
     await page.getByText(/Stopped waiting for reconstruction/).waitFor();
     await page.waitForTimeout(1500);
     assert.equal(await page.getByRole('button', { name: 'Speak (locked until confirmed)' }).isDisabled(), true);
@@ -74,6 +75,7 @@ async function main() {
     assert.equal(responses.length, before);
   });
   await check('unconsented simulated recording and labelled ASR failure', async () => {
+    await page.getByRole("button", {name:"Language and recording settings", exact:true}).click();
     await page.getByText('Recording options and permissions').click();
     assert.equal(await page.getByLabel(/Keep my next recording/).isChecked(), false);
     await page.getByRole('button', { name: 'Start batch recording' }).click();
@@ -141,6 +143,7 @@ async function main() {
     await page.getByText('More',{exact:true}).click();
     await page.getByRole('button', { name: 'Log out' }).click();
     await page.waitForURL(front + '/');
+    await page.getByRole('heading', { name: /Your words.*Your pace/ }).waitFor();
     await page.goto('/communicate');
     await page.waitForURL(/\/login/);
     await page.getByRole('textbox', { name: 'Email' }).waitFor();
@@ -151,6 +154,26 @@ async function main() {
     await page.getByLabel('Password').fill(password);
     await page.getByRole('button', { name: 'Log in' }).click();
     await page.waitForURL(/\/communicate\/\d+/);
+  });
+  await check('new tabs and reloads resume the signed-in workspace', async () => {
+    const workspace = page.url();
+    const second = await context.newPage();
+    const initial = await second.request.get('/', { maxRedirects: 0 });
+    assert.equal(initial.status(), 307);
+    assert.equal(new URL(initial.headers().location, front).pathname, '/communicate');
+    const resolved = await second.request.get('/communicate', { maxRedirects: 0 });
+    assert.equal(resolved.status(), 307);
+    assert.equal(new URL(resolved.headers().location, front).href, workspace);
+    await second.goto('/');
+    await second.waitForURL(workspace);
+    await second.getByRole('heading', { name: 'Say it your way' }).waitFor();
+    await second.reload();
+    await second.getByRole('heading', { name: 'Say it your way' }).waitFor();
+    assert.equal(second.url(), workspace);
+    await second.getByRole('navigation', { name: 'Footer' }).getByText('Try the demo').click();
+    await second.getByRole('heading', { name: 'Hear a sample.' }).waitFor();
+    assert.equal(page.url(), workspace);
+    await second.close();
   });
   console.log(`RESULT ${results.length} browser checks passed; synthetic microphone and speech spy only`);
 }

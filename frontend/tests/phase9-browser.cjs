@@ -36,6 +36,7 @@ async function main() {
     await page.reload();
     await page.waitForFunction(name => Array.from(document.querySelectorAll("select")).some(s=>s.value===name), selected);
     assert.equal(await page.getByLabel("Volume", {exact:true}).inputValue(),"0");
+    await page.getByText("Type your sentence", {exact:true}).click();
     await page.getByLabel("Type your sentence").fill("I need help.");
     await button("Understand").click();
     await page.getByLabel("Edit suggestion").fill("Riya, please do not take 15 milligrams of aspirin at noon.");

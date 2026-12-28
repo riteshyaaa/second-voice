@@ -14,7 +14,9 @@ it("bounds account scale and ignores nonboolean settings", () => {
   expect(setProperty).toHaveBeenCalledWith("--font-scale", "2");
   expect(toggle).toHaveBeenCalledWith("high-contrast", false);
   expect(toggle).toHaveBeenCalledWith("reduced-motion", true);
+  expect(toggle).toHaveBeenCalledWith("scaled-text", true);
   applyDisplay({});
+  expect(toggle).toHaveBeenCalledWith("scaled-text", false);
   expect(setProperty).toHaveBeenLastCalledWith("--font-scale", "1");
 });
 
@@ -31,7 +33,7 @@ function palette(selector: string) {
     }),
   );
 }
-for (const selector of [":root", ':root[data-theme="light"]', ":root.high-contrast"]) {
+for (const selector of [":root", ':root[data-theme="dark"]', ':root[data-theme="system"]', ":root.high-contrast"]) {
   it("checks solid text, button, focus and field contrast in " + selector, () => {
     const colors = { ...palette(":root"), ...palette(selector) };
     function contrast(a: string, b: string) {

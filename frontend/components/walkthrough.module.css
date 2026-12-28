@@ -1,0 +1,127 @@
+.guide {
+  padding-block:var(--space); background:#c2f3e9;
+  --step-line:#78baae;
+  position:relative; isolation:isolate; overflow:clip;
+}
+.guide > :global(.strands) {
+  position:absolute; z-index:-1; bottom:-6rem; left:-15%; width:84%; height:clamp(12rem,17vw,21rem);
+  pointer-events:none; transform:rotate(5deg);
+  mask-image:linear-gradient(to right,black 72%,transparent);
+}
+.guide > :global(.strands) g { stroke:#007c83; opacity:.32 }
+@media(max-width:58rem) {
+  .guide > :global(.strands) { width:150%; bottom:-4rem }
+}
+:global(.high-contrast) .guide > :global(.strands) { display:none }
+:global(html[data-theme="dark"]) .guide { background:#0c393e; --step-line:#5bada6 }
+@media(prefers-color-scheme:dark) {
+  :global(html[data-theme="system"]) .guide { background:#0c393e; --step-line:#5bada6 }
+}
+:global(html.high-contrast) .guide { background:black; --step-line:white }
+:global(html.high-contrast) .stage { outline:1px solid white }
+.layout { display:grid; grid-template-columns:34% 59%; justify-content:space-between; align-content:start; grid-template-rows:auto 1fr }
+.heading { padding-top:1.35rem }
+.heading p { max-width:31ch; font-size:1.15rem; margin-top:1.3rem }
+.steps { margin-top:2.6rem }
+.steps li { position:relative }
+.steps li:not(:last-child)::before { content:""; background:var(--step-line); position:absolute; left:1.48rem; width:2px; height:100%; top:50% }
+.steps button {
+  position:relative; display:flex; gap:1rem; align-items:center; text-align:left; padding:.7rem .1rem;
+  font-size:clamp(1.06rem,1.48vw,1.38rem); font-weight:545; letter-spacing:-.026em;
+  color:var(--muted); border:0;
+}
+.steps button:enabled:hover, .steps button[aria-current] { color:var(--accent); text-decoration:none }
+.number { display:grid; place-items:center; border-radius:50%; width:2.9rem; height:2.9rem; background:var(--paper); flex:none; border:1px solid var(--step-line); transition:background-color .25s,color .25s }
+.steps button[aria-current] .number { background:var(--accent); color:rgb(var(--sv-on-primary)); border-color:transparent }
+.steps button[aria-current] { font-weight:650 }
+.compact { display:none }
+.stage {
+  grid-area:1 / 2 / span 2; border-radius:1.6rem; background:var(--paper); overflow:hidden;
+  box-shadow:0 14px 40px -20px #06443c40;
+  display:flex; flex-direction:column;
+}
+.visual {
+  position:relative; display:grid; flex:1; align-content:center; justify-items:center; text-align:center;
+  padding:2rem 1.3rem 0; gap:1.4rem;
+}
+.label { min-height:1.6em; line-height:1.4; display:flex; gap:.55rem; align-items:center; justify-content:center; font-size:1rem; color:var(--accent); font-weight:585 }
+.message {
+  display:grid; align-items:center; max-width:16ch; font-size:clamp(2.15rem,4vw,4.15rem); font-weight:530;
+  line-height:1.1; letter-spacing:-.045em; text-wrap:balance;
+}
+.message > div { grid-area:1/1 }
+.message > div[aria-hidden=true] { visibility:hidden }
+.message > div[aria-hidden=false] { animation:appear .2s ease-out }
+.message span { color:var(--accent) }
+.stage[data-step="1"] .message span { border-bottom:2px solid currentColor }
+.stage[data-step="2"] .message span { color:inherit }
+.trace { width:100%; height:5rem; color:var(--accent); transition:transform .34s ease,opacity .25s }
+.stage[data-step="0"] .trace path { animation:reveal .65s cubic-bezier(.2,.6,.3,1) both }
+@keyframes reveal { from { clip-path:inset(0 100% 0 0) } to { clip-path:inset(0) } }
+.stage[data-step="1"] .trace { transform:scaleY(.43); opacity:.8 }
+.stage[data-step="2"] .trace { transform:scaleY(.06); opacity:.65 }
+
+.controls { border-top:1px solid var(--line); margin:1.3rem 2rem 0; padding:1.8rem 0; display:flex; flex-direction:column; gap:1rem }
+.instructions { display:grid }
+.instructions > div { grid-area:1/1 }
+.instructions > div[aria-hidden=true] { visibility:hidden; pointer-events:none }
+/* Animate only the copy so the word choices stay still during rapid input. */
+.instructions > div[aria-hidden=false] :is(h3,p) { animation:appear .22s ease-out }
+.instructions h3 { font-size:clamp(1.35rem,1.8vw,1.7rem); font-weight:560; letter-spacing:-.04em; line-height:1.18 }
+.instructions p { margin-top:.45rem; font-size:1.06rem; max-width:48ch }
+.choices { display:flex; flex-wrap:wrap; margin-top:1rem; gap:.5rem }
+.choices button { background:var(--paper); padding:.5rem .75rem; font-size:.94rem; font-weight:550 }
+.choices button[aria-pressed]::before { content:""; width:.44rem; height:.44rem; display:inline-block; border-radius:50%; margin-right:.43rem; vertical-align:middle; background:transparent }
+.choices button[aria-pressed=true]::before { background:currentColor }
+.choices button[aria-pressed=true] { background:var(--accent); box-shadow:0 0 0 2px var(--fill),0 0 0 3px var(--accent) }
+.next {
+  display:inline-flex; align-items:center; justify-content:space-between; gap:.85rem;
+  align-self:flex-start; padding-inline:1.2rem; min-width:min(12.7rem,100%); min-height:max(54px,var(--target));
+  border-radius:2rem; background:var(--accent); color:rgb(var(--sv-on-primary)); border:0;
+}
+.next svg { transition:transform .2s }
+.next:hover svg { transform:translateX(.2rem) }
+.stage[data-step="2"] .next svg { transform:rotate(180deg) }
+:global(.high-contrast) .visual { background:black }
+:global(.high-contrast) .visual :is(.message span,.label) { color:var(--accent) }
+@keyframes appear { from { transform:translateY(4px); opacity:.55 } to { transform:none; opacity:1 } }
+
+@media(min-width:75rem) {
+  .controls { flex-direction:row; justify-content:space-between; align-items:center }
+  .next { align-self:center }
+}
+@media(max-width:58rem) {
+  .layout { display:block }
+  .heading { padding:0 }
+  .heading p { margin-top:.7rem; font-size:1rem; max-width:52ch }
+  .steps { display:flex; justify-content:space-between; margin:1.2rem 0; gap:.35rem }
+  .steps li:not(:last-child)::before { content:none }
+  .steps button { font-size:1rem; gap:.38rem }
+  .number { width:2.25rem; height:2.25rem }
+  .full { display:none }
+  .compact { display:block }
+  .visual { padding-top:1.35rem; gap:.8rem }
+  .message { font-size:clamp(1.7rem,7vw,2.85rem) }
+  .trace { height:3rem }
+  .controls { margin:1rem 1.3rem 0; padding:1.25rem 0 }
+  .instructions p { font-size:1rem }
+  .choices { margin-top:.72rem }
+  .choices button { flex:1; padding-inline:.4rem }
+  .choices button[aria-pressed]::before { content:none }
+}
+@media(max-width:36rem) {
+  .guide { padding-top:2.55rem }
+  .steps { margin:.55rem 0 }
+  .next { width:100% }
+  .controls { margin:.7rem 1rem 0; padding:1rem 0 }
+  .trace { height:2rem }
+  .instructions p { line-height:1.45 }
+  .steps button { font-size:.96rem; gap:.3rem }
+  .number { width:1.9rem; height:1.9rem }
+  .number svg { width:1rem }
+}
+:global(.scaled-text) .layout { display:block }
+:global(.scaled-text) .steps { display:grid; grid-template-columns:1fr; margin:1rem 0 }
+:global(.scaled-text) .steps li::before { display:none }
+:global(.scaled-text) .controls { flex-direction:column; margin-inline:1rem }
+:global(.scaled-text) .choices button { flex:1 1 6rem }

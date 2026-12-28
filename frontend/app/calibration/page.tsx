@@ -93,9 +93,9 @@ export default function Calibration() {
       setMessage((e as Error).message + cleanup);
     } finally { setBusy(false); setSaving(false); }
   }
-  return <RequireAuth><div className="shell max-w-3xl space-y-5">
-    <h1 className="text-3xl">Optional speaker calibration</h1>
-    <p>Record a short phrase, listen, and confirm what you actually said. This saves a reference for possible future work; it does not train a model or guarantee better recognition.</p>
+  return <RequireAuth><div className="shell calibration space-y-5">
+    <h1 className="tool-heading text-3xl">Optional speaker <em>calibration</em></h1>
+    <p>Record a short phrase and listen back. You can save the recording with the words you actually said. Saving a reference does not train a model or guarantee better recognition.</p>
     <Link className="underline" href="/communicate">Communicate without calibration</Link>
     <p>Immediate communication, optional recording storage, personal training and research are separate choices. This screen never enrolls you in research. There are no reminders or required recording counts.</p>
     <fieldset disabled={busy || state !== "idle"} className="space-y-3">
@@ -103,9 +103,9 @@ export default function Calibration() {
       <label className="block">Everyday prompt<select className="block border rounded p-3" value={prompts[language].includes(prompt) ? prompt : ""} onChange={e => setPrompt(e.target.value)}><option value="">My own words</option>{prompts[language].map(p => <option key={p}>{p}</option>)}</select></label>
       <label className="block">Words you choose to record<input className="block border rounded p-3 w-full" maxLength={500} value={prompt} onChange={e => setPrompt(e.target.value)} /></label>
     </fieldset>
-    <p role="status">Recording: {state}. Stop whenever ready; recording stops automatically before one minute.</p>
+    <p role="status">Recording: {state}. Stop whenever you’re ready. Recording ends automatically before one minute.</p>
     <div className="flex flex-wrap gap-3">
-      <button className="btn-big border" disabled={busy || state !== "idle" || !!pending.current} onClick={start}>Record phrase</button>
+      <button className="btn-big action" disabled={busy || state !== "idle" || !!pending.current} onClick={start}>Record phrase</button>
       {state === "recording" && <button className="btn-big border" disabled={busy} onClick={() => { recorder.current?.pause(); setState("paused"); }}>Pause</button>}
       {state === "paused" && <button className="btn-big border" disabled={busy} onClick={() => { recorder.current?.resume(); setState("recording"); }}>Resume</button>}
       {state !== "idle" && <button className="btn-big border" disabled={busy} onClick={stop}>Stop and review</button>}
