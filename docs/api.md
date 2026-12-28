@@ -1,5 +1,15 @@
 # API Reference (`/api/v1/*`)
 
+## Local review and history
+
+All paths below require the signed-in owner. See [local workflow](v3/decisions/0030-local-voice-review.md).
+
+- POST `/api/v1/audio/sessions/{id}/audio` accepts optional `expected_retention_days` (1–365) alongside required storage consent. A change returns 409 RETENTION_CHANGED before storage. Transcription retains both engine candidates in evidence. `selected_candidate` identifies the source. A secondary-only result carries uncertainty. An empty recognition can return ASR_ABSTAINED.
+- POST `/api/v1/reconstruction` with `local_only:true` chooses local rules even with a cloud key. Omitting it preserves the existing external consent check. The inline `review` matches GET `/api/v1/reconstruction/questions/{suggestion_id}` with questions, answers, unresolved_blockers, personal_choices, audio_url and review_revision. A choice is optional text, never acoustic evidence.
+- POST to the questions URL with `/answer` appended. Send question_id, kind, optional value, draft and review_revision. A select value is an option ID. Responses include updated review fields, recorded answer, preview_status (ready, unchanged, manual or skipped) and nullable preview_text. Apply edits deliberately. Replace the revision after each answer.
+- POST `/api/v1/confirmation` with suggestion_id, final_text, language and the current review_revision. Revision is optional for older clients. A mismatched revision on either write returns 409 STALE_REVIEW. Preserve the editor and refresh the review. Only approved IDs can synthesize reconstructed messages.
+- GET `/api/v1/history/messages?limit=20` returns items with id, text, source, language, created_at and session_id, newest first. Pass next_before as before until null. Limit is 1–50. Results require the owner's matching confirmation binding.
+
 ## Phase 5B adaptation infrastructure
 
 All routes require the account bearer token. `GET /api/v1/adaptation/eligibility` reports the count of saved training-permission flags and `real_training_available:false`; the count is not verified dataset eligibility or an acoustic suitability score. `GET /jobs`, `GET /jobs/{id}`, `POST /jobs/{id}/cancel`, and `GET /models` return only owner-scoped status/metadata. `DELETE /models/{id}` removes a private test artifact and is retryable; `POST /models/deactivate` selects baseline. Activation and rollback endpoints fail closed. No API returns source paths, private manifests, reference transcripts, raw logs or model bytes.
@@ -136,3 +146,12 @@ Migration `0016_phase5a` extends existing tables only. PostgreSQL uses Alembic; 
 
 `GET /api/v1/languages` retains legacy language/script lists and adds ASR capability evidence. Accepted hints do not certify support. `POST /api/v1/languages/detect?text=...` may return `unknown` and advisory spans. `POST /api/v1/languages/translate` accepts `{text,target,allow_external_processing:false}`; Spark is used only when the flag is true and credentials exist. It returns `original`, `translated`, `provider`, `translated_available`, `guard_warnings` and target; provider failure returns 502. The local phrasebook has limited exact matches. Exact translated text needs separate confirmation before speech. `PATCH /api/v1/preferences` validates `preferred_language` (`auto` or stored code), `output_language` and `script` (`native|roman|mixed`); storage of other codes is not verified ASR support. Transcription responses include `reported_language` separately from the selected language. Source transcript text remains unchanged.
 `POST /api/v1/languages/transliterate` requires authentication and `{text,target_script:"native"|"roman"}`. It returns `{original,preview,available,source_script,target_script,note}`. The local map covers only exact known Hindi spellings; any unknown word or mixed script makes the preview unavailable. It does not replace an editor or authorize speech.
+
+## Speech processing choices
+
+Authenticated GET /api/v1/speech/options returns default_asr and arrays asr and reasoning. Each option has id, label, model, configured and external. Configuration does not imply live readiness.
+
+- POST /api/v1/transcription and /transcription/compare accept optional asr_provider (local-whisper, meta-asr, openai, sarvam) and enhance_audio (boolean, default false). The same options are query parameters on /transcription/file and fields on the live start message. Explicit selection uses one final recognizer even on compare. Live partials stay local.
+- POST /api/v1/reconstruction accepts reasoning_provider (local-rules, meta, openai, anthropic). Local-only with an external choice returns 422. An omitted provider preserves legacy routing.
+- Each cloud operation requires its own allow_external_processing. Missing permission returns 403. Missing configuration or an unavailable recognizer returns 503. Invalid model drafts can return 502. No automatic substitution for explicit choices.
+- Final transcription responses include processing (applied, gain_db, reason). Transcript evidence includes source_audio_sha256 for the received audio and processing metadata. Request-only audio cannot be replayed. [Operator settings](v3/decisions/0031-speech-options.md).

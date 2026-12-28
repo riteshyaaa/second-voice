@@ -1,5 +1,15 @@
 # Implementation status
 
+**2026-12-28 · Phase 9 follow-up.** [Local Hindi playback](decisions/0032-local-hindi-playback.md) works in the loopback workshop with the optional CPU voice installed. The Chrome check reached playback completion with a non-silent WAV. Physical sound output and pronunciation remain unverified.
+
+**2026-12-28 · Meta follow-up.** The opt-in Windows launcher now preselects Meta transcription and suggestion models. One synthetic English batch recording passed through both live providers in Chrome. Other cloud adapters remain mock-tested. No dysarthria or multilingual performance claim.
+
+**2026-12-28 · Phase 17 engineering.** [Speech choices](decisions/0031-speech-options.md) add local gain control, per-message provider selection and revocable spelling hints. Cloud adapters tested with mocked transport. Gate A only.
+
+**2026-12-28 · Phase 17 engineering.** [Local voice review](decisions/0030-local-voice-review.md) covers Windows CPU batch and live input, speaker-controlled corrections, review revisions and confirmed history. Gate A only. No training or target-speaker validation. Gates B and C remain closed.
+
+**2026-12-27 · Frontend redesign.** [Interface, animation and browser evidence](decisions/0029-frontend-redesign.md). The public header, account forms, communication workspace, board and preference screens share revised navigation and symbols. The offline writer retains its standalone design. Playback animation follows the current playback state. The [public header and shortcuts](decisions/0029-frontend-redesign.md#public-header-and-shortcuts) now separate the white opening from the mint sample edit. Light is the default for new browsers. Existing display choices remain available. The [interactive sample edit](preview/message-review.png) runs entirely on the device. Local checks cover rapid clicks, keyboard review, reduced motion, password visibility and tablet reflow. Phase 10 remains in progress. The publication hold and Gates B and C are unchanged.
+
 **2026-12-14 · Phase 20A.** [Publication hold and fixture boundary](preview/publication.md). The source snapshot excludes private evaluation inputs. Existing remote history remains affected. No change to Gates B or C.
 
 **2026-12-13 · Phase 20A.** [Internal preparation complete in scope](preview/README.md). Full Phase 20 remains in progress. Phase 19B NO-GO. Gates B and C unverified. [Phase inventory](preview/inventory.md) supersedes earlier next-action notes.

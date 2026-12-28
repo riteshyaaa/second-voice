@@ -1,5 +1,7 @@
 # Second Voice
 
+[Run the local CPU speech and review workflow](docs/v3/decisions/0030-local-voice-review.md) with the checked model and no cloud credentials.
+
 [Source publication review](docs/v3/preview/publication.md) · Use the sanitized source snapshot for review. The previous local preview tag and Git history still contain excluded data.
 
 **Research and engineering prototype for assistive communication.** People with dysarthria or other speech intelligibility difficulties may need a way to correct a transcript, show a message or use a phrase card when speech recognition is unreliable. Second Voice keeps the original transcript visible and lets the speaker decide which words can be spoken.
@@ -83,3 +85,7 @@ Read [AGENTS.md](AGENTS.md) and [v3 documentation](docs/v3/README.md). Propose f
 ## Rights
 
 No repository-wide code license was found. Obtain permission before reuse or distribution. Dependencies retain their own terms. Historical typical-speech measurements used [Google FLEURS](https://huggingface.co/datasets/google/fleurs), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), locally selected for engineering evaluation. The source snapshot excludes the recordings, transcript manifest and per-clip wording. See [dataset restrictions](docs/v3/phase19-datasets.md) and [model provenance](docs/v3/phase4-local-asr.md) for the separately held Hindi model, recorded upstream Apache-2.0 declaration and incomplete conversion lineage. This preview grants no model or dataset redistribution rights.
+
+## Speech and suggestion models
+
+In the workshop, open **Speech and suggestion models**. Choose recognition and draft review separately. Local Whisper and local review work without cloud keys on the configured Windows CPU launcher. Use **Recording options and permissions** for optional replay. [Configuration, privacy and model limits](docs/v3/decisions/0031-speech-options.md).

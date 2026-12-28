@@ -4,6 +4,8 @@
 
 ## Objective and technical requirements
 
+2026-12-28 · [ADR 0032](../decisions/0032-local-hindi-playback.md) adds optional Hindi output in local development. Keep target-language listening tests and licensing review open before release.
+
 Evaluate providers/local models for quality, language/pronunciation, latency, cost, license, privacy and offline use. Support multiple voices, rate, supported pitch/volume, replay/pause/stop, pronunciation dictionaries, appropriate streaming playback and truthful fallback. Investigate voice banking/cloning only with voice-owner authorization, explicit consent, isolated secure artifacts, deletion, abuse prevention and provider-policy compliance. Never require cloning for basic communication. Only confirmed or explicitly user-authored text speaks; stop immediately and prevent unauthorized artifact access.
 
 ## Existing components to reuse

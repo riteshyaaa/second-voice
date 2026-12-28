@@ -1,5 +1,7 @@
 ﻿# Phase 4 — Advanced multi-model ASR
 
+**2026-12-28 · Gate A engineering.** Provider outputs are bounded. All-zero PCM abstains before Whisper decode. A usable secondary result preserves both candidates and an uncertainty indicator. [Details and limits](../decisions/0030-local-voice-review.md).
+
 **Priority/class:** M/R / high. **Prerequisites/dependencies:** Phase 2 engineering verified; Phase 3 infrastructure verified; target-speaker access pending. **Status:** Phase 4A VERIFIED for Gate A engineering after final regression; Phase 4B BLOCKED on authorized data. Gates B and C are not verified.
 
 ## Accepted 4A / 4B distinction
@@ -44,3 +46,7 @@ Reused `ASRProvider`, registry, Meta adapter/HTTP retries, local Whisper adapter
 Local CTranslate2 Hindi weights ran on CPU INT8 in isolated `.venv-asr` with faster-whisper 1.2.1/CTranslate2 4.9.2. A single real Hindi clip returned Devanagari text in 12.21 s, with 12 word timestamp entries and one raw segment log probability. Final decoding pins temperature 0 and beam size 5. The final 10-clip paired typical FLEURS run had 10/10 successful and zero failed, timed-out, empty or abstained outputs in each condition. Normalized WER was 34/185 (18.38%) and CER 66/996 (6.63%) for both original and normalized input; strict WER 56/185 (30.27%), CER 88/996 (8.84%), exact match 0/10. Normalized WER by language: English 5/90 (5.56%), Hindi 29/95 (30.53%). Original mean ASR/end-to-end latency 5.971/5.971 s, normalized 5.305/5.308 s; mean real-time factor 0.823/0.670. Process peak working set was 1,058,070,528 bytes and model constructor time 2.138 s. The timing difference includes cold start/order effects and is not proof normalization improves speed. Sample-level rows are outside Git; see [Phase 4 baseline](../phase4-baseline-results.md).
 
 No atypical-speech run, external-provider run, dual-provider comparison, calibrated correctness, measured routing threshold, streaming or N-best capability is claimed. The upstream FLEURS revision/speaker IDs and CT2 conversion command were not retained. The local subset and model binaries are pinned by SHA-256. Final backend regression was 202 passed, 1 skipped in both the isolated local-ASR runtime and default runtime; TypeScript, production build and authenticated synthetic-microphone browser script passed. No schema migration or model download was made. Existing server confirmation and storage/cloud permission checks remain required.
+
+## 2026-12-28 · Gate A engineering
+
+Optional bounded gain and single-provider final recognition preserve source evidence. [Speech choices and remaining evaluation](../decisions/0031-speech-options.md).

@@ -1,5 +1,7 @@
 ﻿# Phase 10 — Accessible experience
 
+**2026-12-28 · Gate A engineering.** Keyboard preview, saved wording, retaining the editor, replay revocation and confirmed history exercised in Chrome. Physical accessibility testing remains open. [Details and limits](../decisions/0030-local-voice-review.md).
+
 **Priority/class:** M / critical. **Prerequisites/dependencies:** 0, 6, 9. **Status:** IN PROGRESS. Independent engineering permitted by [ADR 0017](../decisions/0017-phase10-accessibility.md).
 
 ## Objective and technical requirements
@@ -33,6 +35,22 @@ Keyboard/screen-reader/mobile checks toward WCAG 2.2 AA. The detailed acceptance
 
 ## Actual implementation findings
 
+2026-12-27. The [public header and shortcuts](../decisions/0029-frontend-redesign.md#public-header-and-shortcuts) include checks for all three animations with reduced motion toggled. Reviewed the mint sample edit in light, dark, high contrast and enlarged text modes. The icons are decorative and have visible text alternatives.
+
+2026-12-27. The [symbol and motion revision](../decisions/0029-frontend-redesign.md#symbols-and-navigation) keeps labels visible and retains custom card symbols. A Chromium check verifies the Write shortcut responds to changes in reduced motion. A separate local speech stub exercised the decorative playback animation. Participant review of symbol recognition remains open.
+
+2026-12-27. The [sample edit](../preview/message-review.png) uses stationary buttons, a single example message and keyboard focus on the selected word. Local Chromium checks covered rapid clicks with motion enabled and height stability across step changes. A light default retains saved appearance choices and the self-contained offline writer. See [test coverage and remaining limits](../decisions/0029-frontend-redesign.md#local-verification).
+
+2026-12-27. The [navigation revision](../decisions/0029-frontend-redesign.md#navigation-and-composition) adds section tracking, a compact menu at enlarged account text sizes, responsive workspace layouts and login visibility controls. Chromium review exposed a tablet overflow in the account illustration. The fix confines the rotation to the inner drawing and extends login reflow coverage. Screen reader announcements and motor comfort still need participant review.
+
+2026-12-27. The [motion revision](../decisions/0029-frontend-redesign.md#motion) adds a keyboard-accessible pause button and a still fallback. The browser suite checks reduced motion and selection of each walkthrough step. Physical device motion comfort remains unverified.
+
+2026-12-27. [Interface refresh and test evidence](../decisions/0029-frontend-redesign.md) adds public reflow, menu focus, sample consistency and confirmation checks to the existing workflow. Physical devices, assistive technology, listening and intended-user review remain outstanding.
+
 2026-12-12. [Inspection register](../phase10-findings.md) preceded implementation. The communication workspace, board, navigation, guide, settings and shared controls now support device layout choices, account display preferences, separate evidence and review, manual and live capture controls and local written communication. No schema or endpoint change.
 
 [Engineering results](../phase10-results.md) include files, risks, regression counts, performance observations and individual acceptance decisions. Apply the [design guidelines](../accessibility-guidelines.md) and complete the [owner protocol](../phase10-manual.md) before reassessment. Keep all original criteria and earlier evidence obligations. No full verification or Phase 11 authorization.
+
+## 2026-12-28 · Gate A engineering
+
+The workshop separates model choices, cloud permissions and original replay. [Speech choices and remaining evaluation](../decisions/0031-speech-options.md).

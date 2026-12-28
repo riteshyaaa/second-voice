@@ -1,5 +1,7 @@
 # Current architecture: observed v3 Phase 0 baseline
 
+**2026-12-28.** [Local voice review](decisions/0030-local-voice-review.md) starts the same API on loopback with a dedicated SQLite profile and local CPU recognizer. The review response combines current personal choices, content-bound answers and a revision. Clarification only proposes edits. Confirmation checks the active suggestion and binds exact text. History pages read those bindings. No new database tables.
+
 **2026-12-14.** [Private benchmark inputs](preview/publication.md) stay outside source, Docker build contexts and runtime images. Only authorized local probes access them separately.
 
 **2026-12-13 · Phase 20A.** [Current local topology and sequence](preview/architecture.md). Earlier baseline sections describe historical configurations. No runtime or schema change.
@@ -77,3 +79,7 @@ The Phase 13 staging overlay adds a standalone web service and non-root nginx ed
 ### Phase 18A focused hardening | 2026-12-13
 
 The hardened overlay uses local postgres and nginx image targets, UID 70 for new database volumes, non-root API and worker, and explicit non-creating read-only baseline mounts. Production deployment is still unauthorized. [Current evidence](phase18-results.md).
+
+## Speech choices · 2026-12-28
+
+The workshop reads an authenticated configuration catalog. Batch, retry and live final processing converge on transcription and ASR orchestration. Optional gain runs on the normalized recognition copy. Local spelling hints are recomputed from approved corrections. Text adapters receive transcript evidence and separately authorized context. Existing review and confirmation remain mandatory for speech. See [ADR 0031](decisions/0031-speech-options.md).

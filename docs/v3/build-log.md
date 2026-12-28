@@ -1,5 +1,35 @@
 # Second Voice 3.0 build log
 
+## 2026-12-28 · Confirmed Hindi speech
+
+Device authorization succeeded but the Windows voice list lacked Hindi. Added an optional verified local voice and short-lived browser audio URLs compatible with the media policy. Production build, 48 backend tests, 58 frontend tests and five muted Chrome scenarios passed. The Hindi scenario checked exact confirmed text, non-silent audio and playback completion.
+
+## 2026-12-28 · Meta workshop verification
+
+Added the opt-in `--meta` launcher and per-message model labels. The production build and 32 focused backend tests passed. An isolated Chrome test sent a synthetic request for water through muse-voice-transcribe-1.0 and muse-spark-1.3 with separate grants. Both returned the requested subject. The next recording required renewed permission and speech remained locked pending confirmation. No user recording or vocabulary was sent.
+
+## 2026-12-28 · Independent speech and suggestion choices
+
+[ADR 0031](decisions/0031-speech-options.md) covers workshop selection, permission boundaries, guarded text alternatives and original replay. Synthetic API tests exercised configuration, failed provider isolation, retained bytes, context exclusion and hint removal. The Windows CPU Whisper comparison used four synthetic English clips attenuated by a factor of ten and one digital silence control. Each speech clip received +9 dB when enabled. Transcripts matched the unadjusted run in all four cases and silence remained empty. No target-speaker accuracy claim, training, deployment or live vendor calls.
+
+## 2026-12-28 · Local voice workflow
+
+Independent review identified a collision when two older vocabulary entries shared an original spelling after a rename. A regression reproduced the issue. The repair pairs legacy creation events in insertion order using the first revision and excludes linked entries. This assumes intact legacy creation histories. The focused integration, privacy and personalization review run passed 11 tests. The five existing browser groups for Gate A, languages, speech, accessibility and offline writing passed before this history-only repair.
+
+[Local voice review](decisions/0030-local-voice-review.md). Fourteen protected cases failed before the repair. The integrated backend run passed 437 with two Windows symlink privilege skips. Four authenticated Chrome scenarios passed with synthetic input, real CPU inference and simulated device output. Startup now resolves Alembic from backend. No credentials, private recordings or weights were added. PostgreSQL concurrency and physical devices require separate verification.
+
+**2026-12-27 · Header and shortcut revision.** Added an inset public header that holds its width on scroll, three animated dot patterns and a mint background for the editable walkthrough. Compared the hero markup and layout rules with the preceding version. Verified 320–1920 px layouts and repeated fast edits. [Design and captures](decisions/0029-frontend-redesign.md#public-header-and-shortcuts).
+
+**2026-12-27 · Symbols and navigation.** Replaced oversized illustrations with local Phosphor symbols and a waveform wordmark. Revised mobile navigation, phrase selection, the workspace and display settings. Verified sample reflow, reduced motion, simulated playback feedback and eight signed-in routes in Chromium. [Design decisions and verification](decisions/0029-frontend-redesign.md#symbols-and-navigation).
+
+**2026-12-27 · Walkthrough and display.** Switched the default palette to white and navy, updated the text and typography across the app and kept the hero renderer intact. Replaced the animated step illustration with an editable, silent example. Resolved page movement when clicking quickly and added a browser check with motion enabled. The production build, TypeScript, 58 frontend tests and five isolated Chromium suites passed. [Decision and evidence](decisions/0029-frontend-redesign.md#local-verification).
+
+**2026-12-27 · Navigation and workspace.** Retained the particle hero, rebuilt the header and walkthrough, separated the demo and offline action, and added responsive layouts for the signed-in tools. Corrected tablet overflow from the account illustration and verified menu, section, password and layout changes. Production build, TypeScript, 57 frontend tests and isolated browser suites 0, 8, 9, 10 and 11 passed. [Scope, captures and limits](decisions/0029-frontend-redesign.md#local-verification).
+
+**2026-12-27 · Motion revision.** Removed the portrait, added local WebGL animation with pause and a still fallback, introduced an interactive walkthrough and updated shared styling. Browser inspection led to adaptive particle density and a fix for server and client waveform rounding. Verified pause, resume and reduced motion in Chromium. Rebuilt, type checked, passed 57 frontend unit tests and all five isolated browser suites. [Updated captures and limitations](decisions/0029-frontend-redesign.md).
+
+**2026-12-27 · Frontend.** Redesigned the overview, account forms, shared navigation, communication surfaces and offline writer. Added public sample and mobile navigation checks. Replaced a brittle browser test wait on the page title with the existing display initialization signal. Production build, TypeScript, 57 unit tests and isolated browser phases 0, 8, 9, 10 and 11 passed on Chromium 161. [Evidence and limitations](decisions/0029-frontend-redesign.md).
+
 **2026-12-14 | Publication remediation.** Preserved 16 audio files, manifest and unredacted results outside source. Removed image copies and named paths, introduced external pin checks and tested synthetic fixtures. Clean backend 382 passed and two Windows skips. [History and release hold](preview/publication.md). No change to dataset permissions or release gates.
 
 **2026-12-13 · Phase 20A integrity checkpoint.** Restored 19 synthetic lifecycle tests and one SQLite migration test with its helper. The clean full suite passed 380 with two skips. Frontend 57 passed, TypeScript, build and five browser workflows passed. Development coverage passed and strict acceptance failed for 37 modules. [Reconciliation and archive checks](preview/regression.md). No change to release gates.

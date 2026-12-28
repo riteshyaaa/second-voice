@@ -1,5 +1,7 @@
 ﻿# Phase 17 — Quality engineering
 
+**2026-12-28 · Gate A engineering.** Protected regression and synthetic browser checks cover the Windows local path. Run Python suites sequentially because the test database is shared. [Details and limits](../decisions/0030-local-voice-review.md).
+
 **Hardening follow-up, 2026-12-13.** [Assessment](../phase17-verification.md#hardening-assessment), [module coverage](../phase17-coverage.md), [warm measurements](../phase17-results.md#focused-hardening-follow-up--2026-12-13) and [50-session plan](../phase17-capacity.md). Added recorder race guards, session checks, deterministic scheduler and storage tests, PG lock tests and separate browser counters. Remaining work includes target latency, critical coverage, representative scale, accessibility and independent evidence. Phase 18 remains outside scope.
 
 **Priority/class:** M / critical. **Prerequisites/dependencies:** Critical paths from all prior phases. **Status:** IN PROGRESS.
@@ -40,3 +42,9 @@ E2E, AI, accessibility, security and load evidence. The detailed acceptance crit
 Implemented worker preload option, coalescing of superseded provisional windows, disconnect and deadline checks, generation-specific lease cancellation, deterministic queue tests, isolated browser fixture and incremental load and replica fault drivers. No migration. Four real English workflows completed concurrently once. Latency and critical coverage remain below requirements. Continue with high-risk race coverage, representative capacity and failure testing, manual accessibility and independent empirical evaluation. No Phase 18 entry.
 
 **Accepted capacity verification assignment, 2026-12-06:** [ADR 0013](../decisions/0013-phase7-capacity-verification-proposal.md) assigns Phase 17 verification of the unchanged original **50 concurrent streaming sessions** requirement after Phase 13 distributed coordination and scalability controls. Test planning must retain actual active workflows, audio ingestion and ASR concurrency as a declared representative workload, the original `<1 s` first-partial and `<3 s` short-final thresholds, reliability/error results, p50/p95/p99, resource use and cleanup. A connected-idle-only test does not satisfy the requirement. Gate C stays blocked until all applicable original capacity, latency, reliability, security, privacy and effectiveness requirements pass.
+
+## 2026-12-28 · Gate A engineering
+
+Added synthetic provider, API and Chrome coverage. Cloud transport is mocked. See the build log for the quiet CPU comparison. [Speech choices and remaining evaluation](../decisions/0031-speech-options.md).
+
+2026-12-28 - [Meta launcher](../decisions/0031-speech-options.md) verified with an opt-in synthetic Chrome batch recording and live text suggestion. The offline tests continue to run without vendor keys. Target-speaker evaluation remains open.

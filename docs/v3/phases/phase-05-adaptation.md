@@ -1,5 +1,7 @@
 ﻿# Phase 5 — Personalized recognition and adaptation
 
+**2026-12-28 · Gate A engineering.** Optional personal drafts use approved corrections or saved phrase matches. Deletion and profile settings affect fresh reviews. No audio training. [Details and limits](../decisions/0030-local-voice-review.md).
+
 **Priority/class:** M/R / high. **Approved dependencies:** 5A/5B engineering: Gate A, Phases 1-2, Phase 3 infrastructure, Phase 4A and applicable consent/security/privacy checks. 5C retains original Phases 3-4 evidence, consent and held-out data, plus verified checkpoint and compute. See accepted [ADR 0008](../decisions/0008-phase5-personalization-milestones-proposal.md).
 
 ## Approved milestones (owner approval recorded 2026-12-06)
@@ -44,3 +46,7 @@ Optional calibration; train only if feasible; gated model promotion. The detaile
 The 2026-12-05 [focused assessment](../phase5-personalization-assessment.md) established the reusable services and found the cloud demo consent gap, unbounded/provisional context, incomplete correction forgetting and misleading acoustic UI. The owner then approved ADR 0008. Phase 5A implemented those controls and optional calibrated-reference recording while preserving baseline communication and the confirmation gate. Exact code/schema/API changes, checks and limits are in [Phase 5A results](../phase5a-results.md).
 
 Phase 5B infrastructure, training lifecycle, synthetic registry and activation refusal are implemented under [ADR 0009](../decisions/0009-phase5b-test-lifecycle.md). Phase 5C real acoustic training/evaluation remains blocked by authorized target recordings, verified trainable checkpoint/environment, suitable compute and separate validation/final evidence. No Gate B/C effectiveness or release claim follows from 5A/5B checks.
+
+## 2026-12-28 · Gate A engineering
+
+Repeated consistent spellings can bias explicit local recognition. Revocation changes future hints. [Speech choices and remaining evaluation](../decisions/0031-speech-options.md).

@@ -1,5 +1,7 @@
 ﻿# Phase 6 — Evidence reconstruction and semantic safety
 
+**2026-12-28 · Gate A engineering.** Local-only rules, single-pass spelling, quantity and role guards, explicit answer previews and revision checks protect the confirmation flow. Heuristics still require speaker review. [Details and limits](../decisions/0030-local-voice-review.md).
+
 **Priority/class:** M / critical. **Prerequisites/dependencies:** 0–1, 4 evidence as available. **Status:** IN PROGRESS (Gate A engineering; Gate B effectiveness pending).
 
 ## Objective and technical requirements
@@ -48,3 +50,7 @@ The existing guard now flags question punctuation, added names, pronoun and dire
 The focused audit found server work could continue after the browser aborted, older requests could persist after newer ones, duplicate confirmation could create another approved message, client-supplied provenance could mislabel an edit, and Spark's response cap followed full HTTP buffering. The existing transcript/suggestion/approved-message/confirmation records were retained. A nonconfirmable processing suggestion is now the durable ordering token; cancelled, superseded and failed requests remain in the audit trail under the existing owner and retention cascade. A same-process task registry cancels older work, while latest-suggestion checks reject stale cross-process results. The server watches for request disconnects and cancels the provider task; HTTPX streaming now enforces a 32 KiB cap before JSON parsing. Spark input JSON, nested response structure, completion tokens, timeout and per-process concurrency are bounded. Confirmation and rejection use conditional state transitions; the server derives stored accepted/edited/original provenance from final text, and speech continues to use the exact stored approved text. No schema, migration, new product dependency or Phase 7 implementation was added.
 
 Medication and emergency term substitutions now receive a specific review prompt, including English, Hindi and Hinglish synthetic examples. Lexical flags remain fallible. Focused tests cover streaming cap, malformed structure, cooperative HTTP cancellation, simulated disconnect, same-transcript concurrent requests, stale and duplicate confirmation, exact speech text and original preservation. The direct authenticated Chromium check used a demo text sample and observed original visibility, locked speech before confirmation, unlocked speech after confirmation and board navigation; no physical microphone, audible speech or live provider was used. **Final test counts and limitations are recorded in the build log.** Phase 6 overall remains IN PROGRESS pending all original Gate B effectiveness requirements. Owner accepted ADR 0011 on 2026-12-06; verified 6A engineering permits Phase 7A work, while 6B and 7B remain outstanding.
+
+## 2026-12-28 · Gate A engineering
+
+Text providers share draft checks, deduplication and the existing confirmation requirement. [Speech choices and remaining evaluation](../decisions/0031-speech-options.md).
