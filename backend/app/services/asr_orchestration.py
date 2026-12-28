@@ -14,7 +14,7 @@ Cost/latency rules (never call every engine every time):
   silently replaced. Provider + model versions go in the evidence package.
 """
 from . import asr_providers
-from .audio_service import NORMALIZE_VERSION
+from .audio_service import NORMALIZE_VERSION, normalize_async
 from .reconstruction_service import diff_words, violates_guards
 from typing import Literal, TypedDict
 import re
@@ -22,6 +22,8 @@ from difflib import SequenceMatcher
 import asyncio
 import time
 import hashlib
+import json
+import math
 from fastapi import HTTPException
 from ..core.config import settings
 
@@ -60,14 +62,38 @@ async def _execute(provider: asr_providers.ASRProvider, data: bytes, mime: str,
         coordination.release("asr", token)
 
 
+def _validate_result(out: dict) -> None:
+    """Reject unusable output before alignment, storage or review. Never truncate speech."""
+    failure = asr_providers.ASRFailure("ASR_PROVIDER_RESPONSE", "Provider returned an invalid transcript.")
+    if not isinstance(out, dict) or not isinstance(out.get("text"), str) or len(out["text"]) > 5000:
+        raise failure
+    for field, bound in (("provider", 40), ("language", 16), ("model_version", 80)):
+        value = out.get(field, "")
+        if not isinstance(value, str) or len(value) > bound or (field == "provider" and not value):
+            raise failure
+    score = out.get("confidence")
+    if score is not None and (type(score) not in (float, int) or abs(score) > 1e308 or not math.isfinite(score)):
+        raise failure
+    try:
+        encoded = json.dumps(out, allow_nan=False, ensure_ascii=False).encode("utf-8")
+    except (TypeError, ValueError, RecursionError) as exc:
+        raise failure from exc
+    if len(encoded) > 512 * 1024 or b"\\u0000" in encoded:
+        raise failure
+
+
 async def _run_provider(provider, data, mime, language_hint, keywords):
     name = provider.name
     count, until = _failures.get(name, (0, 0.0))
     if count >= settings.ASR_CIRCUIT_FAILURES and time.monotonic() < until:
         raise asr_providers.ASRFailure("ASR_CIRCUIT_OPEN", "Speech provider is temporarily unavailable.")
-    if language_hint not in provider.supported_languages() and not (language_hint == "hinglish" and name == "local-whisper"):
+    if language_hint not in provider.supported_languages() and not (
+            language_hint == "hinglish" and name in {"local-whisper", "meta-asr"}):
         raise asr_providers.ASRFailure("ASR_UNSUPPORTED_LANGUAGE", "Provider does not support the selected language hint.")
-    readiness = await provider.readiness()
+    try:
+        readiness = await asyncio.wait_for(provider.readiness(), timeout=settings.ASR_TIMEOUT_S)
+    except TimeoutError as exc:
+        raise _failure(exc) from exc
     if not readiness["model_ready"] and name == "local-whisper":
         raise asr_providers.ASRFailure("ASR_MODEL_UNAVAILABLE", readiness["detail"])
     slots = _slots.setdefault(name, asyncio.Semaphore(settings.ASR_MAX_CONCURRENT))
@@ -79,10 +105,9 @@ async def _run_provider(provider, data, mime, language_hint, keywords):
         try:
             out = await asyncio.wait_for(provider.transcribe(data, mime, language_hint, keywords),
                                          timeout=settings.ASR_TIMEOUT_S)
-            if not isinstance(out, dict) or not isinstance(out.get("text"), str):
-                raise asr_providers.ASRFailure("ASR_PROVIDER_RESPONSE", "Provider returned an invalid transcript.")
+            _validate_result(out)
             _failures.pop(name, None)
-            if not out.get("fallback"):
+            if not out.get("fallback") and not out.get("inference_skipped"):
                 _successes[name] = _successes.get(name, 0) + 1
             return out
         except asyncio.CancelledError:
@@ -92,7 +117,8 @@ async def _run_provider(provider, data, mime, language_hint, keywords):
             from ..core.telemetry import observe
             observe("transcribe", {"ASR_TIMEOUT": "timeout", "ASR_BUSY": "busy"}.get(
                 failure.code, "rejected"), event=True)
-            if failure.code not in {"ASR_UNSUPPORTED_LANGUAGE", "ASR_DECODE", "ASR_MODEL_UNAVAILABLE"}:
+            if failure.code not in {"ASR_UNSUPPORTED_LANGUAGE", "ASR_DECODE", "ASR_MODEL_UNAVAILABLE",
+                                    "ASR_DURATION_LIMIT", "ASR_CONFIGURATION"}:
                 count, _ = _failures.get(name, (0, 0.0))
                 _failures[name] = (count + 1, time.monotonic() + settings.ASR_CIRCUIT_RESET_S)
             raise failure from exc
@@ -115,7 +141,7 @@ RepresentationKind = Literal["original", "normalized", "enhanced", "segmented", 
 
 class ASRRepresentation(TypedDict):
     source: RepresentationKind
-    provider_input: Literal["normalized", "none", "unknown"]
+    provider_input: Literal["normalized", "enhanced", "none", "unknown"]
     processing_version: str | None
     segmentation_applied: bool
     enhancement_applied: bool
@@ -203,19 +229,20 @@ def evidence_package(primary: dict, secondary: dict | None, quality: dict | None
     explicitly None: no provider exposes it, and the key exists so nobody
     invents it later."""
     providers = [{"name": primary.get("provider"), "model_version": primary.get("model_version"),
-                  "live": not primary.get("fallback", False),
+                  "live": not primary.get("fallback", False) and not primary.get("inference_skipped"),
                   "input_representation": primary.get("input_representation", "unknown")}]
     if secondary is not None:
         providers.append({"name": secondary.get("provider"), "model_version": secondary.get("model_version"),
-                          "live": not secondary.get("fallback", False),
+                          "live": not secondary.get("fallback", False) and not secondary.get("inference_skipped"),
                           "input_representation": secondary.get("input_representation", "unknown")})
     provider_input = primary.get("input_representation", "unknown")
-    if provider_input not in ("none", "normalized", "unknown"):
+    if provider_input not in ("none", "normalized", "enhanced", "unknown"):
         provider_input = "unknown"
     candidates = [{"source": result.get("provider"), "model_id": result.get("model_version"),
                    "model_revision": result.get("model_revision"), "text": result.get("text"),
                    "language": result.get("language"),
                    "language_detection_note": result.get("language_detection_note"),
+                   "inference_skipped": result.get("inference_skipped"),
                    "word_timestamps": result.get("timestamps"),
                    "provider_confidence": result.get("confidence"),
                    "segment_avg_logprobs": result.get("segment_avg_logprobs"),
@@ -225,8 +252,9 @@ def evidence_package(primary: dict, secondary: dict | None, quality: dict | None
         "audio_quality": quality,
         "audio_representation": ASRRepresentation(
             source="original", provider_input=provider_input,
-            processing_version=NORMALIZE_VERSION if provider_input == "normalized" else None,
-            segmentation_applied=False, enhancement_applied=False, restored_audio_used=False),
+            processing_version=(NORMALIZE_VERSION + "+level-v1" if provider_input == "enhanced" else
+                                NORMALIZE_VERSION if provider_input == "normalized" else None),
+            segmentation_applied=False, enhancement_applied=provider_input == "enhanced", restored_audio_used=False),
         "providers": providers,
         "candidates": candidates,
         "secondary_trigger": trigger,
@@ -236,43 +264,70 @@ def evidence_package(primary: dict, secondary: dict | None, quality: dict | None
     }
 
 
+def _resolve_provider(name: str):
+    try:
+        return asr_providers.get_provider(name)
+    except ValueError as exc:
+        raise asr_providers.ASRFailure("ASR_CONFIGURATION", "Speech provider is not configured.") from exc
+
+
 async def orchestrate(data: bytes, mime: str, language_hint: str = "auto",
                       keywords: list[str] | None = None, quality: dict | None = None,
                       force_secondary: bool = False,
-                      allow_external_processing: bool = False) -> dict:
+                      allow_external_processing: bool = False, *, asr_provider: str | None = None,
+                      enhance_audio: bool = False) -> dict:
     """Run primary (+ conditional secondary) and return the full result.
 
     {"primary", "secondary" | None, "comparison", "evidence_package"}.
     meta_asr_service.transcribe() returns just ["primary"] — the exact
     pre-Phase-2 shape — so the default path is behavior-identical.
     """
-    configured = settings.PRIMARY_ASR_PROVIDER
+    explicit = asr_provider is not None
+    configured = asr_provider if explicit else settings.PRIMARY_ASR_PROVIDER
     decisions = []
-    try:
-        chosen = asr_providers.get_provider(configured)
-    except ValueError as exc:
-        raise asr_providers.ASRFailure("ASR_CONFIGURATION", "Unknown primary ASR provider.") from exc
+    chosen = _resolve_provider(configured)
     requires_cloud_permission = (chosen.capabilities().device == "remote" and
-                                 (configured != "meta-asr" or bool(settings.META_API_KEY)))
+                                 (explicit or configured != "meta-asr" or bool(settings.META_API_KEY)))
     if requires_cloud_permission and not allow_external_processing:
-        if not settings.LOCAL_FALLBACK_ENABLED:
+        if explicit or not settings.LOCAL_FALLBACK_ENABLED:
             raise asr_providers.ASRFailure("EXTERNAL_PROCESSING_CONSENT_REQUIRED",
                                             "Cloud speech recognition requires permission for this request.")
         configured = "local-whisper"
         decisions.append({"provider": configured, "reason": "cloud_permission_absent"})
     else:
-        decisions.append({"provider": configured, "reason": "configured_primary"})
+        decisions.append({"provider": configured, "reason": "selected" if explicit else "configured_primary"})
+    if explicit and chosen.capabilities().device == "remote" and not (await chosen.readiness())["configured"]:
+        raise asr_providers.ASRFailure("ASR_CONFIGURATION", "Speech provider is not configured.")
+    source_hash = hashlib.sha256(data).hexdigest()
+    processing = {"applied": False, "gain_db": 0, "reason": "disabled"}
+    if enhance_audio:
+        from .speech_input import adjust_level
+        try:
+            wav = await normalize_async(data, mime)
+            data, processing = await asyncio.to_thread(adjust_level, wav)
+            mime = "audio/wav"
+        except TimeoutError as exc:
+            raise _failure(exc) from exc
+        except ValueError as exc:
+            raise asr_providers.ASRFailure("ASR_DECODE", "Could not process recording.") from exc
     try:
-        primary = await _execute(asr_providers.get_provider(configured), data, mime, language_hint, keywords)
+        primary = await _execute(_resolve_provider(configured), data, mime, language_hint, keywords)
     except asr_providers.ASRFailure as exc:
-        if not settings.LOCAL_FALLBACK_ENABLED or configured == "local-whisper":
+        if explicit or not settings.LOCAL_FALLBACK_ENABLED or configured == "local-whisper":
             raise
         decisions.append({"provider": "local-whisper", "reason": "primary_failure", "failure_code": exc.code})
-        primary = await _execute(asr_providers.local_provider(), data, mime, language_hint, keywords)
+        primary = await _execute(_resolve_provider("local-whisper"), data, mime, language_hint, keywords)
+    if explicit and primary.get("fallback"):
+        raise asr_providers.ASRFailure("ASR_CONFIGURATION", "Selected speech provider is unavailable.")
     if primary.get("fallback") and settings.LOCAL_FALLBACK_ENABLED and configured == "meta-asr":
         decisions.append({"provider": "local-whisper", "reason": "primary_unavailable"})
-        primary = await _execute(asr_providers.local_provider(), data, mime, language_hint, keywords)
-    run, trigger = should_run_secondary(primary.get("text", ""), quality, force_secondary)
+        primary = await _execute(_resolve_provider("local-whisper"), data, mime, language_hint, keywords)
+    if explicit:
+        run, trigger = False, "single-provider-selected"
+    else:
+        run, trigger = should_run_secondary(primary.get("text", ""), quality, force_secondary)
+    if primary.get("inference_skipped") == "digital_silence":
+        run, trigger = False, "digital-silence"
     secondary = None
     if run:
         ok, name = asr_providers.second_available()
@@ -289,8 +344,12 @@ async def orchestrate(data: bytes, mime: str, language_hint: str = "auto",
                 except asr_providers.ASRFailure as exc:
                     trigger = "secondary-failed"
                     decisions.append({"provider": name, "reason": trigger, "failure_code": exc.code})
+    if processing["applied"]:
+        for result in (primary, secondary):
+            if result and result.get("input_representation") == "normalized":
+                result["input_representation"] = "enhanced"
     return {"primary": primary, "secondary": secondary,
             "comparison": compare_transcripts(primary, secondary),
             "evidence_package": {**evidence_package(primary, secondary, quality, trigger),
                                  "routing_decisions": decisions, "language_hint": language_hint,
-                                 "source_audio_sha256": hashlib.sha256(data).hexdigest()}}
+                                 "processing": processing, "source_audio_sha256": source_hash}}

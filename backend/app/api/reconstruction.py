@@ -2,7 +2,6 @@ import asyncio
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
-from sqlalchemy.orm.attributes import flag_modified as attributes_flag_modified
 
 from .. import models, schemas
 from ..core.database import get_db
@@ -43,14 +42,19 @@ def _owned_transcript(db: Session, user_id: int, transcript_id: int) -> models.T
 async def reconstruct(body: schemas.ReconstructIn, request: Request,
                       user: models.User = Depends(expensive_operation), db: Session = Depends(get_db)):
     t = _owned_transcript(db, user.id, body.transcript_id)
-    if settings.META_API_KEY and not body.allow_external_processing:
+    provider = body.reasoning_provider
+    if body.local_only and provider not in (None, "local-rules"):
+        raise HTTPException(422, "Local review cannot use a cloud model.")
+    cloud = (provider != "local-rules" if provider else bool(settings.META_API_KEY) and not body.local_only)
+    if cloud and not body.allow_external_processing:
         raise HTTPException(status_code=403, detail={"code": "EXTERNAL_PROCESSING_CONSENT_REQUIRED",
             "message": "Cloud reconstruction requires separate permission for this request."})
     prefs = db.query(models.UserPreference).filter(models.UserPreference.user_id == user.id).first()
-    ctx = personalization_service.retrieve_context(
-        db, user.id, t.text_original, t.language,
-        use_history=(prefs is None or prefs.use_history))
-    if not personalization_service.context_allowed(db, user.id, bool(settings.META_API_KEY)):
+    if personalization_service.context_allowed(db, user.id, cloud):
+        ctx = personalization_service.retrieve_context(
+            db, user.id, t.text_original, t.language,
+            use_history=(prefs is None or prefs.use_history))
+    else:
         ctx = {"vocab_map": {}, "spark_vocabulary": [], "history": [], "pattern_hints": [], "context_used": []}
     ctx["uncertainty"] = (t.evidence or {}).get("uncertainty", [])
     ctx["secondary_text"] = (t.evidence or {}).get("secondary_text")
@@ -83,7 +87,9 @@ async def reconstruct(body: schemas.ReconstructIn, request: Request,
             await asyncio.sleep(0.1)
 
     provider = asyncio.create_task(reconstruction_service.suggest(
-        original_text, vocab, history, language, body.user_request, reliability, context=ctx))
+        original_text, vocab, history, language, body.user_request, reliability, context=ctx,
+        local_only=body.local_only or provider == "local-rules",
+        **({"reasoning_provider": provider} if provider else {})))
     older = _active_reconstructions.get(key)
     if older is not None and not older.done():
         older.cancel()  # includes work queued on the provider semaphore
@@ -147,8 +153,9 @@ async def reconstruct(body: schemas.ReconstructIn, request: Request,
     row.status = "pending"
     db.commit()
     db.refresh(row)
+    review = _review(db, user.id, row)
     return {"suggestion_id": row.id, **out, "provider": row.provider, "model_version": row.model_version,
-            "routed_to_wonder": False}
+            "routed_to_wonder": False, "review": review, "needs_clarification": bool(review["questions"])}
 
 
 @router.post("/reconstruction/alternatives")
@@ -177,31 +184,45 @@ def clarify_questions(suggestion_id: int, user: models.User = Depends(current_us
     )
     if s is None:
         raise HTTPException(status_code=404, detail="Suggestion not found")
+    return _review(db, user.id, s)
+
+
+def _review(db: Session, user_id: int, s: models.Suggestion) -> dict:
     t = s.transcript
-    questions = _questions_for(db, user.id, s)
-    answers = s.clarification_answers or {}
-    return {"suggestion_id": s.id,
-            "audio_url": f"/api/v1/audio/sessions/{t.audio.session_id}/audio/{t.audio_id}",
-            "questions": questions,
-            "answers": answers,
+    questions = _questions_for(db, user_id, s)
+    answers = clarification_service.current_answers(questions, s.clarification_answers)
+    choices = personalization_service.personal_choices(db, user_id, t.text_original, t.language)
+    audio_url = None
+    if t.audio.consent_stored:
+        from ..services import audio_service
+        prefs = db.get(models.UserPreference, user_id)
+        try:
+            audio_service.assert_retained(t.audio.file_path,
+                prefs.audio_retention_days if prefs else settings.AUDIO_RETENTION_DAYS, t.audio.created_at)
+        except (HTTPException, OSError):
+            pass  # Expired or unavailable audio must not prevent text review.
+        else:
+            audio_url = f"/api/v1/audio/sessions/{t.audio.session_id}/audio/{t.audio_id}"
+    return {"suggestion_id": s.id, "audio_url": audio_url, "questions": questions,
+            "answers": answers, "personal_choices": choices,
+            "review_revision": clarification_service.fingerprint([s.id, questions, answers, choices]),
             "unresolved_blockers": [q["id"] for q in clarification_service.unresolved_blockers(questions, answers)]}
+
+
+def _verify_revision(review: dict, expected: str | None):
+    if expected is not None and review["review_revision"] != expected:
+        raise HTTPException(409, {"code": "STALE_REVIEW", "message": "Review the current questions and choices."})
 
 
 @router.post("/reconstruction/questions/{suggestion_id}/answer")
 def answer_question(suggestion_id: int, body: schemas.ClarifyAnswerIn,
                     user: models.User = Depends(current_user), db: Session = Depends(get_db)):
     """Phase 8: answer or explicitly skip one question."""
-    s = (
-        db.query(models.Suggestion)
-        .join(models.Transcript, models.Suggestion.transcript_id == models.Transcript.id)
-        .join(models.AudioAsset, models.Transcript.audio_id == models.AudioAsset.id)
-        .join(models.CommSession, models.AudioAsset.session_id == models.CommSession.id)
-        .filter(models.Suggestion.id == suggestion_id, models.CommSession.user_id == user.id)
-        .first()
-    )
-    if s is None:
-        raise HTTPException(status_code=404, detail="Suggestion not found")
-    questions = _questions_for(db, user.id, s)
+    from .feedback import _owned_suggestion, _require_current
+    s = _owned_suggestion(db, user.id, suggestion_id)
+    review = _review(db, user.id, s)
+    _verify_revision(review, body.review_revision)
+    questions = review["questions"]
     q = next((x for x in questions if x["id"] == body.question_id), None)
     if q is None:
         raise HTTPException(status_code=404, detail="Question not found (it may have resolved)")
@@ -209,14 +230,18 @@ def answer_question(suggestion_id: int, body: schemas.ClarifyAnswerIn,
         record = clarification_service.apply_answer(q, body.kind, body.value)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail="Invalid clarification answer.") from exc
-    answers = dict(s.clarification_answers or {})
-    answers[q["id"]] = record
+    _require_current(db, s)
+    draft = body.draft if body.draft is not None else s.transcript.text_original
+    preview = clarification_service.preview(q, record, draft)
+    record["question_key"] = clarification_service.fingerprint(q)
+    answers = {**review["answers"], q["id"]: record}
     s.clarification_answers = answers
-    attributes_flag_modified(s, "clarification_answers")
+    review["answers"] = answers
+    review["review_revision"] = clarification_service.fingerprint(
+        [s.id, questions, answers, review["personal_choices"]])
+    review["unresolved_blockers"] = [x["id"] for x in clarification_service.unresolved_blockers(questions, answers)]
     db.commit()
-    remaining = clarification_service.unresolved_blockers(questions, answers)
-    return {"question_id": q["id"], "recorded": record,
-            "unresolved_blockers": [x["id"] for x in remaining]}
+    return {**review, "question_id": q["id"], "recorded": record, **preview}
 
 
 @router.post("/reconstruction/clarify/{suggestion_id}")

@@ -50,6 +50,32 @@ def test_binding_and_limits(auth):
     assert client.post(url, headers=auth, json=body).status_code == 401
 
 
+def test_local_voice_requires_bound_message_and_can_use_browser(auth, monkeypatch):
+    mid = approved(auth)
+    calls = []
+    monkeypatch.setattr(speech.hindi_speech, "available", lambda lang: lang == "hinglish")
+    def render(text, speed):
+        calls.append((text, speed))
+        output = io.BytesIO()
+        with wave.open(output, "wb") as stream:
+            stream.setparams((1, 2, 16000, 0, "NONE", "not compressed"))
+            stream.writeframes(b"\x01\x00" * 16000)
+        return output.getvalue()
+    monkeypatch.setattr(speech.hindi_speech, "synthesize", render)
+    def send(**extra):
+        return client.post(base + "synthesize", headers=auth, json={
+            "approved_message_id": mid, "provider": "device", "speed": 1.2, **extra})
+    assert send(approved_message_id=99999999).status_code == 404
+    assert send(prefer_browser=True).json()["fallback"]
+    assert not calls
+    response = send()
+    result = response.json()
+    assert result["provider"] == "local-piper" and not result["fallback"]
+    assert result["audio_url"].startswith("data:audio/wav;base64,")
+    assert calls == [(result["confirmed_text"], 1.2)]
+    assert "no-store" in response.headers["cache-control"]
+
+
 def test_options(auth):
     for options in ({"tts_pitch": 3}, {"tts_speed": 0}, {"tts_volume": -1},
                     {"tts_provider": "remote"}, {"tts_voice": "<voice>"}):

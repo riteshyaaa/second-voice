@@ -18,10 +18,12 @@ async def transcribe(data: bytes, mime: str, language_hint: str = "auto", keywor
 async def transcribe_multi(data: bytes, mime: str, language_hint: str = "auto",
                            keywords: list[str] | None = None, quality: dict | None = None,
                            force_secondary: bool = False,
-                           allow_external_processing: bool = False) -> dict:
+                           allow_external_processing: bool = False,
+                           asr_provider: str | None = None, enhance_audio: bool = False) -> dict:
     """Full orchestration: primary + conditional secondary + comparison."""
     return await asr_orchestration.orchestrate(data, mime, language_hint, keywords, quality,
-                                              force_secondary, allow_external_processing)
+                                              force_secondary, allow_external_processing,
+                                              asr_provider=asr_provider, enhance_audio=enhance_audio)
 
 
 def status() -> ProviderStatus:

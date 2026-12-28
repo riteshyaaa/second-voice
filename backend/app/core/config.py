@@ -12,7 +12,16 @@ class Settings(BaseSettings):
     SESSION_MINUTES: int = Field(default=30, ge=5, le=60)
     TRUSTED_HOSTS: str = ""
 
+    OPENAI_API_KEY: str = ""
+    OPENAI_ASR_MODEL: str = "gpt-transcribe"
+    OPENAI_TEXT_MODEL: str = ""
+    ANTHROPIC_API_KEY: str = ""
+    ANTHROPIC_MODEL: str = ""
+    SARVAM_API_KEY: str = ""
+    SARVAM_ASR_MODEL: str = "saaras:v4"
+
     META_API_KEY: str = ""
+    PREFER_META_SUGGESTIONS: bool = False
     META_BASE_URL: str = "https://api.meta.ai/v1"
     META_ASR_MODEL: str = "muse-voice-transcribe-1.0"
     META_SPARK_MODEL: str = "muse-spark-1.3"
@@ -44,6 +53,7 @@ class Settings(BaseSettings):
     RESTORATION_TIMEOUT_S: float = Field(default=180.0, gt=0, le=600)
 
     TTS_PROVIDER: str = "webspeech-fallback"
+    LOCAL_HINDI_TTS: bool = False
     AZURE_SPEECH_KEY: str = ""
     AZURE_SPEECH_REGION: str = ""
     ELEVENLABS_API_KEY: str = ""

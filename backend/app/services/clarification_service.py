@@ -11,7 +11,10 @@ diffs are never interrogated. Answering OR explicitly skipping resolves a
 question — skipping preserves the uncertainty instead of hiding it.
 High-impact blockers gate confirmation (overridable with explicit force).
 """
+import hashlib
+import json
 import re
+import unicodedata
 
 MAX_QUESTIONS = 3
 TRIVIAL = {"the", "a", "an", "is", "are", "was", "were", "be", "been", "am",
@@ -41,12 +44,12 @@ def build_questions(transcript_text: str, evidence: dict, suggestion: dict | Non
     questions: list[dict] = []
     n = 0
 
-    def add(target, question, options, severity, reason):
+    def add(target, question, options, severity, reason, *, span=None, whole=False):
         nonlocal n
         n += 1
         questions.append({"id": _qid(n), "target": target, "question": question,
                           "options": options, "allows": ["select", "type", "saved_phrase", "skip"],
-                          "severity": severity, "reason": reason})
+                          "severity": severity, "reason": reason, "span": span, "whole": whole})
 
     secondary_text = ev.get("secondary_text")
     primary = {"text": transcript_text, "language": "", "provider": primary_provider, "model_version": ""}
@@ -54,18 +57,24 @@ def build_questions(transcript_text: str, evidence: dict, suggestion: dict | Non
                                               "provider": secondary_provider or "",
                                               "model_version": ""} if secondary_text else None)
     divergence = comparison.get("meaning_divergence") or []
-    if divergence and secondary_text:
-        for problem in divergence[:2]:
-            diffs = [d for d in comparison.get("word_diffs", []) if not _trivial_diff(d)][:1]
-            if not diffs:
-                continue
-            d = diffs[0]
-            add(f"'{d['from']}' vs '{d['to']}'",
-                "These readings differ in meaning — which did you intend?",
-                [{"id": f"q{n + 1}a", "label": d["from"], "source": f"{primary_provider} reading"},
-                 {"id": f"q{n + 1}b", "label": d["to"], "source": f"{secondary_provider or 'second engine'} reading"}],
-                "blocks_speech", f"engines disagree: {problem}")
-            break  # one blocker per divergence set is enough to stop and ask
+    def engine_question(diff, *, blocker):
+        left, right = diff["from"], diff["to"]
+        # Insertions/deletions, or multiple linked edits, need both full
+        # readings. Substituting just one portion could invent a third one.
+        whole = not left or not right or len(comparison["word_diffs"]) > 1
+        if whole:
+            left, right = transcript_text, secondary_text
+        add("the whole sentence" if whole else f"'{left}' vs '{right}'",
+            "These readings differ in meaning — which did you intend?" if blocker else "Which wording did you say?",
+            [{"id": f"q{n + 1}a", "label": left, "source": f"{primary_provider} reading"},
+             {"id": f"q{n + 1}b", "label": right, "source": f"{secondary_provider or 'second engine'} reading"}],
+            "blocks_speech" if blocker else "advisory",
+            f"engines disagree: {divergence[0]}" if blocker else "wording differs between engines",
+            span=left, whole=whole)
+
+    diffs = [d for d in comparison.get("word_diffs", []) if not _trivial_diff(d)]
+    if divergence and secondary_text and transcript_text:
+        engine_question(diffs[0] if diffs else {"from": "", "to": ""}, blocker=True)
 
     toks = set(_tokens(transcript_text))
     seen_terms: set[str] = set()  # one question per ambiguous term
@@ -83,7 +92,7 @@ def build_questions(transcript_text: str, evidence: dict, suggestion: dict | Non
             "You've corrected this word different ways — which one this time?",
             [{"id": f"q{n + 1}{chr(97 + i)}", "label": r, "source": "your past correction"}
              for i, r in enumerate(readings[:4])],
-            "blocks_speech", "ambiguous personal pattern")
+            "blocks_speech", "ambiguous personal pattern", span=p["from"])
 
     indicators = ev.get("uncertainty", []) or []
     if len(questions) < MAX_QUESTIONS and any(i.get("kind") == "language_mismatch" for i in indicators):
@@ -95,21 +104,14 @@ def build_questions(transcript_text: str, evidence: dict, suggestion: dict | Non
                  for i, L in enumerate(langs[:3])],
                 "advisory", "engines disagree on language")
 
-    if (secondary_text and comparison.get("verdict") == "disagree"
-            and len(questions) < MAX_QUESTIONS and not divergence):
-        diffs = [d for d in comparison.get("word_diffs", []) if not _trivial_diff(d)][:2]
-        for d in diffs:
-            if len(questions) >= MAX_QUESTIONS:
-                break
-            add(f"'{d['from']}' vs '{d['to']}'", "Which wording did you say?",
-                [{"id": f"q{n + 1}a", "label": d["from"], "source": f"{primary_provider} reading"},
-                 {"id": f"q{n + 1}b", "label": d["to"], "source": f"{secondary_provider or 'second engine'} reading"}],
-                "advisory", "wording differs between engines (meaning intact)")
+    if (secondary_text and transcript_text and comparison.get("verdict") == "disagree"
+            and len(questions) < MAX_QUESTIONS and not divergence and diffs):
+        engine_question(diffs[0], blocker=False)
 
     if not questions and suggestion and suggestion.get("needs_clarification"):
         add("the whole sentence",
             suggestion.get("clarification_question") or "Could you say the key word once more?",
-            [], "advisory", "model asked for clarification without a targeted span")
+            [], "advisory", "model asked for clarification without a targeted span", span=transcript_text, whole=True)
     return questions[:MAX_QUESTIONS]
 
 
@@ -135,3 +137,45 @@ def apply_answer(question: dict, kind: str, value: str | None) -> dict:
     if not (value or "").strip() or len(value) > 200:
         raise ValueError(f"{kind} needs 1–200 characters of text")
     return {"kind": kind, "value": value.strip(), "skipped": False}
+
+
+def fingerprint(value: object) -> str:
+    """Stable across database JSON key ordering and API requests."""
+    return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def current_answers(questions: list[dict], saved: dict | None) -> dict:
+    # q1 may now refer to a different word or different options. Older,
+    # unbound answers must also be re-reviewed before clearing a blocker.
+    return {q["id"]: row for q in questions
+            if (row := (saved or {}).get(q["id"])) and row.get("question_key") == fingerprint(q)}
+
+
+def _word_part(char: str) -> bool:
+    return char.isalnum() or char in "_'’" or unicodedata.category(char) in {"Mn", "Mc", "Me", "Cf"}
+
+
+def preview(question: dict, answer: dict, draft: str) -> dict:
+    """Suggest one literal edit. Never rewrite a stored transcript or draft."""
+    manual = {"preview_status": "manual", "preview_text": None}
+    if answer["skipped"]:
+        return {"preview_status": "skipped", "preview_text": None}
+    span = question.get("span")
+    if not span:  # e.g. language options are not sentence text
+        return manual
+    replacement = answer.get("label") or answer["value"]
+    if question.get("whole"):
+        if draft != span:
+            return manual
+        result = replacement
+    else:
+        matches = [m for m in re.finditer(re.escape(span), draft, re.IGNORECASE)
+                   if (not m.start() or not _word_part(draft[m.start() - 1]))
+                   and (m.end() == len(draft) or not _word_part(draft[m.end()]))]
+        if len(matches) != 1:
+            return manual
+        match = matches[0]
+        result = draft[:match.start()] + replacement + draft[match.end():]
+    if len(result) > 5000 or not result.strip():
+        return manual
+    return {"preview_status": "unchanged" if result == draft else "ready", "preview_text": result}

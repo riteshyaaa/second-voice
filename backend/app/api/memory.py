@@ -11,6 +11,56 @@ router = APIRouter(prefix="/api/v1", tags=["vocabulary-memory"])
 
 
 # --- Vocabulary ---
+def _owned_vocabulary(db: Session, user_id: int, entry_id: int) -> models.VocabularyEntry:
+    entry = db.query(models.VocabularyEntry).filter_by(
+        id=entry_id, user_id=user_id).with_for_update().first()
+    if entry is None:
+        raise HTTPException(404, "Entry not found")
+    return entry
+
+
+def _sync_vocabulary_events(db: Session, entry: models.VocabularyEntry, previous: str, *, forget=False):
+    # Before entry_id was recorded the event held the spelling at creation.
+    # The oldest pre-edit snapshot retains it even across multiple rollbacks.
+    initial = db.query(models.ProfileRevision.snapshot).filter_by(
+        user_id=entry.user_id, entity="vocab", entity_id=entry.id
+    ).order_by(models.ProfileRevision.id).limit(1).scalar()
+    original = normalize_term((initial or {}).get("term") or previous)
+    events = db.query(models.LearningEvent).filter_by(user_id=entry.user_id, kind="vocab")
+    linked, legacy, owned = set(), [], []
+    for event in events.order_by(models.LearningEvent.id).with_for_update().yield_per(100):
+        detail = event.detail or {}
+        if "entry_id" in detail:
+            linked.add(detail["entry_id"])
+            if detail["entry_id"] == entry.id:
+                owned.append(event)
+        elif normalize_term(str(detail.get("term", ""))) == original:
+            legacy.append(event)
+
+    if legacy and not owned:
+        # A rename frees the spelling for reuse. Pair unlinked creations by
+        # insertion order, excluding entries with a known event. SQLite's
+        # timestamps alone cannot distinguish creations within one second.
+        vocab, revision = models.VocabularyEntry, models.ProfileRevision
+        first = (db.query(revision.snapshot).filter(
+            revision.user_id == entry.user_id, revision.entity == "vocab",
+            revision.entity_id == vocab.id
+        ).order_by(revision.id).limit(1).correlate(vocab).scalar_subquery())
+        rows = (db.query(vocab.id, vocab.term, first).filter_by(user_id=entry.user_id)
+                .order_by(vocab.id).yield_per(100))
+        matches = (vid for vid, term, snapshot in rows if vid not in linked
+                   and normalize_term((snapshot or {}).get("term") or term) == original)
+        for vid, event in zip(matches, legacy):
+            if vid == entry.id:
+                owned.append(event)
+                break
+    for event in owned:
+        if forget:
+            db.delete(event)
+        else:
+            event.detail = {"entry_id": entry.id, "term": entry.term, "language": entry.language}
+
+
 @router.get("/vocabulary")
 def list_vocab(user: models.User = Depends(current_user), db: Session = Depends(get_db),
                language: str | None = None):
@@ -33,9 +83,8 @@ def add_vocab(body: schemas.VocabIn, user: models.User = Depends(current_user), 
 @router.patch("/vocabulary/{entry_id}")
 def edit_vocab(entry_id: int, body: schemas.VocabPatch, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
     """Phase 5: every learned entry is editable (edits bump version)."""
-    r = db.query(models.VocabularyEntry).filter(models.VocabularyEntry.id == entry_id, models.VocabularyEntry.user_id == user.id).first()
-    if r is None:
-        raise HTTPException(status_code=404, detail="Entry not found")
+    r = _owned_vocabulary(db, user.id, entry_id)
+    previous = r.term
     if body.term is not None:
         norm = normalize_term(body.term)
         if not norm:
@@ -60,6 +109,7 @@ def edit_vocab(entry_id: int, body: schemas.VocabPatch, user: models.User = Depe
             raise HTTPException(status_code=422, detail="status must be approved|provisional")
         r.status = body.status
     r.version += 1
+    _sync_vocabulary_events(db, r, previous)
     db.commit()
     return {"id": r.id, "term": r.term, "version": r.version, "status": r.status}
 
@@ -76,11 +126,12 @@ def vocab_revisions(entry_id: int, user: models.User = Depends(current_user), db
 @router.post("/vocabulary/{entry_id}/rollback/{rev_id}")
 def vocab_rollback(entry_id: int, rev_id: int, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
     """Phase 6: restore a snapshot (journals pre-restore state, bumps version)."""
-    r = db.query(models.VocabularyEntry).filter(models.VocabularyEntry.id == entry_id, models.VocabularyEntry.user_id == user.id).first()
+    r = _owned_vocabulary(db, user.id, entry_id)
+    previous = r.term
     rev = db.query(models.ProfileRevision).filter(
         models.ProfileRevision.id == rev_id, models.ProfileRevision.user_id == user.id,
         models.ProfileRevision.entity == "vocab", models.ProfileRevision.entity_id == entry_id).first()
-    if r is None or rev is None:
+    if rev is None:
         raise HTTPException(status_code=404, detail="Entry or revision not found")
     db.add(models.ProfileRevision(user_id=user.id, entity="vocab", entity_id=r.id,
                                   snapshot={"term": r.term, "language": r.language,
@@ -89,23 +140,24 @@ def vocab_rollback(entry_id: int, rev_id: int, user: models.User = Depends(curre
     snap = rev.snapshot or {}
     r.term = snap.get("term", r.term)
     r.normalized = normalize_term(r.term)
+    if db.query(models.VocabularyEntry.id).filter(
+            models.VocabularyEntry.user_id == user.id, models.VocabularyEntry.normalized == r.normalized,
+            models.VocabularyEntry.id != r.id).first():
+        raise HTTPException(409, "That vocabulary entry already exists")
     r.language = snap.get("language", r.language)
     r.category = snap.get("category", r.category)
     r.status = snap.get("status", r.status)
     r.version += 1
+    _sync_vocabulary_events(db, r, previous)
     db.commit()
     return {"id": r.id, "term": r.term, "version": r.version}
 
 
 @router.delete("/vocabulary/{entry_id}")
 def delete_vocab(entry_id: int, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
-    r = db.query(models.VocabularyEntry).filter(models.VocabularyEntry.id == entry_id, models.VocabularyEntry.user_id == user.id).first()
-    if r is None:
-        raise HTTPException(status_code=404, detail="Entry not found")
+    r = _owned_vocabulary(db, user.id, entry_id)
+    _sync_vocabulary_events(db, r, r.term, forget=True)
     db.query(models.ProfileRevision).filter_by(user_id=user.id, entity="vocab", entity_id=r.id).delete()
-    for event in db.query(models.LearningEvent).filter_by(user_id=user.id, kind="vocab").all():
-        if normalize_term(str((event.detail or {}).get("term", ""))) == r.normalized:
-            db.delete(event)
     db.delete(r)
     db.commit()
     return {"deleted": entry_id}

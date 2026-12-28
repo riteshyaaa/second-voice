@@ -22,7 +22,9 @@ from ..core.database import SessionLocal, get_db
 from ..core.security import account_tag
 from ..core.deps import current_user
 from ..services import asr_orchestration, asr_providers, audio_intelligence, audio_service
-from .transcription import _recognize
+from .transcription import _recognize, _routing
+from typing import get_args
+from ..schemas import RecognitionProvider
 
 router = APIRouter(prefix="/api/v1", tags=["streaming"])
 RATE = 16000
@@ -148,6 +150,8 @@ class StreamSession:
         self.finalizing = self.capture_started = self.started = time.monotonic()
         self.language = "auto"
         self.allow_external = False
+        self.asr_provider = None
+        self.enhance_audio = False
         self.pause_tolerance = 4.0
 
     def authorized(self, renew=False):
@@ -264,6 +268,15 @@ class StreamSession:
                 raise ValueError("INVALID_PAUSE_TOLERANCE")
             if not isinstance(m.get("allow_external_processing", False), bool):
                 raise ValueError("INVALID_PERMISSION")
+            provider = m.get("asr_provider")
+            if provider is not None and provider not in get_args(RecognitionProvider):
+                raise ValueError("INVALID_PROVIDER")
+            if provider and provider != "local-whisper" and not m.get("allow_external_processing"):
+                raise ValueError("EXTERNAL_PROCESSING_CONSENT_REQUIRED")
+            if not isinstance(m.get("enhance_audio", False), bool):
+                raise ValueError("INVALID_PROCESSING")
+            self.asr_provider = provider
+            self.enhance_audio = m.get("enhance_audio", False)
             if coord.shared:
                 try:
                     coord.reserve("recording", self.user_id, self.key, 12, MAX_CONNECTIONS, 1, self.lease)
@@ -360,14 +373,15 @@ class StreamSession:
                 if not owned or user is None or account_tag(user.password_hash) != self.account or identity(self.key) is None:
                     raise ValueError("SESSION_UNAVAILABLE")
                 result = await _recognize(data, "audio/wav", quality, self.language, [],
-                                          self.allow_external, user, db)
+                                          self.allow_external, user, db,
+                                          **_routing(self.asr_provider, self.enhance_audio))
                 if self.closed or revision != self.revision:
                     t.observe("publication", "stale", event=True)
                     return
                 # Account/session revocation may have happened during provider work.
                 still_owned = db.query(models.CommSession.id).filter(
                     models.CommSession.id == self.session_id,
-                    models.CommSession.user_id == self.user_id).first()
+                    models.CommSession.user_id == self.user_id).with_for_update().first()
                 still_user = db.query(models.User.password_hash).filter(models.User.id == self.user_id).scalar()
                 if not still_user or account_tag(still_user) != self.account or not still_owned or identity(self.key) is None:
                     raise ValueError("SESSION_UNAVAILABLE")
@@ -386,6 +400,8 @@ class StreamSession:
                                 text=result["response"]["text_original"], language=result["response"]["language"],
                                 reported_language=result["response"].get("reported_language", result["response"]["language"]),
                                 provider=result["response"]["provider"],
+                                processing=result["response"].get("processing"),
+                                selected_candidate=result["response"].get("selected_candidate", "primary"),
                                 model_version=result["response"]["model_version"],
                                 uncertainty=result["response"]["uncertainty"],
                                 revision=self.revision, audio_retained=False)

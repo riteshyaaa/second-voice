@@ -39,11 +39,17 @@ class AudioMetaIn(BaseModel):
     consent_stored: bool = False
 
 
+RecognitionProvider = Literal["local-whisper", "meta-asr", "openai", "sarvam"]
+ReasoningProvider = Literal["local-rules", "meta", "openai", "anthropic"]
+
+
 class TranscribeIn(BaseModel):
     audio_id: int
+    asr_provider: RecognitionProvider | None = None
+    enhance_audio: bool = Field(default=False, strict=True)
     language_hint: str = Field(default="auto", max_length=16)
     keywords: list[str] = Field(default_factory=list, max_length=50)
-    allow_external_processing: bool = False
+    allow_external_processing: bool = Field(default=False, strict=True)
 
 
 class CompareIn(TranscribeIn):
@@ -53,7 +59,9 @@ class CompareIn(TranscribeIn):
 class ReconstructIn(BaseModel):
     transcript_id: int
     user_request: str = Field(default="", max_length=2000)
-    allow_external_processing: bool = False
+    allow_external_processing: bool = Field(default=False, strict=True)
+    reasoning_provider: ReasoningProvider | None = None
+    local_only: bool = Field(default=False, strict=True)
 
 
 class AlternativesIn(BaseModel):
@@ -69,12 +77,15 @@ class ConfirmIn(BaseModel):
     source: str = Field(default="accepted", max_length=24)
     save_as_learning: bool = False
     force: bool = False  # Phase 8: explicit override of clarification blockers
+    review_revision: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
 
 
 class ClarifyAnswerIn(BaseModel):
     question_id: str = Field(max_length=16)
     kind: str = Field(max_length=16)  # select|type|saved_phrase|skip
     value: str | None = Field(default=None, max_length=200)
+    draft: str | None = Field(default=None, max_length=5000)
+    review_revision: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
 
 
 class FeedbackIn(BaseModel):
@@ -136,6 +147,7 @@ class CardPatch(BaseModel):
 
 
 class SpeechOptions(BaseModel):
+    prefer_browser: bool = False
     model_config = {"extra": "forbid", "strict": True}
     provider: Literal["device", "configured"] = "configured"
     expected_provider: Literal["azure", "google"] | None = None

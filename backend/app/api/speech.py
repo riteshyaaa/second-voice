@@ -17,7 +17,7 @@ from .. import models, schemas
 from ..core.database import get_db
 from ..core.config import settings
 from ..core.deps import current_user
-from ..services import tts_service
+from ..services import hindi_speech, tts_service
 
 router = APIRouter(prefix="/api/v1/speech", tags=["speech"])
 _active: set[int] = set()
@@ -55,6 +55,7 @@ def admission(uid):
 @router.get("/voices")
 def voices(language: str = "en", user: models.User = Depends(current_user)):
     return {"language": language, "voices": tts_service.voices_for(language),
+            "local_hindi": hindi_speech.available(language),
             "registry": tts_service.capabilities()}
 
 
@@ -87,6 +88,23 @@ async def render(body, text, language):
     if device:
         if "<" in text or ">" in text:
             raise HTTPException(422, "Device speech cannot safely read markup. Show the written message.")
+        if body.provider == "device" and not body.prefer_browser and hindi_speech.available(language):
+            if "[[" in text or "]]" in text or "\x00" in text:
+                raise HTTPException(422, "Remove speech markup and confirm again.")
+            try:
+                data = await asyncio.wait_for(
+                    asyncio.to_thread(hindi_speech.synthesize, text, body.speed), TIMEOUT)
+                tts_service.validate_audio(data)
+            except BlockingIOError:
+                raise HTTPException(429, "Local voice busy. Try again shortly.") from None
+            except OverflowError:
+                raise HTTPException(422, "Speech exceeds 90 seconds. Shorten the message and confirm again.") from None
+            except TimeoutError:
+                raise HTTPException(504, "Local speech timed out. Try a shorter message.") from None
+            except Exception:
+                raise HTTPException(503, "Local Hindi voice unavailable. Try a browser voice or show the message.") from None
+            return dict(provider="local-piper", voice="Priyamvada", fallback=False,
+                        audio_url="data:audio/wav;base64," + base64.b64encode(data).decode("ascii"))
         telemetry.observe("speech", "fallback")
         return dict(provider="browser-speechSynthesis", voice="", fallback=True, audio_url="")
     try:

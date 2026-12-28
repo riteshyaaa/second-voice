@@ -174,7 +174,8 @@ def private_path(path: str) -> str:
     return path
 
 
-def load_audio(path: str, retention_days: int, created_at: datetime | None = None) -> bytes:
+def assert_retained(path: str, retention_days: int, created_at: datetime | None = None) -> None:
+    """Check availability without reading private audio during text review."""
     if not path or not os.path.exists(private_path(path)):
         raise HTTPException(status_code=410, detail="Audio expired or deleted per retention policy.")
     if created_at is not None:
@@ -185,6 +186,10 @@ def load_audio(path: str, retention_days: int, created_at: datetime | None = Non
     age_days = (time.time() - os.path.getmtime(path)) / 86400
     if age_days > retention_days:
         raise HTTPException(status_code=410, detail="Audio expired per retention policy.")
+
+
+def load_audio(path: str, retention_days: int, created_at: datetime | None = None) -> bytes:
+    assert_retained(path, retention_days, created_at)
     with open(path, "rb") as f:
         data = f.read(MAX_BYTES + 1)
     if len(data) > MAX_BYTES:

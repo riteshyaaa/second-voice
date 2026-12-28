@@ -153,7 +153,8 @@ async def test_empty_primary_abstains_before_persistence(monkeypatch):
 
     monkeypatch.setattr(transcription.meta_asr_service, "transcribe_multi", empty)
     # This unit checks abstention; Phase 5A tests exercise real profile queries.
-    monkeypatch.setattr(transcription.personalization_service, "asr_vocabulary", lambda *_args: [])
+    monkeypatch.setattr(transcription.personalization_service, "asr_vocabulary",
+                        lambda *_args, local_hints=False: [])
     monkeypatch.setattr(settings, "PRIMARY_ASR_PROVIDER", "local-whisper")
     with pytest.raises(HTTPException) as exc:
         await transcription._recognize(b"x", "audio/wav", {}, "hi", [], False,

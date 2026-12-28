@@ -272,6 +272,8 @@ class LocalWhisperProvider(ASRProvider):
         if not error:
             try:
                 self._import()
+            except OSError:
+                error = "Local speech runtime could not load its native libraries."
             except RuntimeError as exc:
                 error = str(exc)
         return {"configured": True, "model_ready": error is None,
@@ -283,6 +285,8 @@ class LocalWhisperProvider(ASRProvider):
             import faster_whisper  # type: ignore
         except ImportError as exc:
             raise RuntimeError("faster-whisper not installed") from exc
+        except OSError as exc:
+            raise RuntimeError("Local speech runtime could not load its native libraries.") from exc
         return faster_whisper
 
     def supported_languages(self) -> list[str]:
@@ -298,12 +302,12 @@ class LocalWhisperProvider(ASRProvider):
         return {"ok": True, "live": ready["model_ready"], "detail": ready["detail"]}
 
     def provider_metadata(self) -> dict:
-        live: bool | str = self._artifact_error() or True
-        if live is True:
+        live = self._artifact_error() is None
+        if live:
             try:
                 self._import()
-            except RuntimeError as exc:
-                live = str(exc)
+            except (RuntimeError, OSError):
+                live = False
         return {"name": self.name, "model_version": self.model_id, "live": live}
 
     def preload(self) -> None:
@@ -367,12 +371,13 @@ class LocalWhisperProvider(ASRProvider):
             if not self._native_lock.acquire(blocking=False):
                 raise ASRFailure("ASR_BUSY", "Local model is processing another request.", retryable=True)
             try:
-                self._initialize(fw)
-            # Pass a float32 ndarray directly: avoids the engine's container
-            # decoder (PyAV version-sensitive) — input is always our own
-            # normalized mono s16le 16 kHz WAV at this point.
+                # Exact digital silence can hallucinate prompt words. Keep
+                # even the quietest nonzero signal eligible for recognition.
                 with wave.open(io.BytesIO(wav), "rb") as w:
                     frames = w.readframes(w.getnframes())
+                if not any(frames):
+                    return "", None, [], [], True
+                self._initialize(fw)
                 samples = array.array("h", frames)
                 audio = np.asarray(samples, dtype=np.float32) / 32768.0
                 begin = time.perf_counter()
@@ -392,12 +397,12 @@ class LocalWhisperProvider(ASRProvider):
                 words = [{"word": word.word, "start": word.start, "end": word.end}
                          for seg in collected for word in (getattr(seg, "words", None) or [])]
                 log_probs = [seg.avg_logprob for seg in collected if getattr(seg, "avg_logprob", None) is not None]
-                return " ".join(s.text.strip() for s in collected).strip(), info.language, words, log_probs
+                return " ".join(s.text.strip() for s in collected).strip(), info.language, words, log_probs, False
             finally:
                 self._native_lock.release()
 
         try:
-            text, detected, words, log_probs = await asyncio.to_thread(_run)
+            text, detected, words, log_probs, silent = await asyncio.to_thread(_run)
         except ASRFailure:
             raise
         except Exception as exc:
@@ -416,6 +421,7 @@ class LocalWhisperProvider(ASRProvider):
             "language_detection_note": "Hinglish hint uses automatic Whisper language detection" if language_hint == "hinglish" else None,
             "fallback": False,
             "abstained": not bool(text.strip()),
+            "inference_skipped": "digital_silence" if silent else None,
             "input_representation": "normalized",
         }
 
@@ -441,6 +447,9 @@ def local_provider() -> LocalWhisperProvider:
 
 
 def get_provider(name: str) -> ASRProvider:
+    if name in ("openai", "sarvam"):
+        from .cloud_asr import CloudASR
+        return CloudASR(name)
     if name == "local-whisper":
         return local_provider()
     try:

@@ -12,6 +12,17 @@ router = APIRouter(prefix="/api/v1", tags=["confirmation-feedback"])
 
 
 def _owned_suggestion(db: Session, user_id: int, suggestion_id: int) -> models.Suggestion:
+    if db.get_bind().dialect.name == "sqlite":
+        # FOR UPDATE is ignored on SQLite. Reserve the writer before reading
+        # the current answers so concurrent skips/confirmations cannot race.
+        owned = (db.query(models.Transcript.id)
+                 .join(models.AudioAsset).join(models.CommSession)
+                 .filter(models.CommSession.user_id == user_id))
+        db.execute(update(models.Suggestion).where(
+            models.Suggestion.id == suggestion_id,
+            models.Suggestion.transcript_id.in_(owned.statement),
+            models.Suggestion.status == "pending"
+        ).values(status="pending").execution_options(synchronize_session=False))
     s = (
         db.query(models.Suggestion)
         .join(models.Transcript, models.Suggestion.transcript_id == models.Transcript.id)
@@ -26,6 +37,20 @@ def _owned_suggestion(db: Session, user_id: int, suggestion_id: int) -> models.S
     return s
 
 
+def _require_current(db: Session, s: models.Suggestion) -> None:
+    if s.status != "pending":
+        raise HTTPException(status_code=409, detail={
+            "code": "SUGGESTION_REJECTED" if s.status == "rejected" else "SUGGESTION_NOT_PENDING",
+            "message": "This proposal is no longer available for confirmation."})
+    db.query(models.Transcript.id).filter_by(id=s.transcript_id).with_for_update().one()
+    newest_id = (db.query(models.Suggestion.id).filter(
+        models.Suggestion.transcript_id == s.transcript_id)
+        .order_by(models.Suggestion.id.desc()).limit(1).scalar())
+    if newest_id != s.id:
+        raise HTTPException(status_code=409, detail={"code": "STALE_SUGGESTION",
+            "message": "Review the latest proposal or confirm the original transcript."})
+
+
 @router.post("/confirmation")
 def confirm(body: schemas.ConfirmIn, user: models.User = Depends(current_user), db: Session = Depends(get_db)):
     """User authority: creates the approved message + confirmation event (audit)."""
@@ -34,17 +59,7 @@ def confirm(body: schemas.ConfirmIn, user: models.User = Depends(current_user), 
     session_id, transcript_id, suggestion_id = None, body.transcript_id, body.suggestion_id
     if suggestion_id is not None:
         s = _owned_suggestion(db, user.id, suggestion_id)
-        if s.status != "pending":
-            raise HTTPException(status_code=409, detail={
-                "code": "SUGGESTION_REJECTED" if s.status == "rejected" else "SUGGESTION_NOT_PENDING",
-                "message": "This proposal is no longer available for confirmation."})
-        db.query(models.Transcript.id).filter_by(id=s.transcript_id).with_for_update().one()
-        newest_id = (db.query(models.Suggestion.id).filter(
-            models.Suggestion.transcript_id == s.transcript_id)
-            .order_by(models.Suggestion.id.desc()).limit(1).scalar())
-        if newest_id != s.id:
-            raise HTTPException(status_code=409, detail={"code": "STALE_SUGGESTION",
-                "message": "Review the latest proposal or confirm the original transcript."})
+        _require_current(db, s)
         transcript_id = s.transcript_id
         session_id = s.transcript.audio.session_id
         next_status = "accepted" if body.final_text.strip() == s.proposed_text.strip() else "edited"
@@ -65,11 +80,12 @@ def confirm(body: schemas.ConfirmIn, user: models.User = Depends(current_user), 
     # Phase 8: high-impact blockers must be answered or explicitly skipped
     # before confirmation — unless the user explicitly forces (audited in
     # the response; user authority always wins).
-    from .reconstruction import _questions_for
+    from .reconstruction import _review, _verify_revision
     from ..services import clarification_service as _cs
     if suggestion_id is not None:
-        qs = _questions_for(db, user.id, s)
-        blockers = _cs.unresolved_blockers(qs, s.clarification_answers)
+        review = _review(db, user.id, s)
+        _verify_revision(review, body.review_revision)
+        blockers = _cs.unresolved_blockers(review["questions"], review["answers"])
     else:
         t0 = db.query(models.Transcript).filter(models.Transcript.id == transcript_id).first()
         ev0 = (t0.evidence or {}) if t0 else {}
@@ -148,6 +164,8 @@ def feedback(body: schemas.FeedbackIn, user: models.User = Depends(current_user)
         raise HTTPException(status_code=422, detail="Text must not be blank")
     if body.suggestion_id is not None:
         s = _owned_suggestion(db, user.id, body.suggestion_id)
+        if s.status == "pending":
+            _require_current(db, s)
         permitted = ("pending", "edited") if body.kind == "edit" else ("pending",)
         if s.status not in permitted:
             raise HTTPException(status_code=409, detail={"code": "SUGGESTION_NOT_PENDING"})

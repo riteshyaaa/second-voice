@@ -15,18 +15,21 @@ Hard rules enforced on EVERY suggestion, including Meta Spark output:
   name unless the approved vocabulary maps it; never turn uncertain speech
   into a definitive new claim; abstain when too uncertain.
 """
+from collections import Counter
 import difflib
 import re
 import unicodedata
 
-from . import muse_spark_service
+from fastapi import HTTPException
+
+from . import intent_models, muse_spark_service
 from ..core.config import settings
 from ..core.providers import ProviderStatus, meta_available
 
 NEGATION = {"no", "not", "don't", "dont", "doesn't", "doesnt", "didn't", "didnt", "won't", "wont",
             "can't", "cant", "never", "n't", "nahi", "nahin", "nhi", "na", "mat", "nahī", "नहीं", "नही", "मत", "नको", "नाही"}
 HEDGES = {"maybe", "perhaps", "possibly", "might", "could be", "not sure", "unclear"}
-NUM_RE = re.compile(r"\d+")
+NUM_RE = re.compile(r"[+−-]?\d+(?:[.,:/-]\d+)*%?")
 # Phase 7 semantic sets (deterministic, curated — not inferred).
 MODALS = {"can", "could", "should", "would", "must", "might", "shall", "may",
           "सकता", "सकते", "सकती", "चाहिए", "पाहिजे"}
@@ -47,26 +50,77 @@ MEDICAL = {"doctor", "hospital", "emergency", "ambulance", "pain", "medicine", "
 MEDICATION_CUES = {"medicine", "medication", "dose", "dosage", "tablet", "tablets",
                    "pill", "pills", "mg", "ml", "dawai", "goli", "दवा", "दवाई", "गोली"}
 
-# tiny grammar fixes that cannot change meaning (articles/copula/gerund)
+QUANTITIES = set("""
+zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen
+fifteen sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty seventy
+eighty ninety hundred thousand lakh crore million half quarter double twice dozen
+शून्य एक दो तीन चार पाँच पांच छह छः सात आठ नौ दस ग्यारह बारह तेरह चौदह पंद्रह
+सोलह सत्रह अठारह उन्नीस बीस तीस चालीस पचास साठ सत्तर अस्सी नब्बे सौ हजार हज़ार
+लाख करोड़ आधा आधी डेढ़ ढाई साढ़े ek do teen chaar paanch das
+""".split())
+
+# Keep grammar edits small and reviewable.
 _FIXES = [
     (re.compile(r"\bi want meet\b", re.I), "I want to meet"),
     (re.compile(r"\bi want go\b", re.I), "I want to go"),
-    (re.compile(r"\bi need help\b", re.I), "I need help"),
-    (re.compile(r"\bme go\b", re.I), "I go"),
 ]
 
 
+def _spans(text: str):
+    """Keep combining marks, joiners and internal apostrophes with the word."""
+    start = None
+    for i, char in enumerate(text):
+        if (char.isalnum() or char in "_\u200c\u200d" or unicodedata.category(char).startswith("M")
+                or (start is not None and char in "'’" and i + 1 < len(text) and text[i+1].isalnum())):
+            if start is None:
+                start = i
+        elif start is not None:
+            yield start, i
+            start = None
+    if start is not None:
+        yield start, len(text)
+
+
+def _tokens(text: str) -> list[str]:
+    return [text[a:b].casefold().replace("’", "'") for a, b in _spans(text)]
+
+
+def _spellings(vocab: dict[str, str]) -> dict[str, str]:
+    aliases = {}
+    for src, dst in vocab.items():
+        if list(_spans(src)) != [(0, len(src))] or list(_spans(dst)) != [(0, len(dst))]:
+            continue
+        key = _tokens(src)[0]
+        if aliases.setdefault(key, dst) != dst:
+            aliases[key] = ""  # conflicting spellings
+    return {k: v for k, v in aliases.items() if v and k != _tokens(v)[0]}
+
+
+def _apply_spellings(text: str, vocab: dict[str, str]) -> tuple[str, list[dict]]:
+    aliases = _spellings(vocab)
+    changes, pieces = [], []
+    offset = 0
+    for a, b in _spans(text):
+        word = text[a:b]
+        replacement = aliases.get(_tokens(word)[0])
+        if replacement:
+            pieces.extend([text[offset:a], replacement])
+            changes.append({"from": word, "to": replacement, "reason": "your approved spelling"})
+            offset = b
+    return "".join([*pieces, text[offset:]]), changes
+
+
+def _negations(tokens: list[str]) -> list[str]:
+    return [t for t in tokens if t in NEGATION or t.endswith("n't")]
+
+
 def _negation_set(text: str) -> set[str]:
-    toks = set(re.findall(r"[A-Za-z']+|नहीं|नही|मत|नको|नाही", text.lower()))
-    out = set()
-    for t in toks:
-        if t in NEGATION or t.endswith("n't"):
-            out.add(t)
-    return out
+    """Phase 8 research uses presence, while reconstruction also compares counts."""
+    return set(_negations(_tokens(text)))
 
 
 def _numbers(text: str) -> list[str]:
-    return ["".join(str(unicodedata.decimal(char)) for char in match)
+    return ["".join(str(unicodedata.decimal(char, char)) for char in match)
             for match in NUM_RE.findall(text)]
 
 
@@ -119,9 +173,12 @@ def _guard_checks(original: str, proposed: str,
     means no exemptions — the historical strict behavior.
     """
     found: list[tuple[str, str]] = []
-    if _negation_set(original) != _negation_set(proposed):
+    before, after = _tokens(original), _tokens(proposed)
+    negatives = _negations(before)
+    if negatives != _negations(after):
         found.append(("negation", "negation changed — intent would reverse"))
-    if _numbers(original) != _numbers(proposed):
+    if (_numbers(original) != _numbers(proposed)
+            or [t for t in before if t in QUANTITIES] != [t for t in after if t in QUANTITIES]):
         found.append(("number", "number/quantity changed without evidence"))
     if ("?" in original) != ("?" in proposed):
         found.append(("question", "question/statement form changed; confirm intent"))
@@ -129,6 +186,7 @@ def _guard_checks(original: str, proposed: str,
         if "negation changed" not in " ".join(m for _, m in found):
             found.append(("negation", "negation dropped"))
     # Phase 7 semantic preservation (deterministic layer)
+    approved_swaps = _spellings(approved_swaps or {})
     o_names, p_names = _proper_nouns(original), _proper_nouns(proposed)
     p_lower = {p.lower() for p in p_names}
     dropped_names = o_names - p_names
@@ -171,19 +229,38 @@ def _guard_checks(original: str, proposed: str,
         found.append(("intent", "request, refusal or consent wording changed"))
     added = _content_words(proposed) - _content_words(original)
     missing = _content_words(original) - _content_words(proposed)
-    if approved_swaps:
-        for src, dst in approved_swaps.items():
-            if src.casefold() in missing and str(dst).casefold() in added:
-                missing.discard(src.casefold())
-                added.discard(str(dst).casefold())
-    changed_content = added | missing
-    if changed_content and (o_w & MEDICATION_CUES):
+    # Sets alone lose repeated words and who did what to whom. Match aliases
+    # at their original positions, never as a blanket target-name exemption.
+    left = [t for t in before if t != "please"]
+    right = [t for t in after if t != "please"]
+    if left != right and Counter(left) == Counter(right):
+        found.append(("content", "word order or roles changed; review the exact words"))
+        if o_names and [t for t in left if t in p_lower] != [t for t in right if t in p_lower]:
+            found.append(("name", "name order changed; check who is involved"))
+    if len(left) == len(right):
+        for i, (src, dst) in enumerate(zip(left, right)):
+            if src in approved_swaps and _tokens(approved_swaps[src])[0] == dst:
+                left[i] = dst
+                missing.discard(src)
+                added.discard(dst)
+    if negatives and negatives == _negations(after) and left != right:
+        found.append(("negation", "negation scope may have changed; check what was refused"))
+    if (o_w | p_w) & MEDICATION_CUES and (
+            added or missing or [t for t in before if not t.isdecimal()] !=
+            [t for t in after if not t.isdecimal()]):
         found.append(("medical", "medication or dosage context changed; confirm the exact words"))
+    changed_content = added | missing
     # Avoid repeating a pure negation difference as a generic content warning,
     # while still exposing an independent insertion in the same proposal.
     only_negation = changed_content and changed_content <= NEGATION | {"do", "does", "did"}
     if changed_content and not only_negation:
         found.append(("content", "content word added, omitted or substituted; confirm against source"))
+    if not found and left != right:
+        # Allow narrow grammar additions while preserving sequence and count.
+        def normalized(words):
+            return [w for w in words if w not in {"a", "an", "the", "to", "am", "is", "are"}]
+        if normalized(left) != normalized(right):
+            found.append(("content", "word order or repetition changed; check the draft"))
     return found
 
 
@@ -203,7 +280,7 @@ def guard_scores(original: str, proposed: str,
 def risk_floor(original: str) -> str:
     """Minimum meaning risk from the original alone: medical/emergency
     content always deserves care, even when the transcript looks clean."""
-    if _word_set(original) & {m.lower() for m in MEDICAL}:
+    if _word_set(original) & (MEDICAL | MEDICATION_CUES):
         return "medium"
     return "low"
 
@@ -237,29 +314,24 @@ def rules_only_suggestion(original: str, vocab_map: dict[str, str]) -> dict:
     text = " ".join(original.split())
     if not text:
         return _out(original, "", "Empty transcript — nothing to reconstruct.", [], [], True, "What would you like to say?", True, "high")
-    proposed = text
-    changed: list[dict] = []
-    # 1. approved vocabulary spellings (personal evidence — allowed to swap)
-    for wrong, right in vocab_map.items():
-        if wrong.lower() in proposed.lower() and wrong.lower() != right.lower():
-            proposed = re.sub(re.escape(wrong), right, proposed, flags=re.I)
-            changed.append({"from": wrong, "to": right, "reason": "your approved spelling"})
+    proposed, changed = _apply_spellings(text, vocab_map)
     # 2. minimal safe grammar fixes
     for pat, rep in _FIXES:
-        if pat.search(proposed):
+        if match := pat.search(proposed):
             proposed = pat.sub(rep, proposed)
-            changed.append({"from": pat.pattern, "to": rep, "reason": "small grammar fix, meaning unchanged"})
+            changed.append({"from": match.group(),
+                            "to": rep, "reason": "suggested grammar edit"})
     if not proposed.endswith((".", "?", "!", "।")):
         proposed += "."
     problems = violates_guards(text, proposed, vocab_map)
     if problems:
-        return _out(text, text, "Kept your exact words — auto-fix would risk changing meaning: " + "; ".join(problems),
-                    [], [text], True, "Did you mean this exactly as written?", True, "high")
+        return _out(original, original, "Kept your exact words — auto-fix would risk changing meaning: " + "; ".join(problems),
+                    [], [original], True, "Did you mean this exactly as written?", True, "high")
     if len(text.split()) <= 2:
-        return _out(text, proposed, "Very short input — kept as-is; add words if something is missing.",
+        return _out(original, proposed, "Very short input — check the draft and add words if needed.",
                     changed, [proposed], True, "Could you add a word about what you need?", False, "medium")
-    explanation = "Small cleanup only; your words and meaning are unchanged." if changed else "Transcript looks clear — no changes suggested."
-    return _out(text, proposed, explanation, changed, [], False, "", False, "low")
+    explanation = "Review the suggested edits before confirming." if proposed != original else "No changes suggested."
+    return _out(original, proposed, explanation, changed, [], False, "", False, "low")
 
 
 def _out(original, proposed, explanation, changed, alternatives, needs_q, question, abstained, risk,
@@ -286,8 +358,9 @@ def diff_words(original: str, proposed: str) -> list[dict]:
 
 async def suggest(transcript: str, vocab_map: dict[str, str], history: list[str],
                   language: str, user_request: str, reliability: str = "",
-                  context: dict | None = None) -> tuple[dict, ProviderStatus]:
-    """Rules first, then Spark; guards constrain Spark output too.
+                  context: dict | None = None, *, local_only: bool = False,
+                  reasoning_provider: str | None = None) -> tuple[dict, ProviderStatus]:
+    """Apply the same meaning checks to every explicit text provider.
 
     Phase 6: when retrieval `context` is provided, Spark gets the scored
     subset (spark_vocabulary/history/pattern_hints) instead of the full
@@ -301,27 +374,46 @@ async def suggest(transcript: str, vocab_map: dict[str, str], history: list[str]
     indicators = (context or {}).get("uncertainty", [])
     secondary_text = (context or {}).get("secondary_text")
     spans = (context or {}).get("language_spans", [])
-    if not meta_available(settings.META_API_KEY):
+    if reasoning_provider not in (None, "local-rules", "meta", "openai", "anthropic"):
+        raise HTTPException(422, "Unsupported text provider")
+    local_only = local_only or reasoning_provider == "local-rules"
+    if local_only or (reasoning_provider is None and not meta_available(settings.META_API_KEY)):
         out = dict(base)
-        out.update(provider="dev-fallback", model_version="rules-v1.2")
+        provider = "local-rules" if local_only else "dev-fallback"
+        out.update(provider=provider, model_version="rules-v1.3")
         if used:
             out["context_used"] = used
         out["candidates"] = label_candidates(transcript, vocab_map, out, secondary_text)
         out = escalate(out, indicators)
-        return out, ProviderStatus("dev-fallback", "rules-v1.2", False, "META_API_KEY not set; deterministic rules only")
+        detail = "Local rules requested" if local_only else "META_API_KEY not set; deterministic rules only"
+        return out, ProviderStatus(provider, out["model_version"], False, detail)
     reliability = reliability or "Transcript is an unverified ASR interpretation (no confidence scores); audio is primary."
+    if reasoning_provider == "meta" and not meta_available(settings.META_API_KEY):
+        raise HTTPException(503, {"code": "TEXT_MODEL_UNAVAILABLE",
+                                  "message": "Selected text model is unavailable."})
     try:
-        spark, status = await muse_spark_service.reconstruct(
-            transcript, f"ASR interpretation (imperfect): {transcript!r}", spark_vocab, spark_hist,
-            language, user_request, reliability, pattern_hints=hints,
-            secondary_transcript=secondary_text, uncertainty_indicators=indicators,
-            language_spans=spans)
+        if reasoning_provider in ("openai", "anthropic"):
+            spark, status = await intent_models.reconstruct(
+                reasoning_provider, transcript, language, user_request, context or {})
+        else:
+            spark, status = await muse_spark_service.reconstruct(
+                transcript, f"ASR interpretation (imperfect): {transcript!r}", spark_vocab, spark_hist,
+                language, user_request, reliability, pattern_hints=hints,
+                secondary_transcript=secondary_text, uncertainty_indicators=indicators,
+                language_spans=spans)
+        if reasoning_provider and not spark.proposed_text.strip():
+            raise ValueError("Missing proposal")
+    except HTTPException:
+        raise
     except Exception:  # transport or malformed → labelled rules fallback
+        if reasoning_provider:
+            raise HTTPException(502, {"code": "TEXT_MODEL_FAILED",
+                "message": "Selected model could not produce a valid draft. Try local review."}) from None
         out = dict(base)
-        out.update(provider="dev-fallback", model_version="rules-v1.2")
+        out.update(provider="dev-fallback", model_version="rules-v1.3")
         out["explanation"] += " AI unavailable; showing the labelled rules-only suggestion."
         out["candidates"] = label_candidates(transcript, vocab_map, out, secondary_text)
-        return out, ProviderStatus("dev-fallback", "rules-v1.2", False, "Provider unavailable")
+        return escalate(out, indicators), ProviderStatus("dev-fallback", out["model_version"], False, "Provider unavailable")
     problems = violates_guards(transcript, spark.proposed_text or transcript, vocab_map)
     if problems or not (spark.proposed_text or "").strip():
         from ..core.telemetry import observe
@@ -329,26 +421,48 @@ async def suggest(transcript: str, vocab_map: dict[str, str], history: list[str]
         # REJECT the model output — return abstention, keep transcript.
         out = _out(transcript, transcript,
                    "The AI suggestion was rejected because it could change your meaning: " + "; ".join(problems or ["empty output"]),
-                   [], [transcript], True, spark.clarification_question or "Could you say that once more, or type the key word?",
+                   [], [transcript], True, "Which words should be changed?",
                    True, "high")
         out.update(provider=status.name, model_version=status.model_version)
-        out["candidates"] = label_candidates(transcript, vocab_map, base, secondary_text,
-                                             spark.proposed_text)
+        out["candidates"] = label_candidates(transcript, vocab_map, base, secondary_text)
+        out["candidates"].append({"source": "contextual", "kind": "rejected", "usable": False,
+                                  "guards": problems, "explanation": "Draft withheld to preserve meaning."})
         return out, status
     merged_changed = diff_words(transcript, spark.proposed_text.strip())
-    alts = [a for a in dict.fromkeys((spark.alternatives or []) + base["alternatives"])
-            if not violates_guards(transcript, a, vocab_map)][:4]
+    alts = []
+    seen = {_reading_key(transcript), _reading_key(spark.proposed_text)}
+    for alternative in spark.alternatives + [base["proposed_text"]]:
+        text = " ".join(alternative.split())
+        if not text or len(text) > 1000 or _reading_key(text) in seen:
+            continue
+        if violates_guards(transcript, text, vocab_map):
+            continue
+        alts.append(text)
+        seen.add(_reading_key(text))
+        if len(alts) == 3:
+            break
     out = _out(transcript, spark.proposed_text.strip(), spark.explanation or base["explanation"],
                merged_changed or diff_words(transcript, spark.proposed_text.strip()),
                alts, spark.needs_clarification, spark.clarification_question, False, spark.meaning_risk,
-               evidence_for=spark.evidence_for, evidence_missing=spark.evidence_missing,
-               uncertainty_reasons=spark.uncertainty_reasons)
+               evidence_for=[], evidence_missing=["The text model did not hear the audio."],
+               uncertainty_reasons=[u["kind"] for u in indicators if "kind" in u])
     out.update(provider=status.name, model_version=status.model_version)
     out["candidates"] = label_candidates(transcript, vocab_map, base, secondary_text,
                                          spark.proposed_text)
+    existing = {_reading_key(c["text"]) for c in out["candidates"] if c.get("text")}
+    for text in alts:
+        if _reading_key(text) not in existing:
+            out["candidates"].append({"source": "contextual", "kind": "text", "text": text,
+                "explanation": "Another possible wording. Check it against your original.",
+                "guards": [], "usable": True})
     if used:
         out["context_used"] = used
     return escalate(out, indicators), status
+
+
+def _reading_key(text: str) -> tuple[str, ...]:
+    """Ignore punctuation and polite filler when ranking distinct readings."""
+    return tuple(word for word in _tokens(text) if word != "please")
 
 
 def label_candidates(transcript: str, vocab_map: dict[str, str], base_out: dict,
@@ -383,10 +497,7 @@ def label_candidates(transcript: str, vocab_map: dict[str, str], base_out: dict,
         if made is not None:
             made["usable"] = made["usable"] and not base.get("abstained", False)
 
-    vocab_only = t
-    for wrong, right in (vocab_map or {}).items():
-        if wrong.lower() in vocab_only.lower() and wrong.lower() != right.lower():
-            vocab_only = re.sub(re.escape(wrong), right, vocab_only, flags=re.I)
+    vocab_only, _ = _apply_spellings(t, vocab_map or {})
     if vocab_only != t:
         _text("vocab", vocab_only, "Your approved spellings applied, nothing else changed.")
 
@@ -408,6 +519,18 @@ def label_candidates(transcript: str, vocab_map: dict[str, str], base_out: dict,
                                              "the acoustics here are uncertain.",
                               "guards": [], "usable": True})
     return cands
+
+
+def spelling_choice(text: str, source: str, target: str) -> str | None:
+    """One nearby spelling, once. No inferred completion or cascading edits."""
+    from difflib import SequenceMatcher
+    if SequenceMatcher(None, source, target.lower()).ratio() < 0.8:
+        return None
+    mapping = {source: target}
+    proposal, changes = _apply_spellings(text, mapping)
+    if len(changes) != 1 or violates_guards(text, proposal, mapping):
+        return None
+    return proposal
 
 
 def alternatives(transcript: str, vocab_map: dict[str, str], count: int = 3) -> list[str]:

@@ -69,7 +69,20 @@ def summarize(primary: dict, comparison: dict, quality: dict | None) -> list[dic
     return out
 
 
-def pack_evidence(multi: dict, uncertainty: list[dict], manual: bool = False) -> dict:
+def select_reading(multi: dict, quality: dict | None) -> tuple[str, dict, list[dict]]:
+    """Preserve engine order. Only a nonempty live secondary can fill an abstention."""
+    primary, secondary = multi["primary"], multi.get("secondary")
+    if (not primary["text"].strip() and secondary and secondary["text"].strip()
+            and not secondary.get("fallback")):
+        indicators = summarize(secondary, {}, quality)
+        indicators.append(_ind("secondary_only", "risk",
+                               "Only the second engine returned words. Check the entire message."))
+        return "secondary", secondary, indicators
+    return "primary", primary, summarize(primary, multi["comparison"], quality)
+
+
+def pack_evidence(multi: dict, uncertainty: list[dict], manual: bool = False,
+                  selected_candidate: str = "primary") -> dict:
     """Assemble the storable evidence package (Phase 7): orchestration
     output + uncertainty + the secondary transcript text when one ran."""
     secondary = (multi or {}).get("secondary")
@@ -77,7 +90,8 @@ def pack_evidence(multi: dict, uncertainty: list[dict], manual: bool = False) ->
     ev.update(comparison_verdict=(multi or {}).get("comparison", {}).get("verdict"),
               comparison=(multi or {}).get("comparison"),
               uncertainty=uncertainty,
-              secondary_text=(secondary or {}).get("text") if secondary else None)
+              selected_candidate="manual" if manual else selected_candidate,
+              secondary_text=(secondary or {}).get("text") if selected_candidate == "primary" else None)
     if manual:
         ev["secondary_trigger"] = "not-applicable-manual"
     return ev

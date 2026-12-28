@@ -4,6 +4,7 @@ import asyncio
 from sqlalchemy.orm import Session
 
 from .. import models, schemas
+from ..core.config import settings
 from ..core.database import get_db
 from ..core.deps import current_user, expensive_operation
 from ..services import audio_intelligence
@@ -40,7 +41,7 @@ def download_audio(session_id: int, audio_id: int, user: models.User = Depends(c
     if not audio.consent_stored:
         raise HTTPException(status_code=410, detail="Audio is not retained with storage consent.")
     prefs = db.query(models.UserPreference).filter(models.UserPreference.user_id == user.id).first()
-    data = audio_service.load_audio(audio.file_path, prefs.audio_retention_days if prefs else 30, audio.created_at)
+    data = audio_service.load_audio(audio.file_path, prefs.audio_retention_days if prefs else settings.AUDIO_RETENTION_DAYS, audio.created_at)
     return Response(data, media_type=audio.mime or "audio/wav",
                     headers={"Content-Disposition": f'attachment; filename="secondvoice_orig_{audio_id}.wav"'})
 
@@ -48,7 +49,8 @@ def download_audio(session_id: int, audio_id: int, user: models.User = Depends(c
 @router.post("/audio/sessions/{session_id}/audio")
 async def upload_audio(session_id: int, request: Request, user: models.User = Depends(expensive_operation), db: Session = Depends(get_db),
                        storage_consent: str | None = Header(default=None, alias="X-Audio-Storage-Consent"),
-                       pause_tolerance_s: Annotated[float, Query(ge=0.2, le=10.0)] = 2.0):
+                       pause_tolerance_s: Annotated[float, Query(ge=0.2, le=10.0)] = 2.0,
+                       expected_retention_days: Annotated[int | None, Query(ge=1, le=365)] = None):
     from ..services import audio_service
 
     s = db.query(models.CommSession).filter(models.CommSession.id == session_id, models.CommSession.user_id == user.id).first()
@@ -78,6 +80,12 @@ async def upload_audio(session_id: int, request: Request, user: models.User = De
     except Exception as exc:
         raise HTTPException(status_code=415, detail={"code": "INVALID_AUDIO",
             "message": "This audio file could not be decoded."}) from exc
+    if expected_retention_days is not None:
+        days = db.query(models.UserPreference.audio_retention_days).filter_by(
+            user_id=user.id).with_for_update().scalar()
+        if days != expected_retention_days:
+            raise HTTPException(409, {"code": "RETENTION_CHANGED",
+                "message": "Storage settings changed. Review the current retention period before saving."})
     path, _ = audio_service.save_audio(user.id, session_id, bytes(body), mime)
     try:
         quality = audio_intelligence.analyze_recording(normalized, source_info["container"],
@@ -148,7 +156,7 @@ def normalize_audio(session_id: int, audio_id: int, user: models.User = Depends(
         raise HTTPException(status_code=410, detail="Audio is not retained with storage consent.")
     try:
         prefs = db.query(models.UserPreference).filter(models.UserPreference.user_id == user.id).first()
-        audio_service.load_audio(audio.file_path, prefs.audio_retention_days if prefs else 30, audio.created_at)
+        audio_service.load_audio(audio.file_path, prefs.audio_retention_days if prefs else settings.AUDIO_RETENTION_DAYS, audio.created_at)
         d = audio_service.derive_normalized(db, audio)
     except FileNotFoundError:
         raise HTTPException(status_code=410, detail="Audio expired or deleted per retention policy.")
@@ -177,9 +185,31 @@ def download_derivative(session_id: int, audio_id: int, derivative_id: int, user
     if not d.parent.consent_stored:
         raise HTTPException(status_code=410, detail="Audio is not retained with storage consent.")
     prefs = db.query(models.UserPreference).filter(models.UserPreference.user_id == user.id).first()
-    data = audio_service.load_audio(d.file_path, prefs.audio_retention_days if prefs else 30, d.parent.created_at)
+    data = audio_service.load_audio(d.file_path, prefs.audio_retention_days if prefs else settings.AUDIO_RETENTION_DAYS, d.parent.created_at)
     return Response(data, media_type=d.mime or "audio/wav",
                     headers={"Content-Disposition": f'attachment; filename="secondvoice_{d.kind}_{derivative_id}.wav"'})
+
+
+@router.get("/history/messages")
+def confirmed_history(user: models.User = Depends(current_user), db: Session = Depends(get_db),
+                      before: Annotated[int | None, Query(ge=1, le=9223372036854775807)] = None,
+                      limit: Annotated[int, Query(ge=1, le=50)] = 20):
+    """One bounded page of owner-confirmed text, including sessionless writing and cards."""
+    from ..services import tts_service
+    msg, event, proposal = models.ApprovedMessage, models.ConfirmationEvent, models.Suggestion
+    query = (db.query(msg, event).join(event, event.approved_message_id == msg.id)
+             .outerjoin(proposal, proposal.id == msg.suggestion_id)
+             .filter(msg.user_id == user.id, event.language == msg.language, event.binding.isnot(None),
+                     (msg.suggestion_id.is_(None) |
+                      ((proposal.transcript_id == msg.transcript_id) & (proposal.status == msg.source)))))
+    if before is not None:
+        query = query.filter(msg.id < before)
+    rows = query.order_by(msg.id.desc()).limit(limit + 1).all()
+    # Cursor follows the scanned page even if a record failed its binding.
+    items = [{"id": m.id, "text": m.final_text, "source": m.source, "language": m.language,
+              "created_at": m.created_at, "session_id": m.session_id}
+             for m, e in rows[:limit] if e.binding == tts_service.binding(m)]
+    return {"items": items, "next_before": rows[limit - 1][0].id if len(rows) > limit else None}
 
 
 @router.get("/sessions")

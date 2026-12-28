@@ -7,6 +7,7 @@ never become automatic negative rules — they are shown for review.
 import re
 import hashlib
 import json
+import unicodedata
 from collections import Counter
 
 from sqlalchemy.orm import Session
@@ -18,6 +19,18 @@ STOP = {"the", "a", "an", "to", "i", "me", "my", "please", "hai", "aur", "hai,"}
 
 def normalize_term(term: str) -> str:
     return re.sub(r"\s+", " ", term.strip().lower())
+
+
+def _word_pairs(correction: models.Correction) -> list[tuple[str, str]]:
+    """Only compare aligned words. Preserve punctuation in the actual message."""
+    def words(text: str):
+        return [w.strip(".,!?।…“”\"()") for w in text.split()]
+
+    left, right = words(correction.original_text), words(correction.corrected_text)
+    if len(left) != len(right) or len(left) > 64:
+        return []
+    return [(a.lower(), b) for a, b in zip(left, right)
+            if a.lower() != b.lower() and 1 < len(a) <= 80 and 0 < len(b) <= 80]
 
 
 def context_allowed(db: Session, user_id: int, cloud: bool = False) -> bool:
@@ -52,7 +65,8 @@ def bounded_terms(terms):
     return result
 
 
-def asr_vocabulary(db: Session, user_id: int, language: str, keywords: list[str], cloud: bool = False):
+def asr_vocabulary(db: Session, user_id: int, language: str, keywords: list[str], cloud: bool = False,
+                   *, local_hints: bool = False):
     """Bounded deterministic biasing, not measured acoustic adaptation.
 
     Before a transcript exists, rank by selected language, explicit keyword
@@ -65,7 +79,18 @@ def asr_vocabulary(db: Session, user_id: int, language: str, keywords: list[str]
     entries = [e for e in approved_vocab(db, user_id)
                if language == "auto" or _lang_match(e.language, language)]
     entries.sort(key=lambda e: (-len(set(e.normalized.split()) & tokens), -e.times_used, -e.id))
-    return bounded_terms(explicit + [e.term for e in entries])
+    learned = []
+    if local_hints and not cloud:
+        from .reconstruction_service import spelling_choice
+        for pattern in recognition_patterns(db, user_id, limit=50):
+            src, dst = pattern["from"], pattern["to"]
+            if (pattern["count"] < 2 or pattern["ambiguous"] or src in STOP or dst.lower() in STOP
+                    or len(src) < 3 or len(dst) > 40 or not spelling_choice(src, src, dst)):
+                continue
+            learned.append(dst)
+            if len(learned) >= 5:
+                break
+    return bounded_terms(explicit + [e.term for e in entries] + learned)
 
 
 def vocab_map(db: Session, user_id: int) -> dict[str, str]:
@@ -74,16 +99,22 @@ def vocab_map(db: Session, user_id: int) -> dict[str, str]:
     Covers the core example: user corrects "Arav" → "Aarav" ten times; the
     correction rows yield alias {"arav": "Aarav"} so the next "Arav" is
     offered as "Aarav" — still rejectable by the user."""
-    entries = approved_vocab(db, user_id)
     if not context_allowed(db, user_id):
         return {}
-    mapping = {e.normalized: e.term for e in entries}
+    mapping = {e.normalized: e.term for e in approved_vocab(db, user_id)}
+    targets: dict[str, set[str]] = {}
+    single: dict[str, str] = {}
     for c in approved_corrections(db, user_id):
-        o, n = (c.original_text or "").split(), (c.corrected_text or "").split()
-        if len(o) == len(n):
-            for a, b in zip(o, n):
-                if a.lower() != b.lower() and len(a) > 1:
-                    mapping.setdefault(a.lower(), b)
+        pairs = _word_pairs(c)
+        for src, dst in pairs:
+            targets.setdefault(src, set()).add(dst.casefold())
+        # A revised sentence with several changes is not a spelling dictionary.
+        if len(pairs) == 1:
+            src, dst = pairs[0]
+            single.setdefault(src, dst)
+    for src, dst in single.items():
+        if len(targets[src]) == 1:
+            mapping.setdefault(src, dst)
     return mapping
 
 
@@ -103,7 +134,8 @@ def upsert_vocab(db: Session, user_id: int, term: str, language: str, category: 
     entry = models.VocabularyEntry(user_id=user_id, term=term.strip(), normalized=norm, language=language, category=category, times_used=1)
     db.add(entry)
     db.flush()
-    db.add(models.LearningEvent(user_id=user_id, kind="vocab", detail={"term": term, "language": language}))
+    db.add(models.LearningEvent(user_id=user_id, kind="vocab",
+                                detail={"entry_id": entry.id, "term": entry.term, "language": language}))
     return entry
 
 
@@ -157,11 +189,8 @@ def recognition_patterns(db: Session, user_id: int, limit: int = 20) -> list[dic
             e["sources"].append(source)
 
     for c in approved_corrections(db, user_id):
-        o, n = (c.original_text or "").split(), (c.corrected_text or "").split()
-        if len(o) == len(n):
-            for a, b in zip(o, n):
-                if a.lower() != b.lower() and valid(a, b):
-                    bucket(a, b, "correction")
+        for a, b in dict.fromkeys(_word_pairs(c)):
+            bucket(a, b, "correction")
     for e in db.query(models.LearningEvent).filter(
             models.LearningEvent.user_id == user_id, models.LearningEvent.kind == "correction").order_by(models.LearningEvent.id.desc()).limit(256).all():
         d = e.detail or {}
@@ -189,6 +218,49 @@ def _lang_match(entry_lang: str, language: str) -> bool:
     return entry_lang == language or ("hinglish" in (entry_lang, language) and entry_lang in mixed and language in mixed)
 
 
+def personal_choices(db: Session, user_id: int, text: str, language: str) -> list[dict[str, str]]:
+    """Local, user-selected drafts. Never send these choices to an ASR or LLM."""
+    if not context_allowed(db, user_id):
+        return []
+
+    def key(value: str) -> str:
+        return normalize_term(unicodedata.normalize("NFC", value)).removesuffix(".").removesuffix("।").strip()
+
+    query = key(text)
+    if not query or len(query) > 500:
+        return []
+    seen, choices = {query}, []
+
+    def offer(value: str, source: str):
+        if len(choices) >= 4 or not 0 < len(value) <= 1000:
+            return
+        normalized = key(value)
+        if not normalized or normalized in seen:
+            return
+        seen.add(normalized)
+        choices.append({"text": value, "source": source})
+
+    # Exact user-approved originals can be very short, including a single letter.
+    for row in approved_corrections(db, user_id):
+        if key(row.original_text) == query:
+            offer(row.corrected_text, "correction")
+    if len(choices) >= 4 or len(query) < 2 or query in STOP:
+        return choices
+    # Never infer a sentence from a fragment. Offer only explicit saved phrases
+    # containing the entire input as a contiguous sequence of whole words.
+    phrases = db.query(models.CommMemory).filter_by(
+        user_id=user_id, kind="phrase", provenance="user-approved", source="user-approved"
+    ).order_by(models.CommMemory.id.desc()).limit(256)
+    candidates = [(e.term, e.language) for e in approved_vocab(db, user_id) if e.category == "phrase"]
+    candidates.extend((e.content, e.language) for e in phrases)
+    for value, lang in candidates:
+        if (language == "auto" or _lang_match(lang, language)) and f" {query} " in f" {key(value)} ":
+            offer(value, "phrase")
+            if len(choices) == 4:
+                break
+    return choices
+
+
 def retrieve_context(db: Session, user_id: int, transcript: str, language: str,
                      use_history: bool = True) -> dict:
     """Bounded, approved-only contextual retrieval. These rules are uncalibrated.
@@ -198,7 +270,7 @@ def retrieve_context(db: Session, user_id: int, transcript: str, language: str,
     """
     if not context_allowed(db, user_id):
         return {"vocab_map": {}, "spark_vocabulary": [], "history": [], "pattern_hints": [], "context_used": []}
-    toks = set(transcript.lower().split())
+    toks = {w.strip(".,!?।…“”\"()") for w in transcript.lower().split()}
     vocab_map_full = vocab_map(db, user_id)
     entries = approved_vocab(db, user_id)
     patterns = recognition_patterns(db, user_id, limit=50)
@@ -206,7 +278,7 @@ def retrieve_context(db: Session, user_id: int, transcript: str, language: str,
     scored: dict[str, tuple[float, str, str]] = {}  # canonical -> (score, reason, kind)
     used: list[dict] = []
     for p in patterns[:PATTERN_HINT_LIMIT * 4]:
-        if p["from"] in toks:
+        if p["from"] in toks and not p["ambiguous"]:
             score = 100 + 10 * min(p["count"], 5)
             reason = f"you corrected '{p['from']}' → '{p['to']}' {p['count']}×"
             if p["to"] not in scored or scored[p["to"]][0] < score:
@@ -261,7 +333,8 @@ def retrieve_context(db: Session, user_id: int, transcript: str, language: str,
         used.append({"kind": "saved_phrase", "ref": phrase.id, "score": None,
                      "reason": "your approved phrase overlaps this transcript"})
 
-    hints = [f"{p['from']}→{p['to']} ({p['count']}×)" for p in patterns[:PATTERN_HINT_LIMIT] if p["from"] in toks]
+    hints = [f"{p['from']}→{p['to']} ({p['count']}×)" for p in patterns[:PATTERN_HINT_LIMIT]
+             if p["from"] in toks and not p["ambiguous"]]
     relevant_map = {k: v for k, v in vocab_map_full.items() if k in toks and v in spark_vocabulary}
     return {"vocab_map": relevant_map, "spark_vocabulary": spark_vocabulary,
             "history": history, "pattern_hints": hints, "context_used": used}
