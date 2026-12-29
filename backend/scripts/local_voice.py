@@ -39,6 +39,7 @@ def local_env(data: Path, web_port: int, model: Path) -> dict[str, str]:
         DATABASE_URL="sqlite:///" + (data / "local.db").as_posix(),
         STORAGE_DIR=str(data / "audio"), CORS_ORIGINS=f"http://localhost:{web_port}",
         TRUSTED_HOSTS="localhost,127.0.0.1", PRIMARY_ASR_PROVIDER="local-whisper",
+        LOCAL_TINYASR_DIR=os.getenv("LOCAL_TINYASR_DIR", str(ROOT / "models/tinyasr") if (ROOT / "models/tinyasr/hi-mr-ur.tzf.gz").exists() else ""),
         LOCAL_ASR_MODEL=str(model), LOCAL_ASR_DEVICE="cpu", LOCAL_ASR_COMPUTE="int8",
         SECOND_ASR_ENABLED="false", LOCAL_FALLBACK_ENABLED="false",
         RESTORATION_ENABLED="false", HF_HUB_OFFLINE="1", META_API_KEY="", PREFER_META_SUGGESTIONS="false",
