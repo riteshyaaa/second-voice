@@ -44,7 +44,7 @@ class UploadLimitsMiddleware:
             if not protected:
                 limit = 256 * 1024
             if speech:
-                limit = 64 * 1024
+                limit = 6 * 16000 * 2 if path == "/api/v1/speech/command" else 64 * 1024
             content_length = next((v for k, v in scope.get("headers", []) if k.lower() == b"content-length"), None)
             if content_length is not None:
                 try:

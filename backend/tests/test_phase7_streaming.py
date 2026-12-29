@@ -36,6 +36,33 @@ def _send(ws, ready, kind, **fields):
                   "generation": ready["generation"], **fields})
 
 
+def test_command_audio_is_bounded_local_and_returns_no_dictation(monkeypatch):
+    init_db()
+    client = TestClient(app)
+    route = "/api/v1/speech/command"
+    headers = {**_user(client), "Content-Type": "application/octet-stream"}
+    monkeypatch.setattr(settings, "LOCAL_ASR_MODEL", "test")
+    provider = object()
+    monkeypatch.setattr(streaming.asr_providers, "local_provider", lambda: provider)
+    readings = iter(["Start the recording.", "Stop recording!", "Cancel recording",
+                     "Start a new recording.", "Please don't cancel recording."])
+
+    async def infer(model, wav, mime, language, keywords):
+        assert model is provider and mime == "audio/wav" and language == "en" and not keywords
+        assert wav.startswith(b"RIFF")
+        return {"text": next(readings)}
+
+    monkeypatch.setattr(streaming.asr_orchestration, "_execute", infer)
+    assert client.post(route, content=b"x").status_code == 401
+    assert client.post(route, content=b"x", headers=headers).status_code == 422
+    assert client.post(route, content=bytes(192001), headers=headers).status_code == 413
+    for expected in ("start", "stop", "cancel", "new", None):
+        response = client.post(route, content=bytes(96000), headers=headers)
+        assert response.status_code == 200
+        assert response.json() == {"command": expected}
+        assert response.headers["cache-control"] == "no-store"
+
+
 def test_protocol_rejects_invalid_and_oversized_messages():
     with pytest.raises(ValueError, match="MALFORMED_MESSAGE"):
         streaming._message("{")

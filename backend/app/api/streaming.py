@@ -4,6 +4,7 @@ import base64
 import binascii
 import io
 import json
+import re
 import secrets
 import time
 from ..core import telemetry as t
@@ -11,7 +12,7 @@ from ..core.logging import new_trace
 import wave
 
 from pydantic import BaseModel, Field
-from fastapi import APIRouter, Depends, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
 from ..core.security import consume_ticket, issue_ticket, identity
 from sqlalchemy.orm import Session
 
@@ -20,7 +21,8 @@ from ..core import coordination as coord
 from ..core.config import settings
 from ..core.database import SessionLocal, get_db
 from ..core.security import account_tag
-from ..core.deps import current_user
+from ..core.deps import current_user, expensive_operation
+from ..core.ratelimit import rate_limit
 from ..services import asr_orchestration, asr_providers, audio_intelligence, audio_service
 from .transcription import _recognize, _routing
 from typing import get_args
@@ -44,6 +46,39 @@ def _wav(pcm: bytes) -> bytes:
         writer.setframerate(RATE)
         writer.writeframes(pcm)
     return out.getvalue()
+
+
+@router.post("/speech/command")
+async def recording_command(request: Request, response: Response,
+                            user: models.User = Depends(expensive_operation)):
+    """Short mono PCM utterance. Local model only, no history or original text returned."""
+    rate_limit(request)
+    if not settings.LOCAL_ASR_MODEL.strip():
+        raise HTTPException(503, "Local recognition unavailable.")
+    if request.headers.get("content-type") != "application/octet-stream":
+        raise HTTPException(415, "Expected 16 kHz signed 16-bit mono PCM.")
+    pcm = bytearray()
+    async for chunk in request.stream():
+        if len(pcm) + len(chunk) > RATE * 2 * 6:
+            raise HTTPException(413, "Command audio exceeds six seconds.")
+        pcm.extend(chunk)
+    if len(pcm) < RATE // 2 or len(pcm) % 2:
+        raise HTTPException(422, "Invalid command audio.")
+    try:
+        result = await asr_orchestration._execute(
+            asr_providers.local_provider(), _wav(bytes(pcm)), "audio/wav", "en", [])
+    except (ValueError, asr_providers.ASRFailure) as exc:
+        raise HTTPException(503, "Local recognition unavailable.") from exc
+    response.headers["Cache-Control"] = "no-store"
+    words = " ".join(re.sub(r"[.,!?;:]", " ", result["text"].lower()).split())
+    match = re.fullmatch(r"(?:please )?(start|stop|cancel) (?:(?:the|a|my) )?(new )?recording(?: please)?", words)
+    command = None
+    if match and not result.get("abstained"):
+        if not match[2]:
+            command = match[1]
+        elif match[1] == "start":
+            command = "new"
+    return {"command": command}
 
 
 @router.post("/audio/sessions/{session_id}/stream-ticket")
