@@ -113,7 +113,7 @@ before(async () => {
   assert.ok(ready);
   browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH,
     args: ["--mute-audio", "--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream",
-      "--use-file-for-fake-audio-capture=" + process.env.SV_CHECK_AUDIO + "%noloop"] });
+      "--use-file-for-fake-audio-capture=" + (process.env.SV_COMMAND_AUDIO || process.env.SV_CHECK_AUDIO) + "%noloop"] });
   page = await browser.newPage({ baseURL: web, reducedMotion: "reduce" });
   page.setDefaultTimeout(15000);
   page.on("pageerror", e => console.error(e.name));
@@ -386,12 +386,204 @@ test("Chrome capture reaches local CPU recognition, replay consent and revocatio
   const original = await fetched;
   assert.equal(original.status(), 200);
   assert.ok((await original.body()).length > 44);
+  await checkReplayDuration();
   await button(/Revoke storage for recording/).click();
   await button(/Revoke storage for recording/).waitFor({ state: "detached" });
   assert.equal((await page.request.get(original.url(), { headers })).status(), 410);
   const detail = await (await page.request.get(api + "/sessions/" + route.split("/").pop(), { headers })).json();
   assert.deepEqual(detail.stored_audio, []);
 });
+
+test("Workshop navigation keeps capture, recognition, replay and edits in this tab", async () => {
+  await page.goto(route);
+  const main = page.getByRole("navigation", { name: "Main", exact: true });
+  const go = name => main.getByRole("link", { name, exact: true }).click();
+  const bar = page.getByRole("complementary", { name: "Communicate activity" });
+  await button("Start recording").click();
+  await button("Stop recording").waitFor();
+  await go("Calibration");
+  await bar.getByText("Recording", { exact: true }).waitFor();
+  assert.ok(await button("Record phrase").isDisabled());
+  await delay(3200);
+  await bar.getByRole("button", { name: "Stop recording" }).click();
+  await go("Vocabulary");
+  await bar.getByText("Ready to review").waitFor({ timeout: 95000 });
+  assert.equal(await edit().count(), 0);
+  await go("Communicate");
+  await edit().waitFor();
+  assert.equal(new URL(page.url()).pathname, route);
+  assert.match(await edit().inputValue(), /water/i);
+  await edit().fill("Please bring water.");
+  await go("Settings");
+  await bar.getByRole("link", { name: "Open Communicate" }).click();
+  assert.equal(await edit().inputValue(), "Please bring water.");
+  await button("Discard temporary replay").waitFor();
+  assert.equal(await button("Speak confirmed text").count(), 0);
+});
+
+test("Workshop navigation allows cancelling a live microphone on mobile", async () => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  try {
+    await page.goto(route);
+    await button("Start live recording").click();
+    await button("Finish and review").waitFor();
+    const nav = page.getByRole("navigation", { name: "Main", exact: true });
+    await nav.getByRole("link", { name: "History" }).click();
+    const bar = page.getByRole("complementary", { name: "Communicate activity" });
+    await bar.getByText("Recording", { exact: true }).waitFor();
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await bar.getByRole("button", { name: "Cancel recording" }).click();
+    await bar.waitFor({ state: "detached" });
+    await nav.getByRole("link", { name: "Communicate", exact: true }).click();
+    await button("Start live recording").waitFor();
+    await page.getByText(/Live recording cancelled/).waitFor();
+  } finally {
+    await page.setViewportSize({ width: 1366, height: 900 });
+  }
+});
+
+// Run separately with a synthetic WAV saying "Start the recording", a
+// three-second pause and "Cancel recording". No browser recognizer is mocked.
+if (process.env.SV_COMMAND_AUDIO) test("Local command audio starts and cancels the recorder", async () => {
+  await page.goto(route);
+  await page.locator(".record-main:enabled").waitFor();
+  const results = [];
+  page.on("response", async res => {
+    if (res.url().endsWith("/speech/command") && res.ok()) {
+      results.push(await res.json());
+    }
+  });
+  await button("Voice commands").click();
+  await button("Listen with local Whisper").click();
+  await page.getByText("Listening with local Whisper").waitFor();
+  await button("Stop recording").waitFor({timeout:60000});
+  await page.getByText(/Recording cancelled/).waitFor({timeout:60000});
+  await button("Turn off voice commands").click();
+  assert.equal(results[0].command, "start");
+  assert.ok(results.some(result => result.command === "cancel"));
+  const detail = await (await page.request.get(api + "/sessions/" + route.split("/").pop(), { headers })).json();
+  assert.deepEqual(detail.stored_audio, []);
+  assert.deepEqual(detail.items, []);
+});
+
+// Inject only the command recognition events. The microphone, MediaRecorder,
+// local ASR and review flow still run against the disposable local service.
+async function commandPage() {
+  await page.goto(route);
+  await page.locator(".record-main:enabled").waitFor();
+  await page.evaluate(() => {
+    window.SpeechRecognition = class {
+      static async available() { return "available"; }
+      processLocally = false;
+      start() { window.commandEngine = this; this.onstart(); }
+      abort() { this.stopped = true; }
+    };
+    window.say = (transcript, isFinal = true) => {
+      const engine = window.commandEngine;
+      const result = Object.assign([{transcript}], {isFinal});
+      engine.onresult({resultIndex: 0, results: [result]});
+    };
+  });
+  await button("Voice commands").click();
+  assert.equal(await page.evaluate(() => !!window.commandEngine), false);
+}
+
+test("Voice commands start, stop for review, protect a draft and cancel a new recording", async () => {
+  await commandPage();
+  await button("Listen on this device").click();
+  await page.getByText("Listening on device", {exact:true}).waitFor();
+  assert.ok(await page.evaluate(() => window.commandEngine.processLocally));
+  await page.evaluate(() => window.say("Start the recording."));
+  await button("Stop recording").waitFor();
+  await delay(3200);
+  await page.evaluate(() => window.say("Stop recording."));
+  await edit().waitFor({timeout:95000});
+  assert.match(await edit().inputValue(), /water/i);
+  assert.equal(await button("Speak confirmed text").count(), 0);
+  await page.evaluate(() => window.say("Start recording"));
+  await page.getByText(/to replace your draft/).waitFor();
+  assert.match(await edit().inputValue(), /water/i);
+  await page.evaluate(() => {
+    const engine = window.commandEngine;
+    engine.onresult({resultIndex:1, results:[null, {isFinal:true, 0:{transcript:"Start the new recording"}}]});
+  });
+  await button("Stop recording").waitFor();
+  await page.evaluate(() => window.say("Cancel recording"));
+  await button("Start recording").waitFor();
+  await page.getByText(/Recording cancelled/).waitFor();
+  await button("Turn off voice commands").click();
+  assert.ok(await page.evaluate(() => window.commandEngine.stopped));
+  await page.evaluate(() => window.say("Start recording"));
+  assert.ok(await button("Start recording").isVisible());
+});
+
+test("Voice commands require opt-in, ignore interim results and stop on permission denial", async () => {
+  await commandPage();
+  await button("Allow browser speech service and listen").click();
+  await page.getByText("Listening with browser service", {exact:true}).waitFor();
+  assert.equal(await page.evaluate(() => window.commandEngine.processLocally), false);
+  await page.evaluate(() => window.say("Start recording", false));
+  await page.evaluate(() => window.say("Don't start recording"));
+  assert.ok(await button("Start recording").isVisible());
+  await page.evaluate(() => window.commandEngine.onerror({error:"not-allowed"}));
+  await page.getByText(/Microphone or speech access denied/).waitFor();
+  assert.ok(await page.evaluate(() => window.commandEngine.stopped));
+  assert.ok(await button("Start recording").isEnabled());
+});
+
+test("Voice commands cancel live capture from another workspace page and then turn off", async () => {
+  await commandPage();
+  await button("Listen on this device").click();
+  await button("Start live recording").click();
+  await button("Finish and review").waitFor();
+  const nav = page.getByRole("navigation", {name:"Main", exact:true});
+  await nav.getByRole("link", {name:"History"}).click();
+  const bar = page.getByRole("complementary", {name:"Communicate activity"});
+  await bar.getByText("Listening on device").waitFor();
+  await page.evaluate(() => window.say("Cancel the recording."));
+  await bar.waitFor({state:"detached"});
+  assert.ok(await page.evaluate(() => window.commandEngine.stopped));
+  await nav.getByRole("link", {name:"Communicate", exact:true}).click();
+  await page.getByText(/Live recording cancelled/).waitFor();
+  assert.ok(await button("Voice commands").isVisible());
+});
+
+test("Recording control stays circular while the microphone opens", async () => {
+  await page.goto(route);
+  await page.evaluate(() => {
+    const media = navigator.mediaDevices;
+    const start = media.getUserMedia.bind(media);
+    media.getUserMedia = constraints => new Promise(resolve => {
+      window.openTestMic = () => resolve(start(constraints));
+    });
+  });
+  const circle = page.locator(".record-main");
+  const start = await circle.elementHandle();
+  const checkShape = async () => {
+    const { width, height } = await start.boundingBox();
+    assert.ok(Math.abs(width - height) < 1);
+    assert.equal(await start.evaluate(el => getComputedStyle(el).borderRadius), "50%");
+  };
+  await button("Start recording").click();
+  await button("Cancel recording").waitFor();
+  await checkShape();
+  await page.evaluate(() => window.openTestMic());
+  await button("Stop recording").waitFor();
+  await checkShape();
+  await button("Cancel recording").click();
+});
+
+async function checkReplayDuration() {
+  const figure = page.getByRole("figure", {name:"Replay your original recording"});
+  const player = figure.locator("audio[controls]");
+  await player.waitFor();
+  const duration = await player.evaluate(el => el.duration);
+  assert.ok(Number.isFinite(duration) && duration >= 3);
+  assert.match(await figure.locator("figcaption").innerText(), /0:00 \/ 0:0[3-9]/);
+  await player.evaluate(el => el.play());
+  assert.equal(await player.evaluate(el => el.duration), duration);
+  await player.evaluate(el => el.pause());
+}
 
 test("Temporary batch replay can be discarded without storing audio", async () => {
   await page.goto(route);
@@ -403,6 +595,7 @@ test("Temporary batch replay can be discarded without storing audio", async () =
   await discard.waitFor({ timeout: 95000 });
   const audio = page.getByRole("figure", {name:"Replay your original recording"}).locator("audio");
   assert.match(await audio.getAttribute("src"), /^blob:/);
+  await checkReplayDuration();
   await discard.click();
   assert.equal(await audio.count(), 0);
   const detail = await (await page.request.get(api + "/sessions/" + route.split("/").pop(), { headers })).json();
