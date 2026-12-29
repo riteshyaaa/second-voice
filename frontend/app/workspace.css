@@ -352,3 +352,35 @@ html:not(.high-contrast) .calm .capture-actions .record-main:enabled {
   .calm .workshop-title { justify-content:space-between }
   .calm .cloud-options { padding:.75rem }
 }
+
+.workshop-activity {
+  position:sticky; top:0; z-index:12;
+  display:flex; flex-wrap:wrap; align-items:center; justify-content:center;
+  gap:.35rem .85rem; padding:.6rem 1rem;
+  background:rgb(var(--sv-surface-container-lowest));
+  color:rgb(var(--sv-on-surface)); border-bottom:2px solid rgb(var(--sv-primary));
+}
+.workshop-activity :is(button,a) {
+  display:inline-flex; align-items:center; min-height:44px; padding:.4rem .7rem;
+  font-weight:600; border-radius:.8rem;
+}
+.workshop-activity a { text-decoration:underline; text-underline-offset:.2em }
+.workshop-activity [role=timer] { font-variant-numeric:tabular-nums }
+
+.voice-commands {
+  display:flex; flex-wrap:wrap; align-items:center; justify-content:center;
+  gap:.5rem 1rem; font-size:1rem; text-align:center;
+}
+.voice-commands:has(strong), .voice-commands:has([aria-expanded=true]) {
+  padding:.75rem 1rem; background:rgb(var(--sv-surface-container-lowest));
+  border:1px solid rgb(var(--sv-outline) / .4); border-radius:1.25rem;
+}
+.voice-commands strong { color:rgb(var(--sv-primary)) }
+.voice-commands strong::before {
+  content:""; display:inline-block; margin-inline-end:.5rem;
+  width:.65em; height:.65em; background:currentColor; border-radius:50%;
+}
+.voice-commands p { margin:0; flex-basis:100% }
+.voice-commands > .stack { text-align:start; max-width:60ch }
+.workshop-activity .voice-commands { padding:.25rem; border:none }
+.workshop-activity .voice-commands p:not([role]) { display:none }

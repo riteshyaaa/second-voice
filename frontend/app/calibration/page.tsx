@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
+import { WorkshopMic } from "@/components/WorkshopLayout";
 import Link from "next/link";
 import RequireAuth from "@/components/RequireAuth";
 import { api } from "@/lib/api";
@@ -12,6 +13,7 @@ const prompts: Record<string, string[]> = {
   hinglish: ["Please मुझे थोड़ा time दीजिए", "मुझे water चाहिए"],
 };
 export default function Calibration() {
+  const workshopMic = useContext(WorkshopMic);
   const recorder = useRef<Recorder | null>(null);
   const generation = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -105,7 +107,7 @@ export default function Calibration() {
     </fieldset>
     <p role="status">Recording: {state}. Stop whenever you’re ready. Recording ends automatically before one minute.</p>
     <div className="flex flex-wrap gap-3">
-      <button className="btn-big action" disabled={busy || state !== "idle" || !!pending.current} onClick={start}>Record phrase</button>
+      <button className="btn-big action" disabled={workshopMic || busy || state !== "idle" || !!pending.current} onClick={start}>Record phrase</button>
       {state === "recording" && <button className="btn-big border" disabled={busy} onClick={() => { recorder.current?.pause(); setState("paused"); }}>Pause</button>}
       {state === "paused" && <button className="btn-big border" disabled={busy} onClick={() => { recorder.current?.resume(); setState("recording"); }}>Resume</button>}
       {state !== "idle" && <button className="btn-big border" disabled={busy} onClick={stop}>Stop and review</button>}

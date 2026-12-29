@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Brand, Icon } from "./Brand";
 
-export default function Footer() {
+export default function Footer({ workshopHref }: { workshopHref: string }) {
   return (
     <footer className="site-footer">
       <div className="frame footer-main">
@@ -17,7 +17,7 @@ export default function Footer() {
           <div className="footer-group">
             <h2>Tools</h2>
             <ul>
-              <li><Link href="/communicate">Communicate</Link></li>
+              <li><Link href={workshopHref}>Communicate</Link></li>
               <li><a href="/write">Write offline <Icon name="pen" /></a></li>
             </ul>
           </div>

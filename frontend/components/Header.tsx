@@ -23,7 +23,7 @@ const sections = [
   ["accessibility", "Accessibility", "access"],
 ] as const;
 
-export default function Header() {
+export default function Header({ workshopHref }: { workshopHref: string }) {
   const path = usePathname();
   const [authed, setAuthed] = useState(false);
   const [expanded, setExpanded] = useState(false);
@@ -119,7 +119,7 @@ export default function Header() {
     <Link
       key={href}
       aria-label={href === "/board" ? "Communication board" : undefined}
-      href={href}
+      href={href === "/communicate" ? workshopHref : href}
       aria-current={path.startsWith(href) ? "page" : undefined}
     >
       <Icon name={icon} />{label}

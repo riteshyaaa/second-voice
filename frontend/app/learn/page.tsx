@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import CorrectionReview from "@/components/CorrectionReview";
 import PersonalizationControls from "@/components/PersonalizationControls";
 import RequireAuth from "@/components/RequireAuth";
@@ -83,7 +84,7 @@ export default function Learn() {
       {review && (
         <section className="card">
           <h2 className="font-serif text-2xl">Your vocabulary</h2>
-          {review.vocabulary.length === 0 && <p className="text-lg mt-1">No words saved yet. <a href="/vocabulary">Add a word or name</a></p>}
+          {review.vocabulary.length === 0 && <p className="text-lg mt-1">No words saved yet. <Link href="/vocabulary">Add a word or name</Link></p>}
           <ul className="mt-1 space-y-1 text-lg">
             {review.vocabulary.map((v) => (
               <li key={v.id}>{v.term} <span className="opacity-70">({v.language}, {v.status}, used {v.times_used}×)</span></li>
