@@ -1,5 +1,7 @@
 ﻿# Phase 4 — Advanced multi-model ASR
 
+2026-12-29 · [ADR 0033](../decisions/0033-communication-trials.md) adds optional local checking for short Meta batch results and a matched offline comparison. Synthetic wiring evidence only.
+
 **2026-12-28 · Gate A engineering.** Provider outputs are bounded. All-zero PCM abstains before Whisper decode. A usable secondary result preserves both candidates and an uncertainty indicator. [Details and limits](../decisions/0030-local-voice-review.md).
 
 **Priority/class:** M/R / high. **Prerequisites/dependencies:** Phase 2 engineering verified; Phase 3 infrastructure verified; target-speaker access pending. **Status:** Phase 4A VERIFIED for Gate A engineering after final regression; Phase 4B BLOCKED on authorized data. Gates B and C are not verified.

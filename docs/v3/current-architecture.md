@@ -1,5 +1,7 @@
 # Current architecture: observed v3 Phase 0 baseline
 
+**2026-12-29.** [ADR 0033](decisions/0033-communication-trials.md) adds optional `check_short` to batch transcription. With explicit Meta selection and external processing consent, a short or empty reading can request a local Whisper comparison. Stored evidence feeds reconstruction. Matched spelling corrections enter the review revision. Word changes and unsaved batch replay stay in the browser until confirmed or cleared. The research CLI uses private inputs outside application storage.
+
 **2026-12-28.** [Local voice review](decisions/0030-local-voice-review.md) starts the same API on loopback with a dedicated SQLite profile and local CPU recognizer. The review response combines current personal choices, content-bound answers and a revision. Clarification only proposes edits. Confirmation checks the active suggestion and binds exact text. History pages read those bindings. No new database tables.
 
 **2026-12-14.** [Private benchmark inputs](preview/publication.md) stay outside source, Docker build contexts and runtime images. Only authorized local probes access them separately.

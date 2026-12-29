@@ -1,5 +1,7 @@
 ﻿# Phase 5 — Personalized recognition and adaptation
 
+2026-12-29 · [Two-save spelling reuse](../decisions/0033-communication-trials.md) supersedes one-save automatic aliases. Conflict questions and explicit saved phrases remain available. Training remains blocked.
+
 **2026-12-28 · Gate A engineering.** Optional personal drafts use approved corrections or saved phrase matches. Deletion and profile settings affect fresh reviews. No audio training. [Details and limits](../decisions/0030-local-voice-review.md).
 
 **Priority/class:** M/R / high. **Approved dependencies:** 5A/5B engineering: Gate A, Phases 1-2, Phase 3 infrastructure, Phase 4A and applicable consent/security/privacy checks. 5C retains original Phases 3-4 evidence, consent and held-out data, plus verified checkpoint and compute. See accepted [ADR 0008](../decisions/0008-phase5-personalization-milestones-proposal.md).

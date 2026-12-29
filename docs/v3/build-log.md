@@ -1,5 +1,17 @@
 # Second Voice 3.0 build log
 
+## 2026-12-29 · Workspace appearance
+
+The signed-in dark theme uses layered ink surfaces, sea-glass accents and a distinct recording button. Light, Dark and Follow device keep their existing browser settings. The landing page uses the light appearance, and the high-contrast preference retains its own palette.
+
+## 2026-12-29 · Workshop simplification
+
+The workshop presents a single recording action, tap-to-edit review, one confirmation action and a separate vocabulary save. Playback appears after confirmation. The local browser journey covers vocabulary persistence feedback, the speech lock, correction previews and responsive layout. See [Phase 10](phases/phase-10-accessibility.md).
+
+## 2026-12-29 · Focused speech review and comparison
+
+[ADR 0033](decisions/0033-communication-trials.md) and [trial protocol](communication-trials.md) cover optional short local checks, reduced Spark context, independent correction saves, editing and evaluation. Backend regression passed 481 tests. Two symlink checks skipped for Windows privileges. Vitest passed 61 tests and the isolated Next build passed. Eight Chrome tests passed with synthetic media, including temporary replay disposal, retained audio revocation, Hindi word replacement, question preview, confirmation and local Hindi WAV playback. A live two-word synthetic recording triggered both recognizers followed by Spark. No participant outcomes, acoustic adaptation or release decision.
+
 ## 2026-12-28 · Confirmed Hindi speech
 
 Device authorization succeeded but the Windows voice list lacked Hindi. Added an optional verified local voice and short-lived browser audio URLs compatible with the media policy. Production build, 48 backend tests, 58 frontend tests and five muted Chrome scenarios passed. The Hindi scenario checked exact confirmed text, non-silent audio and playback completion.

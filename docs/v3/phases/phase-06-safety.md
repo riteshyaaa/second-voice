@@ -1,5 +1,7 @@
 ﻿# Phase 6 — Evidence reconstruction and semantic safety
 
+2026-12-29 · [Focused Spark review](../decisions/0033-communication-trials.md) separates approved matches from evidence and binds matched corrections to the review revision. Speech still requires exact confirmation.
+
 **2026-12-28 · Gate A engineering.** Local-only rules, single-pass spelling, quantity and role guards, explicit answer previews and revision checks protect the confirmation flow. Heuristics still require speaker review. [Details and limits](../decisions/0030-local-voice-review.md).
 
 **Priority/class:** M / critical. **Prerequisites/dependencies:** 0–1, 4 evidence as available. **Status:** IN PROGRESS (Gate A engineering; Gate B effectiveness pending).

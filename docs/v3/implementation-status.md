@@ -1,5 +1,9 @@
 # Implementation status
 
+**2026-12-29 · Workshop.** The single-column workshop groups recording, draft review and confirmed playback by stage. The [accessibility phase](phases/phase-10-accessibility.md) tracks the remaining user evaluation.
+
+**2026-12-29 · Gate A.** [Focused speech review](decisions/0033-communication-trials.md) adds an opt-in second reading on short Meta batch results, two-save spelling reuse, tap-to-edit, temporary replay and local timing. [Private trials](communication-trials.md) are prepared. Participant collection, comparative effectiveness and training remain blocked.
+
 **2026-12-28 · Phase 9 follow-up.** [Local Hindi playback](decisions/0032-local-hindi-playback.md) works in the loopback workshop with the optional CPU voice installed. The Chrome check reached playback completion with a non-silent WAV. Physical sound output and pronunciation remain unverified.
 
 **2026-12-28 · Meta follow-up.** The opt-in Windows launcher now preselects Meta transcription and suggestion models. One synthetic English batch recording passed through both live providers in Chrome. Other cloud adapters remain mock-tested. No dysarthria or multilingual performance claim.

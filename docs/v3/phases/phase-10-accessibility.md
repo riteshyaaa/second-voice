@@ -1,5 +1,9 @@
 ﻿# Phase 10 — Accessible experience
 
+2026-12-29 · [Word review and replay](../decisions/0033-communication-trials.md) support keyboard selection, replacement and local review timing. Real-user speed and accessibility outcomes remain open.
+
+The simplified workshop uses a centered recording control, direct speech language settings and optional typing. Accept suggestion and Save changes confirm the current wording. Save to vocabulary keeps a reusable phrase independently of speech approval. The design prioritizes a consistent reading order across screen sizes over simultaneous recording and playback panels. Usability with intended speakers still requires participant evaluation.
+
 **2026-12-28 · Gate A engineering.** Keyboard preview, saved wording, retaining the editor, replay revocation and confirmed history exercised in Chrome. Physical accessibility testing remains open. [Details and limits](../decisions/0030-local-voice-review.md).
 
 **Priority/class:** M / critical. **Prerequisites/dependencies:** 0, 6, 9. **Status:** IN PROGRESS. Independent engineering permitted by [ADR 0017](../decisions/0017-phase10-accessibility.md).
