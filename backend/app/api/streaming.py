@@ -186,6 +186,7 @@ class StreamSession:
         self.language = "auto"
         self.allow_external = False
         self.asr_provider = None
+        self.tiny_hindi = False
         self.enhance_audio = False
         self.pause_tolerance = 4.0
 
@@ -241,7 +242,8 @@ class StreamSession:
         try:
             from ..services.asr_socket import partial
             partial.set(True)  # scoped to this provisional task
-            provider = asr_providers.local_provider()
+            provider = (asr_providers.get_provider("local-tinyasr")
+                        if self.tiny_hindi else asr_providers.local_provider())
             result = await asr_orchestration._execute(provider, _wav(window), "audio/wav", self.language, [])
         except ValueError:
             if not self.closed and revision == self.revision:
@@ -306,7 +308,11 @@ class StreamSession:
             provider = m.get("asr_provider")
             if provider is not None and provider not in get_args(RecognitionProvider):
                 raise ValueError("INVALID_PROVIDER")
-            if provider and provider != "local-whisper" and not m.get("allow_external_processing"):
+            if provider == "local-tinyasr" and language != "hi":
+                raise ValueError("UNSUPPORTED_LANGUAGE")
+            self.tiny_hindi = language == "hi" and (provider == "local-tinyasr" or
+                (provider != "local-whisper" and bool(settings.LOCAL_TINYASR_DIR.strip())))
+            if provider and provider not in {"local-whisper", "local-tinyasr"} and not m.get("allow_external_processing"):
                 raise ValueError("EXTERNAL_PROCESSING_CONSENT_REQUIRED")
             if not isinstance(m.get("enhance_audio", False), bool):
                 raise ValueError("INVALID_PROCESSING")
@@ -322,6 +328,7 @@ class StreamSession:
             self.allow_external = m.get("allow_external_processing", False)
             self.state = "RECORDING"
             await self.emit("processing_state", state=self.state, sample_rate=RATE,
+                            incremental_provider="local-tinyasr" if self.tiny_hindi else ("local-whisper" if settings.LOCAL_ASR_MODEL else None),
                             max_chunk_bytes=MAX_CHUNK, max_audio_bytes=MAX_AUDIO)
             return
         if kind in {"pause", "resume"}:
@@ -364,7 +371,7 @@ class StreamSession:
             self.pcm.extend(data)
             self.sequence = seq
             await self.emit("chunk_ack", seq=seq, accepted_bytes=len(self.pcm))
-            if settings.LOCAL_ASR_MODEL and len(self.pcm) >= self.next_window and (self.partial_task is None or self.partial_task.done()):
+            if (self.tiny_hindi or settings.LOCAL_ASR_MODEL) and len(self.pcm) >= self.next_window and (self.partial_task is None or self.partial_task.done()):
                 self.revision += 1
                 self.partial_task = asyncio.create_task(self.partial(len(self.pcm), self.revision))
                 self.next_window = len(self.pcm) + 4 * RATE * 2
@@ -389,6 +396,9 @@ class StreamSession:
         data = _wav(bytes(self.pcm))
         self.pcm.clear()
         try:
+            if self.tiny_hindi and self.partial_task and not self.partial_task.done():
+                self.partial_task.cancel()
+                await asyncio.gather(self.partial_task, return_exceptions=True)
             # Let an already-running native window release the shared model lock.
             # Cancelling its asyncio wrapper does not interrupt CTranslate2.
             if self.partial_task and not self.partial_task.done():

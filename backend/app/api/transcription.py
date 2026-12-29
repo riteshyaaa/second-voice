@@ -30,6 +30,8 @@ def speech_options(user: models.User = Depends(current_user)):
             "default_reasoning": "meta" if meta and settings.PREFER_META_SUGGESTIONS else "local-rules",
             "asr": [
                 option("local-whisper", "Local Whisper", "Whisper", settings.LOCAL_ASR_MODEL.strip(), False),
+                *([option("local-tinyasr", "TinyASR", "TinyASR Hindi", True, False)]
+                  if settings.LOCAL_TINYASR_DIR.strip() else []),
                 option("meta-asr", "Meta", settings.META_ASR_MODEL, meta),
                 option("openai", "OpenAI", settings.OPENAI_ASR_MODEL, settings.OPENAI_API_KEY.strip()),
                 option("sarvam", "Sarvam AI", settings.SARVAM_ASR_MODEL, settings.SARVAM_API_KEY.strip()),
@@ -116,7 +118,7 @@ async def _recognize(data: bytes, mime: str, quality: dict | None, language_hint
         raise HTTPException(status_code=403, detail={"code": "EXTERNAL_PROCESSING_CONSENT_REQUIRED",
             "message": "Cloud speech recognition requires separate permission for this request."})
     vocab_terms = personalization_service.asr_vocabulary(db, user.id, language_hint, keywords,
-                                                           allow_external_processing and asr_provider != "local-whisper",
+                                                           allow_external_processing and asr_provider not in {"local-whisper", "local-tinyasr"},
                                                        local_hints=asr_provider == "local-whisper")
     # Release the read transaction before a potentially slow external provider call.
     db.rollback()
@@ -190,7 +192,7 @@ async def transcribe_compare(body: schemas.CompareIn, request: Request, user: mo
         audio.quality = audio_intelligence.analyze_upload(data, audio.mime)
         db.commit()
     vocab_terms = personalization_service.asr_vocabulary(db, user.id, body.language_hint, body.keywords,
-                                                           body.allow_external_processing and body.asr_provider != "local-whisper",
+                                                           body.allow_external_processing and body.asr_provider not in {"local-whisper", "local-tinyasr"},
                                                        local_hints=body.asr_provider == "local-whisper")
     mime, quality = audio.mime, audio.quality
     db.rollback()

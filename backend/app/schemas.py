@@ -39,7 +39,7 @@ class AudioMetaIn(BaseModel):
     consent_stored: bool = False
 
 
-RecognitionProvider = Literal["local-whisper", "meta-asr", "openai", "sarvam"]
+RecognitionProvider = Literal["local-whisper", "local-tinyasr", "meta-asr", "openai", "sarvam"]
 ReasoningProvider = Literal["local-rules", "meta", "openai", "anthropic"]
 
 

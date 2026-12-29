@@ -94,7 +94,7 @@ async def _run_provider(provider, data, mime, language_hint, keywords):
         readiness = await asyncio.wait_for(provider.readiness(), timeout=settings.ASR_TIMEOUT_S)
     except TimeoutError as exc:
         raise _failure(exc) from exc
-    if not readiness["model_ready"] and name == "local-whisper":
+    if not readiness["model_ready"] and name in {"local-whisper", "local-tinyasr"}:
         raise asr_providers.ASRFailure("ASR_MODEL_UNAVAILABLE", readiness["detail"])
     slots = _slots.setdefault(name, asyncio.Semaphore(settings.ASR_MAX_CONCURRENT))
     try:
@@ -291,6 +291,9 @@ async def orchestrate(data: bytes, mime: str, language_hint: str = "auto",
     explicit = asr_provider is not None
     configured = asr_provider if explicit else settings.PRIMARY_ASR_PROVIDER
     decisions = []
+    if (not explicit and configured == "local-whisper" and language_hint == "hi"
+            and settings.LOCAL_TINYASR_DIR.strip()):
+        configured = "local-tinyasr"
     chosen = _resolve_provider(configured)
     requires_cloud_permission = (chosen.capabilities().device == "remote" and
                                  (explicit or configured != "meta-asr" or bool(settings.META_API_KEY)))

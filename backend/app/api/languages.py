@@ -16,6 +16,8 @@ router = APIRouter(prefix="/api/v1/languages", tags=["languages"])
 @router.get("")
 def supported():
     providers = [get_provider("meta-asr").capabilities()]
+    if settings.LOCAL_TINYASR_DIR.strip():
+        providers.append(get_provider("local-tinyasr").capabilities())
     try:
         providers.append(get_provider("local-whisper").capabilities())
     except ValueError:
