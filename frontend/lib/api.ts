@@ -128,7 +128,8 @@ export const api = {
     }) as Promise<{audio_id:number; audio_quality?:{advice?:string[]}}>;
   },
   transcribeFile: (sessionId: number, blob: Blob, languageHint = "auto", allowExternalProcessing = false,
-                   pauseToleranceS = 2, signal?: AbortSignal, asrProvider?: string, enhanceAudio = false) => {
+                   pauseToleranceS = 2, signal?: AbortSignal, asrProvider?: string, enhanceAudio = false,
+                   checkShort = false) => {
     const form = new FormData();
     form.append("file", blob, "recording.wav");
     const params = new URLSearchParams({
@@ -137,14 +138,15 @@ export const api = {
       enhance_audio: String(enhanceAudio),
     });
     if (asrProvider) params.set("asr_provider", asrProvider);
+    if (checkShort) params.set("check_short", "true");
     return req(`/api/v1/transcription/file?${params}`, {
       method: "POST", signal, body: form,
     });
   },
   transcribe: (audio_id: number, language_hint = "auto", allowExternalProcessing = false,
-               signal?: AbortSignal, asr_provider?: string, enhance_audio = false) =>
+               signal?: AbortSignal, asr_provider?: string, enhance_audio = false, check_short = false) =>
     req("/api/v1/transcription", { signal, method: "POST", body: JSON.stringify({ audio_id, language_hint,
-      allow_external_processing: allowExternalProcessing, asr_provider, enhance_audio }) }),
+      allow_external_processing: allowExternalProcessing, asr_provider, enhance_audio, check_short }) }),
   transcribeManual: (audioId: number | null, manualTranscript: string, language = "en", sessionId?: number, signal?: AbortSignal) =>
     req(`/api/v1/transcription/manual?${audioId === null ? `session_id=${sessionId}` : `audio_id=${audioId}`}&language=${language}`, { method: "POST", signal, body: JSON.stringify({typed_text: manualTranscript}) }),
   revokeAudioStorage: (sessionId: number, audioId: number) =>

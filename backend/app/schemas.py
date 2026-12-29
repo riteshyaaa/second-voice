@@ -47,6 +47,7 @@ class TranscribeIn(BaseModel):
     audio_id: int
     asr_provider: RecognitionProvider | None = None
     enhance_audio: bool = Field(default=False, strict=True)
+    check_short: bool = Field(default=False, strict=True)
     language_hint: str = Field(default="auto", max_length=16)
     keywords: list[str] = Field(default_factory=list, max_length=50)
     allow_external_processing: bool = Field(default=False, strict=True)

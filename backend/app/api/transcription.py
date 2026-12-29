@@ -42,8 +42,12 @@ def speech_options(user: models.User = Depends(current_user)):
             ]}
 
 
-def _routing(provider, enhance):
+def _routing(provider, enhance, check_short=False):
     # Leave legacy provider call signatures intact for existing integrations.
+    if check_short:
+        if provider != "meta-asr":
+            raise HTTPException(422, "Short message comparison requires Meta as the primary provider.")
+        return {"asr_provider": provider, "enhance_audio": enhance, "check_short": True}
     return {"asr_provider": provider, "enhance_audio": enhance} if provider or enhance else {}
 
 
@@ -92,7 +96,7 @@ async def _do_transcribe(body: schemas.TranscribeIn, user: models.User, db: Sess
     audio_id, quality, mime = audio.id, audio.quality, audio.mime
     result_data = await _recognize(data, mime, quality, body.language_hint,
                                    body.keywords, body.allow_external_processing, user, db,
-                                   **_routing(body.asr_provider, body.enhance_audio))
+                                   **_routing(body.asr_provider, body.enhance_audio, body.check_short))
     _check_recording(db, user_id, audio_id, data)
     t = models.Transcript(audio_id=audio_id, **result_data["transcript"])
     db.add(t)
@@ -106,7 +110,7 @@ async def _do_transcribe(body: schemas.TranscribeIn, user: models.User, db: Sess
 async def _recognize(data: bytes, mime: str, quality: dict | None, language_hint: str,
                      keywords: list[str], allow_external_processing: bool,
                      user: models.User, db: Session, *, asr_provider: str | None = None,
-                     enhance_audio: bool = False) -> dict:
+                     enhance_audio: bool = False, check_short: bool = False) -> dict:
     if (not asr_provider and settings.PRIMARY_ASR_PROVIDER == "meta-asr" and settings.META_API_KEY
             and not allow_external_processing and not settings.LOCAL_FALLBACK_ENABLED):
         raise HTTPException(status_code=403, detail={"code": "EXTERNAL_PROCESSING_CONSENT_REQUIRED",
@@ -121,7 +125,7 @@ async def _recognize(data: bytes, mime: str, quality: dict | None, language_hint
     try:
         multi = await meta_asr_service.transcribe_multi(
             data, mime, language_hint, vocab_terms, quality=quality,
-            allow_external_processing=allow_external_processing, **_routing(asr_provider, enhance_audio))
+            allow_external_processing=allow_external_processing, **_routing(asr_provider, enhance_audio, check_short))
     except ASRFailure as exc:
         status = 403 if exc.code == "EXTERNAL_PROCESSING_CONSENT_REQUIRED" else (422 if exc.code in {"ASR_UNSUPPORTED_LANGUAGE", "ASR_DURATION_LIMIT"} else 503)
         raise HTTPException(status_code=status, detail={"code": exc.code, "message": exc.message,
@@ -132,6 +136,9 @@ async def _recognize(data: bytes, mime: str, quality: dict | None, language_hint
         raise HTTPException(status_code=502, detail={"code": "ASR_PROVIDER_UNAVAILABLE",
             "message": "Speech recognition is unavailable. Type your sentence or use the communication board."})
     selected, result, uncertainty = uncertainty_service.select_reading(multi, quality)
+    if check_short and multi.get("evidence_package", {}).get("secondary_trigger") == "secondary-failed":
+        uncertainty.append({"kind": "secondary_failed", "severity": "watch",
+                            "message": "Local Whisper could not check this reading. Only Meta returned words."})
     text = (result.get("text") or "").strip()
     if result.get("fallback") and not text and not multi.get("secondary"):
         # Labelled dev path: allow manual transcript so the workflow still works.
@@ -192,7 +199,7 @@ async def transcribe_compare(body: schemas.CompareIn, request: Request, user: mo
             data, mime, body.language_hint, vocab_terms,
             quality=quality, force_secondary=body.force_secondary,
             allow_external_processing=body.allow_external_processing,
-            **_routing(body.asr_provider, body.enhance_audio))
+            **_routing(body.asr_provider, body.enhance_audio, body.check_short))
     except ASRFailure as exc:
         status = 403 if exc.code == "EXTERNAL_PROCESSING_CONSENT_REQUIRED" else (422 if exc.code in {"ASR_UNSUPPORTED_LANGUAGE", "ASR_DURATION_LIMIT"} else 503)
         raise HTTPException(status_code=status, detail={"code": exc.code, "message": exc.message,
@@ -248,6 +255,7 @@ def transcribe_manual(manual_transcript: str | None = None, audio_id: int | None
 async def transcribe_file(request: Request, session_id: int, language_hint: Annotated[str, Query(max_length=16)] = "auto",
                           allow_external_processing: bool = False,
                           asr_provider: schemas.RecognitionProvider | None = None, enhance_audio: bool = False,
+                          check_short: bool = False,
                           pause_tolerance_s: Annotated[float, Query(ge=0.2, le=10.0)] = 2.0,
                           user: models.User = Depends(expensive_operation), db: Session = Depends(get_db)):
     """Request-scoped audio processing; persist only the derived transcript, never recording bytes."""
@@ -293,7 +301,7 @@ async def transcribe_file(request: Request, session_id: int, language_hint: Anno
             raise HTTPException(status_code=415, detail={"code": "INVALID_AUDIO",
                 "message": "This audio file could not be decoded."})
         result_data = await _recognize(data, mime, quality, language_hint, [],
-                                       allow_external_processing, user, db, **_routing(asr_provider, enhance_audio))
+                                       allow_external_processing, user, db, **_routing(asr_provider, enhance_audio, check_short))
         if not db.query(models.CommSession.id).filter_by(
                 id=session_id, user_id=user_id).with_for_update().first():
             raise HTTPException(410, "Session unavailable. Result discarded.")

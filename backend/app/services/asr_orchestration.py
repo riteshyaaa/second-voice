@@ -271,11 +271,17 @@ def _resolve_provider(name: str):
         raise asr_providers.ASRFailure("ASR_CONFIGURATION", "Speech provider is not configured.") from exc
 
 
+def short_trigger(text: str) -> str | None:
+    if not text.strip():
+        return "empty"
+    return "short" if len(text.split()) <= 2 else None
+
+
 async def orchestrate(data: bytes, mime: str, language_hint: str = "auto",
                       keywords: list[str] | None = None, quality: dict | None = None,
                       force_secondary: bool = False,
                       allow_external_processing: bool = False, *, asr_provider: str | None = None,
-                      enhance_audio: bool = False) -> dict:
+                      enhance_audio: bool = False, check_short: bool = False) -> dict:
     """Run primary (+ conditional secondary) and return the full result.
 
     {"primary", "secondary" | None, "comparison", "evidence_package"}.
@@ -322,7 +328,11 @@ async def orchestrate(data: bytes, mime: str, language_hint: str = "auto",
     if primary.get("fallback") and settings.LOCAL_FALLBACK_ENABLED and configured == "meta-asr":
         decisions.append({"provider": "local-whisper", "reason": "primary_unavailable"})
         primary = await _execute(_resolve_provider("local-whisper"), data, mime, language_hint, keywords)
-    if explicit:
+    local_check = check_short and asr_provider == "meta-asr"
+    if local_check:
+        reason = short_trigger(primary["text"])
+        run, trigger = bool(reason), reason or "no-trigger"
+    elif explicit:
         run, trigger = False, "single-provider-selected"
     else:
         run, trigger = should_run_secondary(primary.get("text", ""), quality, force_secondary)
@@ -330,20 +340,20 @@ async def orchestrate(data: bytes, mime: str, language_hint: str = "auto",
         run, trigger = False, "digital-silence"
     secondary = None
     if run:
-        ok, name = asr_providers.second_available()
+        ok, name = (True, "local-whisper") if local_check else asr_providers.second_available()
         if ok and name != primary.get("provider"):
-            provider = asr_providers.get_provider(name)
-            if provider.capabilities().device == "remote" and not allow_external_processing:
-                trigger = "secondary-cloud-permission-absent"
-                decisions.append({"provider": name, "reason": trigger})
-            else:
-                try:
+            try:
+                provider = _resolve_provider(name)
+                if provider.capabilities().device == "remote" and not allow_external_processing:
+                    trigger = "secondary-cloud-permission-absent"
+                    decisions.append({"provider": name, "reason": trigger})
+                else:
                     secondary = await _execute(provider, data, mime, language_hint, keywords)
                     trigger = f"ran-{trigger}"
                     decisions.append({"provider": name, "reason": trigger})
-                except asr_providers.ASRFailure as exc:
-                    trigger = "secondary-failed"
-                    decisions.append({"provider": name, "reason": trigger, "failure_code": exc.code})
+            except asr_providers.ASRFailure as exc:
+                trigger = "secondary-failed"
+                decisions.append({"provider": name, "reason": trigger, "failure_code": exc.code})
     if processing["applied"]:
         for result in (primary, secondary):
             if result and result.get("input_representation") == "normalized":
