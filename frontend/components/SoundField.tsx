@@ -7,6 +7,7 @@ export default function SoundField() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [ready, setReady] = useState(false);
   const [reduce, setReduce] = useState(true);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const media = matchMedia("(prefers-reduced-motion: reduce)");
@@ -23,9 +24,17 @@ export default function SoundField() {
     if (!canvas.current || reduce) return;
     const node = canvas.current;
     const renderer = soundField(node);
-    if (!renderer) return;
+    if (!renderer) {
+      if (attempt >= 3) return;
+      const retry = window.setTimeout(() => setAttempt(attempt + 1), 500 * (attempt + 1));
+      return () => window.clearTimeout(retry);
+    }
     const field = renderer;
-    let frame = 0, last = 0, visible = false, lostContext = false;
+    const bounds = node.getBoundingClientRect();
+    let frame = 0, last = 0;
+    let visible = bounds.width > 0 && bounds.height > 0 &&
+      bounds.bottom > 0 && bounds.top < window.innerHeight;
+    let lostContext = false;
     let elapsed = 0, stride = 2, overBudget = 0;
     let x = 0, y = 0, aimX = 0, aimY = 0;
     function point(event: PointerEvent) {
@@ -65,13 +74,22 @@ export default function SoundField() {
       schedule();
     });
     const resize = new ResizeObserver(size);
-    const lost = () => { lostContext = true; cancelAnimationFrame(frame); setReady(false); };
+    const lost = (event: Event) => {
+      event.preventDefault();
+      lostContext = true;
+      cancelAnimationFrame(frame);
+      setReady(false);
+    };
+    const restored = () => setAttempt(value => value + 1);
     intersection.observe(node);
     resize.observe(node);
     node.addEventListener("pointermove", point);
     node.addEventListener("pointerleave", reset);
     node.addEventListener("webglcontextlost",lost);
+    node.addEventListener("webglcontextrestored",restored);
     document.addEventListener("visibilitychange",schedule);
+    size();
+    schedule();
     setReady(true);
     return () => {
       cancelAnimationFrame(frame);
@@ -80,10 +98,11 @@ export default function SoundField() {
       node.removeEventListener("pointermove",point);
       node.removeEventListener("pointerleave",reset);
       node.removeEventListener("webglcontextlost",lost);
+      node.removeEventListener("webglcontextrestored",restored);
       document.removeEventListener("visibilitychange",schedule);
       field.dispose();
     };
-  }, [reduce]);
+  }, [reduce, attempt]);
 
   return (
     <div className="sound-field" data-static={!ready || reduce}>
