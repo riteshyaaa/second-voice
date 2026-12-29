@@ -1,5 +1,15 @@
 # Second Voice 3.0 build log
 
+## 2026-12-29 - Voice control
+
+The production build, 18 English phrase cases and a targeted authenticated command API test passed. Three Chrome cases with simulated browser recognition events checked stop and review, new recording, cancellation, draft protection, permission failure and navigation. In a separate Chrome run, Windows synthetic English audio passed through the microphone worklet to real local CPU Whisper. Start and cancel were recognized and no history item or stored recording was created. The command listener queues one short phrase during inference so a cancel can follow a slow first start.
+
+The Chrome on-device speech pack installed in a test profile but produced no command text from the automated audio. Browser service recognition, physical microphones, performance with atypical speech and false activations remain unverified. See [ADR 0035](decisions/0035-recording-commands.md).
+
+## 2026-12-29 - Workshop navigation
+
+The shared layout keeps one current workshop across signed-in routes. The production build passed. Three targeted Chrome checks passed with temporary accounts and simulated microphone input. They covered navigation and logout visibility, batch capture through local Whisper with replay and draft edits, and live cancellation from History at 390px. A separate live finalization check also passed during development. No physical microphone or external recognition service was tested.
+
 ## 2026-12-29 · Workspace appearance
 
 The signed-in dark theme uses layered ink surfaces, sea-glass accents and a distinct recording button. Light, Dark and Follow device keep their existing browser settings. The landing page uses the light appearance, and the high-contrast preference retains its own palette.

@@ -1,5 +1,9 @@
 # Implementation status
 
+**2026-12-29.** [Voice commands](decisions/0035-recording-commands.md) support English start, stop, cancel and new recording commands on compatible browsers. Speaker recognition accuracy has not been evaluated.
+
+**2026-12-29.** Recording, transcription, reconstruction and review continue across signed-in pages in the same document. See [scope and limits](decisions/0034-workshop-navigation.md).
+
 **2026-12-29 · Workshop.** The single-column workshop groups recording, draft review and confirmed playback by stage. The [accessibility phase](phases/phase-10-accessibility.md) tracks the remaining user evaluation.
 
 **2026-12-29 · Gate A.** [Focused speech review](decisions/0033-communication-trials.md) adds an opt-in second reading on short Meta batch results, two-save spelling reuse, tap-to-edit, temporary replay and local timing. [Private trials](communication-trials.md) are prepared. Participant collection, comparative effectiveness and training remain blocked.

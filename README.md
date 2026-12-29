@@ -42,6 +42,23 @@ This selects Meta for transcription and suggestions by default. The workshop ask
 3. **Confirm and share.** Choose **Accept suggestion** or **Save changes**. Play the confirmed wording or show the message as text.
 4. **Save useful wording.** Use **Save to vocabulary** for a reusable phrase. **Remember this correction** lets consistent approved corrections inform future suggestions.
 
+### Hands-free recording
+
+In Communicate, open **Voice commands**. On the local launcher, choose **Listen with local Whisper**. The first command can take longer while the model loads. Wait for **Stop recording** to appear before speaking your message. Pause for a second between your message and the next command.
+
+Compatible browsers also offer **Listen on this device** with an English speech pack. The separate browser speech service can send microphone audio to its provider, including speech between commands. It requires a separate opt-in.
+
+Wait for the listening indicator. Say each command separately in English and pause before the next one.
+
+| Say | Result |
+| --- | --- |
+| Start the recording | Begin a regular recording |
+| Stop recording | Finish and review the message |
+| Cancel recording | Discard the current capture |
+| Start a new recording | Replace the current draft and record again after stopping or cancelling |
+
+The microphone keeps listening between recordings until you turn commands off. Leaving the tab switches commands off. In-app navigation keeps stop and cancel available during capture. Check the draft for any captured command words. Voice commands cannot approve messages, speak them or grant cloud permissions.
+
 The [offline writer](docs/v3/preview/setup.md#interactive-writing-and-review) can display typed messages once it has been initialized online. Audio retention is optional. Cloud processing, personalization, and training have separate permissions. [Privacy and data handling](docs/v3/preview/regression.md)
 
 ## Project layout

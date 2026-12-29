@@ -1,5 +1,9 @@
 ﻿# Phase 10 — Accessible experience
 
+2026-12-29. [Recording commands](../decisions/0035-recording-commands.md) add hands-free control and visible listening status. Button controls remain available. Testing with speakers with atypical speech, false triggers, device support and motor accessibility remain open.
+
+2026-12-29. [Workshop navigation](../decisions/0034-workshop-navigation.md) keeps recording controls available across signed-in tools. The status bar announces stage changes separately from the timer. It offers a direct return to review without moving focus when a result arrives. Screen reader and participant evaluation remain open.
+
 2026-12-29 · [Word review and replay](../decisions/0033-communication-trials.md) support keyboard selection, replacement and local review timing. Real-user speed and accessibility outcomes remain open.
 
 The simplified workshop uses a centered recording control, direct speech language settings and optional typing. Accept suggestion and Save changes confirm the current wording. Save to vocabulary keeps a reusable phrase independently of speech approval. The design prioritizes a consistent reading order across screen sizes over simultaneous recording and playback panels. Usability with intended speakers still requires participant evaluation.
