@@ -56,3 +56,8 @@ Windows Code Integrity events 3033/3077 identify an enterprise-signing block on 
 ## 2026-12-28 · Gate A engineering
 
 Live start accepts selection and level adjustment for the final pass. Partial hypotheses remain local. [Speech choices and remaining evaluation](../decisions/0031-speech-options.md).
+
+
+### 2026-12-30 · Local Hindi recognition (ADR 0036)
+
+Hindi can use TinyASR for provisional windows and a final full recording pass. Finalization cancels unfinished TinyASR preview work. This is incremental batch inference. Test coverage includes a synthetic Hindi WebSocket finalization with cloud permission off.

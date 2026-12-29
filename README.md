@@ -21,6 +21,12 @@ npm.cmd --prefix frontend ci
 
 Open [http://localhost:3000](http://localhost:3000), create a local account, and go to **Communicate**. The API runs on port 8000 and exposes a [readiness check](http://localhost:8000/readyz). The launcher stores the local SQLite profile under `~/.second-voice`. Sign in again after restarting the launcher.
 
+### Optional local Hindi recognition
+
+Run `.\.venv-asr\Scripts\python.exe backend/scripts/install_tinyasr.py` from the repository root before starting the launcher. It downloads and verifies the [TinyASR Hindi pack and runtime](docs/v3/decisions/0036-local-hindi-asr.md) once. For a standalone API, set `LOCAL_TINYASR_DIR` to the absolute path of `models/tinyasr` and ensure Node.js is on PATH.
+
+Choose **Use local speech tools** if cloud tools are selected, then choose **Hindi**. Hindi uses TinyASR on the local server. English, Hinglish and automatic detection use Whisper. Without the pack, Whisper remains the local default for all languages.
+
 ### Run without model weights
 
 Use the [interactive preview setup](docs/v3/preview/setup.md#interactive-writing-and-review) to try typing, local suggestion review, and the communication board without speech recognition. For PostgreSQL and container-based development, see the [local staging guide](docs/v3/local-staging.md).

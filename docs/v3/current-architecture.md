@@ -89,3 +89,8 @@ The hardened overlay uses local postgres and nginx image targets, UID 70 for new
 ## Speech choices · 2026-12-28
 
 The workshop reads an authenticated configuration catalog. Batch, retry and live final processing converge on transcription and ASR orchestration. Optional gain runs on the normalized recognition copy. Local spelling hints are recomputed from approved corrections. Text adapters receive transcript evidence and separately authorized context. Existing review and confirmation remain mandatory for speech. See [ADR 0031](decisions/0031-speech-options.md).
+
+
+### 2026-12-30 · Local Hindi recognition (ADR 0036)
+
+The optional local-tinyasr provider sends 16 kHz mono PCM to an isolated Node WebAssembly worker. It returns Hindi word timestamps and no confidence score. The local launcher discovers the verified assets in models/tinyasr. The API also accepts explicit local-whisper for Hindi comparisons.

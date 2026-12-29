@@ -276,3 +276,8 @@ Implemented the Phase 13 overlay, versioned image builds, CI and strict reportin
 ### Phase 18A focused hardening | 2026-12-13
 
 Reviewed five historical SBOMs and reports. Updated PG16, nginx, Python base packages and standalone web runtime. No-cache builds and disposable clone regressions passed within documented scope. Two worker health timeouts preceded successful startup, WSS inference, consent-safe quarantine, forced worker recovery and failed-release rollback. Strict scan and coverage remain red. [Current evidence](phase18-results.md).
+
+
+### 2026-12-30 · Local Hindi recognition (ADR 0036)
+
+Installed pinned TinyASR assets outside Git. Tested synthetic Hindi through authenticated file upload and WebSocket finalization, and synthetic English through Whisper upload. Both uploads returned the expected words and reported no retained audio. TypeScript and focused routing and streaming checks passed. No participant data or cloud inference was used.

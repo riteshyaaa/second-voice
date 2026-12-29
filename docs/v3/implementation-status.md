@@ -264,3 +264,8 @@ Updated: 2026-12-13. Status vocabulary: NOT STARTED, IN PROGRESS, IMPLEMENTED, V
 
 Bounded multilingual engineering now covers unknown language evidence, provider capability limits, separate recognition/speech/script controls, explicit permissioned translation, Unicode and semantic guards, and exact confirmed browser speech. A two-clip English/Hindi Docker Linux hint probe is recorded in [Phase 8 results](phase8-results.md); it has no Hinglish or target-speaker sample. Phase 8 remains IN PROGRESS. Gate B/C are NOT VERIFIED. Phase 5C, 6B, 7B and Phase 7 physical-device obligations remain open; the original 50-session target remains with Phase 13 implementation and Phase 17 verification unchanged.
 The later Phase 8 engineering follow-up adds only an explicit, limited Hindi spelling preview. Unmapped names and mixed script return unavailable; general transliteration effectiveness remains open.
+
+
+### 2026-12-30 · Local Hindi recognition (ADR 0036)
+
+The workshop routes local Hindi to TinyASR when installed. English, Hinglish and automatic recognition continue to use Whisper. Comparative accuracy for atypical speech remains unverified.
