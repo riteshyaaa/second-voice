@@ -1,5 +1,7 @@
 ﻿# Phase 3 — Atypical speech research/data pipeline
 
+2026-12-29 · [Communication trials](../communication-trials.md) link speaker-confirmed intention and time-limited grants to the original audio digest. No participant recordings or new registry permission.
+
 **Priority/class:** M/R / high. **Prerequisites/dependencies:** Phase 0 Gate A, Phase 2, dataset permission. **Status:** ENGINEERING VERIFIED under Gate A on 2026-12-05; actual atypical-speech evaluation BLOCKED on dataset permission and usable provider. Gate B NOT VERIFIED. This phase supplies Gate B evidence; Gate B is required before effectiveness claims, not before beginning the research.
 
 ## Objective and technical requirements

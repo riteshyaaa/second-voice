@@ -1,5 +1,7 @@
 # Phase 3 recognition evaluation method
 
+**2026-12-29.** [Private communication trials](communication-trials.md) specify consent preflight, held-out comparisons, manual meaning adjudication, correction modes, timing and missing denominators. Engineering checks only.
+
 **Private inputs · 2026-12-14.** For archived speech only, complete the [external archive preflight](preview/publication.md#authorized-private-reproduction) first. Keep `$clips` and `SV_BENCH_ROOT` in the same private shell. Never download or stage audio. Public tests need neither variable.
 
 **2026-12-13 | Phase 19A.** [Protocol](phase19-protocol.md), [statistics](phase19-statistics.md) and [independent meaning ratings](phase19-meaning.md) extend the design. [Dry runs](phase19-results.md) cover synthetic pairs and typical archive only. No target or participant validation.

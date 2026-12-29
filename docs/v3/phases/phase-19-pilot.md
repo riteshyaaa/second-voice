@@ -1,5 +1,7 @@
 ﻿# Phase 19 — Real-user evaluation
 
+2026-12-29 · [Trial inputs and scenario bank](../communication-trials.md) are available for review. The 19B no-go remains in force. No enrollment or data collection.
+
 **Priority/class:** M for usefulness claims / high. **Prerequisites/dependencies:** 10, 14, 17–18; participants. **Status:** IN PROGRESS. Dependencies above apply in full to 19B.
 
 ## Objective and technical requirements
