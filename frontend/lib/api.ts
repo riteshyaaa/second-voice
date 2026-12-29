@@ -102,6 +102,9 @@ export type SpeechOptionsList = {
 
 export const api = {
   speechOptions: (signal?: AbortSignal) => req("/api/v1/speech/options", { signal }) as Promise<SpeechOptionsList>,
+  commandAudio: (pcm: Blob, signal: AbortSignal) => req("/api/v1/speech/command", {
+    method: "POST", body: pcm, signal, headers: { "Content-Type": "application/octet-stream" },
+  }) as Promise<{command: unknown}>,
   logout: () => req("/api/v1/auth/logout", { method: "POST" }),
   register: (email: string, password: string, display_name = "") =>
     req("/api/v1/auth/register", { method: "POST", body: JSON.stringify({ email, password, display_name }) }),
