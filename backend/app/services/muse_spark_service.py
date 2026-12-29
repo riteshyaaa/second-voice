@@ -123,17 +123,18 @@ async def reconstruct(
         raise RuntimeError("META_API_KEY not configured")
     user_obj = {
         "asr_transcript": transcript[:5000],
-        "asr_interpretation": asr_note[:5200],
+        "asr_interpretation": "ASR interpretation (imperfect)" if not asr_note else asr_note[:160],
         "transcript_reliability": (reliability or "No word-level confidence available; treat as uncertain.")[:1200],
-        "approved_vocabulary": [str(v)[:200] for v in vocabulary[:50]],
+        "approved_vocabulary": [str(v)[:200] for v in vocabulary[:8]],
         "correction_patterns": [str(v)[:300] for v in (pattern_hints or [])[:5]],
-        "secondary_transcript": secondary_transcript[:5000] if secondary_transcript else None,
         "uncertainty_indicators": (uncertainty_indicators or [])[:20],
         "language_spans": (language_spans or [])[:20],
-        "communication_history": [h[:500] for h in history[-5:]],
         "language_preference": language,
         "user_request": user_request[:2000],
     }
+    if secondary_transcript and secondary_transcript.strip() and (
+            secondary_transcript.split() != transcript.split()):
+        user_obj["secondary_transcript"] = secondary_transcript[:5000]
     last_err: Exception | None = None
     for _ in range(2):  # one retry for malformed JSON
         try:

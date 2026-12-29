@@ -368,7 +368,6 @@ async def suggest(transcript: str, vocab_map: dict[str, str], history: list[str]
     """
     base = rules_only_suggestion(transcript, vocab_map)
     spark_vocab = (context or {}).get("spark_vocabulary", list(vocab_map.values()))
-    spark_hist = (context or {}).get("history", history)
     hints = (context or {}).get("pattern_hints", [])
     used = (context or {}).get("context_used", [])
     indicators = (context or {}).get("uncertainty", [])
@@ -397,7 +396,7 @@ async def suggest(transcript: str, vocab_map: dict[str, str], history: list[str]
                 reasoning_provider, transcript, language, user_request, context or {})
         else:
             spark, status = await muse_spark_service.reconstruct(
-                transcript, f"ASR interpretation (imperfect): {transcript!r}", spark_vocab, spark_hist,
+                transcript, "ASR interpretation (imperfect)", spark_vocab, [],
                 language, user_request, reliability, pattern_hints=hints,
                 secondary_transcript=secondary_text, uncertainty_indicators=indicators,
                 language_spans=spans)
@@ -439,7 +438,7 @@ async def suggest(transcript: str, vocab_map: dict[str, str], history: list[str]
             continue
         alts.append(text)
         seen.add(_reading_key(text))
-        if len(alts) == 3:
+        if len(alts) == 2:
             break
     out = _out(transcript, spark.proposed_text.strip(), spark.explanation or base["explanation"],
                merged_changed or diff_words(transcript, spark.proposed_text.strip()),

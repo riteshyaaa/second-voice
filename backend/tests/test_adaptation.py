@@ -51,6 +51,7 @@ def test_retrieval_prioritizes_patterns_and_caps():
     db.commit()
     db.close()
     _correct(h, "Arav needs help", "Aarav needs help")
+    _correct(h, "Call Arav", "Call Aarav")
     db = SessionLocal()
     ctx = ps.retrieve_context(db, uid, "Arav needs help urgently", "en")
     db.close()
@@ -100,6 +101,9 @@ def test_false_personalization_tracked():
     sg0 = _manual_reconstruct(h, up["audio_id"], "Arav is here")
     assert "Aarav" not in sg0["proposed_text"]
     client.post("/api/v1/feedback", json={"suggestion_id": sg0["suggestion_id"], "final_text": "Aarav is here"}, headers=h)
+    second = _manual_reconstruct(h, up["audio_id"], "Call Arav")
+    assert "Aarav" not in second["proposed_text"]
+    client.post("/api/v1/feedback", json={"suggestion_id": second["suggestion_id"], "final_text": "Call Aarav"}, headers=h)
     # now our swap fires (rules, offline)
     sg = _manual_reconstruct(h, up["audio_id"], "Arav is here")
     assert "Aarav" in sg["proposed_text"]

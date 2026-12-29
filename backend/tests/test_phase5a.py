@@ -74,6 +74,8 @@ def test_cloud_clarification_excludes_saved_local_context(owner, monkeypatch):
     from app.api import reconstruction
     h, _ = owner
     client.post("/api/v1/personalization/corrections", headers=h, json={
+        "original_text": "Call Arav", "corrected_text": "Call Aarav", "confirmed": True})
+    client.post("/api/v1/personalization/corrections", headers=h, json={
         "original_text": "Arav", "corrected_text": "Aarav", "confirmed": True})
     sid, _ = recording(h)
     transcript = client.post("/api/v1/transcription/manual", headers=h,
@@ -132,14 +134,16 @@ def test_correction_edit_forget_ownership_and_revision(owner):
     row = client.post("/api/v1/personalization/corrections", headers=h, json=request).json()
     before = client.get("/api/v1/personalization/review", headers=h).json()["profile_revision"]
     with SessionLocal() as db:
-        assert ps.vocab_map(db, uid)["arav"] == "Aarav"
+        assert "arav" not in ps.vocab_map(db, uid)
+        assert ps.recognition_patterns(db, uid)[0]["to"] == "Aarav"
         db.add(models.LearningEvent(user_id=uid, kind="correction", detail={"from": "arav", "to": "Aarav", "correction_id": row["id"]}))
         db.commit()
     url = f"/api/v1/personalization/corrections/{row['id']}"
     assert client.patch(url, headers=h, json={"corrected_text": "Arun"}).status_code == 422
     assert client.patch(url, headers=h, json={"corrected_text": "Arun", "confirmed": True}).status_code == 200
     with SessionLocal() as db:
-        assert ps.vocab_map(db, uid)["arav"] == "Arun"
+        assert "arav" not in ps.vocab_map(db, uid)
+        assert ps.recognition_patterns(db, uid)[0]["to"] == "Arun"
         assert db.query(models.LearningEvent).filter_by(user_id=uid, kind="correction").count() == 0
     assert client.get("/api/v1/personalization/review", headers=h).json()["profile_revision"] != before
     assert client.delete(url, headers=h).status_code == 200
@@ -242,7 +246,8 @@ def test_unconfirmed_suggestion_cannot_learn_its_own_text(owner):
         "suggestion_id": sg["suggestion_id"], "kind": "edit", "final_text": "Aarav", "save": True
     }).status_code == 200
     with SessionLocal() as db:
-        assert ps.vocab_map(db, uid).get("arav") == "Aarav"
+        assert "arav" not in ps.vocab_map(db, uid)
+        assert ps.recognition_patterns(db, uid)[0]["count"] == 1
 
 
 def test_baseline_asr_when_personalization_disabled(owner, monkeypatch):

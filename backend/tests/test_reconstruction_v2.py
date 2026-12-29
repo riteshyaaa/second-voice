@@ -155,12 +155,14 @@ def test_reconstruction_api_returns_and_stores_candidates():
         tid = t.id
     finally:
         db.close()
-    # approved correction so the vocab candidate fires (alias arav -> Aarav)
+    # Repeated approved correction so the vocab candidate fires.
     db = SessionLocal()
     try:
         user = db.query(models.User).filter(models.User.email == "cand@test.app").first()
         db.add(models.Correction(user_id=user.id, original_text="Call Arav tomorrow",
                                  corrected_text="Call Aarav tomorrow"))
+        db.add(models.Correction(user_id=user.id, original_text="Call Arav",
+                                 corrected_text="Call Aarav"))
         db.commit()
     finally:
         db.close()

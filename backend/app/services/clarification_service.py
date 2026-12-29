@@ -65,7 +65,8 @@ def build_questions(transcript_text: str, evidence: dict, suggestion: dict | Non
         if whole:
             left, right = transcript_text, secondary_text
         add("the whole sentence" if whole else f"'{left}' vs '{right}'",
-            "These readings differ in meaning — which did you intend?" if blocker else "Which wording did you say?",
+            ("These readings differ in meaning — which did you intend?" if blocker else "Which wording did you say?")
+            if whole else f"Did you mean “{left}” or “{right}”?",
             [{"id": f"q{n + 1}a", "label": left, "source": f"{primary_provider} reading"},
              {"id": f"q{n + 1}b", "label": right, "source": f"{secondary_provider or 'second engine'} reading"}],
             "blocks_speech" if blocker else "advisory",

@@ -23,8 +23,7 @@ def _user(email):
 
 
 def test_vocab_learn_and_reuse():
-    """Spec example: ASR 'Arav' corrected+approved to 'Aarav' once → next
-    'Arav' is offered as 'Aarav' (still rejectable)."""
+    """Two independent saves are required even with an approved name."""
     h = _user("vocab@test.app")
     client.post("/api/v1/vocabulary", json={"term": "Aarav", "language": "en", "category": "name"}, headers=h)
     s = client.post("/api/v1/audio/sessions", json={"title": "v"}, headers=h).json()
@@ -35,7 +34,10 @@ def test_vocab_learn_and_reuse():
     client.post("/api/v1/feedback", json={"suggestion_id": sg["suggestion_id"], "final_text": "Aarav is here"}, headers=h)
     t2 = client.post("/api/v1/transcription/manual", params={"audio_id": up["audio_id"], "manual_transcript": "Arav is here", "language": "en"}, headers=h).json()
     sg2 = client.post("/api/v1/reconstruction", json={"transcript_id": t2["transcript_id"]}, headers=h).json()
-    assert "Aarav" in sg2["proposed_text"]
+    assert "Aarav" not in sg2["proposed_text"]
+    client.post("/api/v1/feedback", json={"suggestion_id": sg2["suggestion_id"], "final_text": "Aarav is here"}, headers=h)
+    sg3 = client.post("/api/v1/reconstruction", json={"transcript_id": t2["transcript_id"]}, headers=h).json()
+    assert "Aarav" in sg3["proposed_text"]
     # dashboard must survive real correction data (regression: dict(pair) crash)
     stats = client.get("/api/v1/feedback/stats", headers=h).json()
     assert stats["corrections_approved"] >= 1

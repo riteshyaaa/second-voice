@@ -82,7 +82,7 @@ def asr_vocabulary(db: Session, user_id: int, language: str, keywords: list[str]
     learned = []
     if local_hints and not cloud:
         from .reconstruction_service import spelling_choice
-        for pattern in recognition_patterns(db, user_id, limit=50):
+        for pattern in reusable_patterns(db, user_id)[:50]:
             src, dst = pattern["from"], pattern["to"]
             if (pattern["count"] < 2 or pattern["ambiguous"] or src in STOP or dst.lower() in STOP
                     or len(src) < 3 or len(dst) > 40 or not spelling_choice(src, src, dst)):
@@ -102,19 +102,8 @@ def vocab_map(db: Session, user_id: int) -> dict[str, str]:
     if not context_allowed(db, user_id):
         return {}
     mapping = {e.normalized: e.term for e in approved_vocab(db, user_id)}
-    targets: dict[str, set[str]] = {}
-    single: dict[str, str] = {}
-    for c in approved_corrections(db, user_id):
-        pairs = _word_pairs(c)
-        for src, dst in pairs:
-            targets.setdefault(src, set()).add(dst.casefold())
-        # A revised sentence with several changes is not a spelling dictionary.
-        if len(pairs) == 1:
-            src, dst = pairs[0]
-            single.setdefault(src, dst)
-    for src, dst in single.items():
-        if len(targets[src]) == 1:
-            mapping.setdefault(src, dst)
+    for pattern in reusable_patterns(db, user_id):
+        mapping.setdefault(pattern["from"], pattern["to"])
     return mapping
 
 
@@ -153,7 +142,7 @@ def learn_correction_pattern(db: Session, user_id: int, original: str, suggested
     db.add(models.LearningEvent(user_id=user_id, kind="pattern", detail={"phrase": corrected[:200], "correction_id": correction_id}))
 
 
-def recognition_patterns(db: Session, user_id: int, limit: int = 20) -> list[dict]:
+def recognition_patterns(db: Session, user_id: int, limit: int = 20, *, isolated=False) -> list[dict]:
     """Recurring speaker-specific recognition-error patterns (Phase 5).
 
     Built ONLY from user-approved corrections: Correction rows (explicit
@@ -188,9 +177,18 @@ def recognition_patterns(db: Session, user_id: int, limit: int = 20) -> list[dic
         if source not in e["sources"]:
             e["sources"].append(source)
 
+    seen, conflicts = set(), {}
     for c in approved_corrections(db, user_id):
-        for a, b in dict.fromkeys(_word_pairs(c)):
-            bucket(a, b, "correction")
+        # Repeated submissions of the same review are a single decision.
+        if c.suggestion_id is not None:
+            if c.suggestion_id in seen:
+                continue
+            seen.add(c.suggestion_id)
+        pairs = _word_pairs(c)
+        for a, b in dict.fromkeys(pairs):
+            conflicts.setdefault(a, set()).add(b.casefold())
+            if not isolated or len(pairs) == 1:
+                bucket(a, b, "correction")
     for e in db.query(models.LearningEvent).filter(
             models.LearningEvent.user_id == user_id, models.LearningEvent.kind == "correction").order_by(models.LearningEvent.id.desc()).limit(256).all():
         d = e.detail or {}
@@ -199,13 +197,22 @@ def recognition_patterns(db: Session, user_id: int, limit: int = 20) -> list[dic
             continue
         # Pattern events only label; the Correction row already counted.
         bucket(frm, to, "pattern", count=0)
-    targets: dict[str, set] = {}
-    for (frm, to) in counts:
-        targets.setdefault(frm, set()).add(to)
     rows = sorted(counts.values(), key=lambda r: (-r["count"], r["from"]))
     for r in rows:
-        r["ambiguous"] = len(targets[r["from"]]) > 1
+        r["ambiguous"] = len(conflicts[r["from"]]) > 1
     return rows[:limit]
+
+
+def reusable_patterns(db: Session, user_id: int) -> list[dict]:
+    """Conflicting explicit corrections may prompt a question, never bias a draft."""
+    return [p for p in recognition_patterns(db, user_id, limit=256, isolated=True)
+            if p["count"] >= 2 and not p["ambiguous"]]
+
+
+def matching_patterns(db: Session, user_id: int, original: str) -> list[dict]:
+    from .reconstruction_service import _tokens
+    tokens = set(_tokens(original))
+    return [p for p in reusable_patterns(db, user_id) if p["from"] in tokens]
 
 
 VOCAB_CONTEXT_LIMIT = 20
@@ -240,9 +247,14 @@ def personal_choices(db: Session, user_id: int, text: str, language: str) -> lis
         seen.add(normalized)
         choices.append({"text": value, "source": source})
 
-    # Exact user-approved originals can be very short, including a single letter.
+    # Explicit phrase expansions are shortcuts. A one-word substitution
+    # still needs independent confirmations, even on an exact input match.
+    stable = {(p["from"], p["to"].casefold()) for p in reusable_patterns(db, user_id)}
     for row in approved_corrections(db, user_id):
         if key(row.original_text) == query:
+            pairs = _word_pairs(row)
+            if len(pairs) == 1 and (pairs[0][0], pairs[0][1].casefold()) not in stable:
+                continue
             offer(row.corrected_text, "correction")
     if len(choices) >= 4 or len(query) < 2 or query in STOP:
         return choices
@@ -262,7 +274,8 @@ def personal_choices(db: Session, user_id: int, text: str, language: str) -> lis
 
 
 def retrieve_context(db: Session, user_id: int, transcript: str, language: str,
-                     use_history: bool = True) -> dict:
+                     use_history: bool = True, *, secondary: str | None = None,
+                     focused: bool = False) -> dict:
     """Bounded, approved-only contextual retrieval. These rules are uncalibrated.
 
     The candidate pool is capped at 256 rows per source. A relevant subset
@@ -271,21 +284,33 @@ def retrieve_context(db: Session, user_id: int, transcript: str, language: str,
     if not context_allowed(db, user_id):
         return {"vocab_map": {}, "spark_vocabulary": [], "history": [], "pattern_hints": [], "context_used": []}
     toks = {w.strip(".,!?।…“”\"()") for w in transcript.lower().split()}
+    from .reconstruction_service import _tokens
+    readings = [_tokens(s) for s in (transcript, secondary) if s]
+    if focused:
+        toks = {w for tokens in readings for w in tokens}
     vocab_map_full = vocab_map(db, user_id)
     entries = approved_vocab(db, user_id)
-    patterns = recognition_patterns(db, user_id, limit=50)
+    patterns = [p for p in reusable_patterns(db, user_id) if p["from"] in toks
+                and vocab_map_full.get(p["from"]) == p["to"]][:PATTERN_HINT_LIMIT]
 
     scored: dict[str, tuple[float, str, str]] = {}  # canonical -> (score, reason, kind)
     used: list[dict] = []
-    for p in patterns[:PATTERN_HINT_LIMIT * 4]:
-        if p["from"] in toks and not p["ambiguous"]:
-            score = 100 + 10 * min(p["count"], 5)
-            reason = f"you corrected '{p['from']}' → '{p['to']}' {p['count']}×"
-            if p["to"] not in scored or scored[p["to"]][0] < score:
-                scored[p["to"]] = (score, reason, "pattern")
+    for p in patterns:
+        score = 100 + 10 * min(p["count"], 5)
+        reason = f"you corrected '{p['from']}' → '{p['to']}' {p['count']}×"
+        if p["to"] not in scored or scored[p["to"]][0] < score:
+            scored[p["to"]] = (score, reason, "pattern")
     for e in entries:
+        if focused:
+            # Only whole terms present in one reading, never a longer private
+            # phrase matched by a common word or across two recognition results.
+            words = _tokens(e.term)
+            if (not words or not set(words) - STOP or e.category == "phrase"
+                    or not any(tokens[i:i + len(words)] == words for tokens in readings
+                               for i in range(len(tokens)))):
+                continue
         overlap = len((set(e.normalized.split()) | set(e.term.lower().split())) & toks)
-        if not overlap and e.normalized not in transcript.lower():
+        if not focused and not overlap and e.normalized not in transcript.lower():
             continue
         score = 50 + min(e.times_used, 10) + (20 if _lang_match(e.language, language) else 0)
         reason = f"your saved {e.category} ({e.language})"
@@ -294,14 +319,14 @@ def retrieve_context(db: Session, user_id: int, transcript: str, language: str,
             reason += ", provisional — review suggested"
         if e.term not in scored or scored[e.term][0] < score:
             scored[e.term] = (score, reason, "vocabulary")
-    ranked = sorted(scored.items(), key=lambda kv: -kv[1][0])[:VOCAB_CONTEXT_LIMIT]
+    ranked = sorted(scored.items(), key=lambda kv: -kv[1][0])[:8 if focused else VOCAB_CONTEXT_LIMIT]
     spark_vocabulary = bounded_terms([term for term, _ in ranked])
     for term, (score, reason, kind) in ranked:
         used.append({"kind": kind, "ref": term, "score": round(score, 1), "reason": reason})
 
     history: list[str] = []
     prefs = db.get(models.UserPreference, user_id)
-    if use_history and (prefs is None or prefs.use_history):
+    if not focused and use_history and (prefs is None or prefs.use_history):
         cands = db.query(models.ApprovedMessage).filter(
             models.ApprovedMessage.user_id == user_id).order_by(
             models.ApprovedMessage.id.desc()).limit(20).all()
@@ -319,7 +344,7 @@ def retrieve_context(db: Session, user_id: int, transcript: str, language: str,
                          "reason": "your approved phrase resembles this transcript"})
 
     # Explicitly saved phrases are separate from communication history.
-    phrases = db.query(models.CommMemory).filter(
+    phrases = [] if focused else db.query(models.CommMemory).filter(
         models.CommMemory.user_id == user_id, models.CommMemory.kind == "phrase",
         models.CommMemory.provenance == "user-approved", models.CommMemory.source == "user-approved"
     ).order_by(models.CommMemory.id.desc()).limit(256).all()
@@ -333,8 +358,7 @@ def retrieve_context(db: Session, user_id: int, transcript: str, language: str,
         used.append({"kind": "saved_phrase", "ref": phrase.id, "score": None,
                      "reason": "your approved phrase overlaps this transcript"})
 
-    hints = [f"{p['from']}→{p['to']} ({p['count']}×)" for p in patterns[:PATTERN_HINT_LIMIT]
-             if p["from"] in toks and not p["ambiguous"]]
+    hints = [f"{p['from']}→{p['to']} ({p['count']}×)" for p in patterns]
     relevant_map = {k: v for k, v in vocab_map_full.items() if k in toks and v in spark_vocabulary}
     return {"vocab_map": relevant_map, "spark_vocabulary": spark_vocabulary,
             "history": history, "pattern_hints": hints, "context_used": used}

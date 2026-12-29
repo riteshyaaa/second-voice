@@ -49,15 +49,16 @@ async def reconstruct(body: schemas.ReconstructIn, request: Request,
     if cloud and not body.allow_external_processing:
         raise HTTPException(status_code=403, detail={"code": "EXTERNAL_PROCESSING_CONSENT_REQUIRED",
             "message": "Cloud reconstruction requires separate permission for this request."})
-    prefs = db.query(models.UserPreference).filter(models.UserPreference.user_id == user.id).first()
+    secondary = (t.evidence or {}).get("secondary_text")
+    focused = cloud and provider in (None, "meta")
     if personalization_service.context_allowed(db, user.id, cloud):
         ctx = personalization_service.retrieve_context(
             db, user.id, t.text_original, t.language,
-            use_history=(prefs is None or prefs.use_history))
+            use_history=not focused, secondary=secondary, focused=focused)
     else:
         ctx = {"vocab_map": {}, "spark_vocabulary": [], "history": [], "pattern_hints": [], "context_used": []}
     ctx["uncertainty"] = (t.evidence or {}).get("uncertainty", [])
-    ctx["secondary_text"] = (t.evidence or {}).get("secondary_text")
+    ctx["secondary_text"] = secondary
     ctx["language_spans"] = language_service.detect_language(t.text_original).get("spans", [])
     vocab, history = ctx["vocab_map"], ctx["history"]
     # Evidence hierarchy: the AUDIO is primary; this transcript is the ASR
@@ -138,6 +139,18 @@ async def reconstruct(body: schemas.ReconstructIn, request: Request,
             db.commit()
         raise HTTPException(status_code=409, detail={"code": "STALE_RECONSTRUCTION",
             "message": "A newer reconstruction or cancellation replaced this request."})
+    # An opt-out or deletion may have landed during the provider call. Never
+    # publish a response based on context the speaker has just withdrawn.
+    if ctx["spark_vocabulary"] or ctx["pattern_hints"] or ctx["history"]:
+        current = personalization_service.retrieve_context(
+            db, user.id, original_text, language, use_history=not focused,
+            secondary=secondary, focused=focused)
+        if (not personalization_service.context_allowed(db, user.id, cloud)
+                or any(current[k] != ctx[k] for k in ("spark_vocabulary", "pattern_hints", "history"))):
+            row.status = "superseded"
+            db.commit()
+            raise HTTPException(409, {"code": "STALE_RECONSTRUCTION",
+                                      "message": "Saved words changed. Request a new suggestion."})
     row.proposed_text = out["proposed_text"]
     row.explanation = out["explanation"]
     row.changed_words = out["changed_words"]
@@ -192,6 +205,10 @@ def _review(db: Session, user_id: int, s: models.Suggestion) -> dict:
     questions = _questions_for(db, user_id, s)
     answers = clarification_service.current_answers(questions, s.clarification_answers)
     choices = personalization_service.personal_choices(db, user_id, t.text_original, t.language)
+    patterns = personalization_service.matching_patterns(db, user_id, t.text_original)
+    swaps = personalization_service.applied_swaps(
+        {p["from"]: p["to"] for p in patterns}, t.text_original, s.proposed_text)
+    matches = [p for p in patterns if any(x["variant"] == p["from"] for x in swaps)]
     audio_url = None
     if t.audio.consent_stored:
         from ..services import audio_service
@@ -204,8 +221,8 @@ def _review(db: Session, user_id: int, s: models.Suggestion) -> dict:
         else:
             audio_url = f"/api/v1/audio/sessions/{t.audio.session_id}/audio/{t.audio_id}"
     return {"suggestion_id": s.id, "audio_url": audio_url, "questions": questions,
-            "answers": answers, "personal_choices": choices,
-            "review_revision": clarification_service.fingerprint([s.id, questions, answers, choices]),
+            "answers": answers, "personal_choices": choices, "matching_corrections": matches,
+            "review_revision": clarification_service.fingerprint([s.id, questions, answers, choices, matches]),
             "unresolved_blockers": [q["id"] for q in clarification_service.unresolved_blockers(questions, answers)]}
 
 
@@ -238,7 +255,7 @@ def answer_question(suggestion_id: int, body: schemas.ClarifyAnswerIn,
     s.clarification_answers = answers
     review["answers"] = answers
     review["review_revision"] = clarification_service.fingerprint(
-        [s.id, questions, answers, review["personal_choices"]])
+        [s.id, questions, answers, review["personal_choices"], review["matching_corrections"]])
     review["unresolved_blockers"] = [x["id"] for x in clarification_service.unresolved_blockers(questions, answers)]
     db.commit()
     return {**review, "question_id": q["id"], "recorded": record, **preview}
