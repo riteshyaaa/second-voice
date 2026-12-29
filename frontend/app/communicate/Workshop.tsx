@@ -164,7 +164,10 @@ function Session({ sessionId, visible, onCapture }: WorkshopProps) {
   const [allowCloudAsr, setAllowCloudAsr] = useState(false);
   const [allowCloudReasoning, setAllowCloudReasoning] = useState(false);
   const [models, setModels] = useState<SpeechOptionsList | null>();
-  const [asrProvider, setAsrProvider] = useState<string>();
+  const [speechChoice, setAsrProvider] = useState<string>();
+  const tinyHindi = lang === "hi" && models?.asr.some(m => m.id === "local-tinyasr" && m.configured);
+  const localModel = tinyHindi ? "local-tinyasr" : "local-whisper";
+  const asrProvider = speechChoice === "local" ? localModel : speechChoice;
   const [reasoningProvider, setReasoningProvider] = useState("local-rules");
   const [enhanceAudio, setEnhanceAudio] = useState(true);
   const [checkShort, setCheckShort] = useState(false);
@@ -189,7 +192,8 @@ function Session({ sessionId, visible, onCapture }: WorkshopProps) {
       const local = options.asr.find(m => m.configured && !m.external);
       const preferMeta = options.default_reasoning === "meta" &&
         options.reasoning.some(m => m.id === "meta" && m.configured);
-      setAsrProvider((preferMeta ? preferred ?? local : local ?? preferred)?.id);
+      const initial = preferMeta ? preferred ?? local : local ?? preferred;
+      setAsrProvider(initial?.external === false ? "local" : initial?.id);
       setReasoningProvider(preferMeta ? "meta" : "local-rules");
       setModels(options);
     }).catch(() => { if (active) setModels(null); }).finally(() => clearTimeout(timeout));
@@ -1393,12 +1397,12 @@ function Session({ sessionId, visible, onCapture }: WorkshopProps) {
                     Send this text and any second reading to {reviewer.label} for suggestions</label>
                 )}
                 <p>Cloud personalization can include saved words. Permission applies once.</p>
-                {models?.asr.some(m => m.id === "local-whisper" && m.configured) && (
+                {models?.asr.some(m => m.id === localModel && m.configured) && (
                   <button onClick={() => {
                     setAllowCloudAsr(false);
                     setAllowCloudReasoning(false);
                     setCheckShort(false);
-                    setAsrProvider("local-whisper");
+                    setAsrProvider("local");
                     setReasoningProvider("local-rules");
                   }}>Use local speech tools</button>
                 )}
@@ -1555,10 +1559,10 @@ function Session({ sessionId, visible, onCapture }: WorkshopProps) {
                       <select value={asrProvider ?? ""} onChange={e => {
                         setAllowCloudAsr(false);
                         setCheckShort(false);
-                        setAsrProvider(e.target.value);
+                        setAsrProvider(e.target.value === localModel ? "local" : e.target.value);
                       }}>
                         {!asrProvider && <option disabled value="">Server default · external access off</option>}
-                        {models.asr.map(m => (
+                        {models.asr.filter(m => m.external || m.id === localModel).map(m => (
                           <option key={m.id} value={m.id} disabled={!m.configured}>
                             {m.label} · {m.external ? "Cloud" : "Local"}{!m.configured && " · unavailable"}
                           </option>
