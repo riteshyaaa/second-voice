@@ -23,6 +23,8 @@ import { asrLanguageHint, COMMUNICATION_LANGUAGES, languageLabel } from "@/lib/l
 import { ApiFailure } from "@/lib/api";
 
 import SpeechProgress from "@/components/SpeechProgress";
+import WordReview from "@/components/WordReview";
+import { correctedWords } from "@/lib/wordReview";
 
 type Review = {
   questions: ClarifyQuestion[];
@@ -30,6 +32,7 @@ type Review = {
   unresolved_blockers: string[];
   review_revision: string;
   audio_url?: string;
+  matching_corrections?: { from: string; to: string; count: number }[];
   personal_choices: { text: string; source: string }[];
 };
 
@@ -60,6 +63,8 @@ type AsrInfo = {
 
 type ClarifyOption = { id: string; label: string; source: string };
 type ClarifyQuestion = {
+  span?: string;
+  whole?: boolean;
   id: string;
   target: string;
   question: string;
@@ -128,7 +133,10 @@ function Session() {
   const [clipLang, setClipLang] = useState<"en" | "hi">("en");
   const [sug, setSug] = useState<Suggestion | null>(null);
   const [edit, setEdit] = useState("");
-  const [status, setStatus] = useState("Ready when you are. Record, type or choose a phrase.");
+  const [status, setStatus] = useState("");
+  const [saved, setSaved] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [showInput, setShowInput] = useState(false);
   const [confirmedLanguage, setConfirmedLanguage] = useState("");
   const [approvedId, setApprovedId] = useState<number | null>(null);
   const approvalVersion = useRef(0);
@@ -156,6 +164,7 @@ function Session() {
   const [asrProvider, setAsrProvider] = useState<string>();
   const [reasoningProvider, setReasoningProvider] = useState("local-rules");
   const [enhanceAudio, setEnhanceAudio] = useState(true);
+  const [checkShort, setCheckShort] = useState(false);
   const recognizer = models?.asr.find(m => m.id === asrProvider);
   const reviewer = models?.reasoning.find(m => m.id === reasoningProvider);
   const needsAudioPermission = !!recognizer?.external && !allowCloudAsr;
@@ -208,6 +217,11 @@ function Session() {
   const [answers, setAnswers] = useState<Record<string, unknown>>({});
   const [blockers, setBlockers] = useState<string[]>([]);
   const [replayUrl, setReplayUrl] = useState("");
+  const [localReplay, setLocalReplay] = useState("");
+  useEffect(() => () => { if (localReplay) URL.revokeObjectURL(localReplay); }, [localReplay]);
+  const [matches, setMatches] = useState<Review["matching_corrections"]>([]);
+  const trial = useRef({ start: 0, review: 0, initial: "", word: false, sentence: false });
+  const [timing, setTiming] = useState<string>("");
   const [typedAnswer, setTypedAnswer] = useState<Record<string, string>>({});
   const editRef = useRef<HTMLTextAreaElement | null>(null);
 
@@ -260,7 +274,8 @@ function Session() {
     setToast("");
   }
 
-  function draft(value: string) {
+  function draft(value: string, mode: "word" | "sentence" = "sentence") {
+    if (value !== edit) trial.current[mode] = true;
     resetApproval();
     setPreview(null);
     setEdit(value);
@@ -268,6 +283,9 @@ function Session() {
   }
 
   function clearReview() {
+    trial.current = { start: performance.now(), review: 0, initial: "", word: false, sentence: false };
+    setLocalReplay("");
+    setTiming("");
     setNeedsReview(false);
     resetApproval();
     setSug(null);
@@ -366,6 +384,7 @@ function Session() {
       setApprovedId(null);
       setRevision(undefined);
       setChoices([]);
+      setMatches([]);
       setPreview(null);
       setQuestions([]);
       setTranslationNote("");
@@ -375,7 +394,12 @@ function Session() {
       try {
         const s = (await api.reconstruct(transcriptId, "", allowCloudReasoning, controller.signal, reasoningProvider)) as Suggestion;
         if (version !== approvalVersion.current || controller.signal.aborted) return;
+        setShowInput(false);
         setSug(s);
+        if (!trial.current.review) {
+          trial.current.review = performance.now();
+          trial.current.initial = s.proposed_text;
+        }
         setEdit(preserve ?? s.proposed_text);
         setNeedsReview(false);
         setDetectedLang(language);
@@ -416,6 +440,7 @@ function Session() {
   function applyReview(q: Review) {
     setRevision(q.review_revision);
     setChoices(q.personal_choices || []);
+    setMatches(q.matching_corrections || []);
     setQuestions(q.questions || []);
     setAnswers(q.answers || {});
     setBlockers(q.unresolved_blockers || []);
@@ -652,8 +677,8 @@ function Session() {
       setPending("Transcribing");
       const t = (
         audioId === null
-          ? await api.transcribeFile(Number(sessionId), wav, languageHint, allowCloudAsr, pauseTolerance, signal, asrProvider, enhanceAudio)
-          : await api.transcribe(audioId, languageHint, allowCloudAsr, signal, asrProvider, enhanceAudio)
+          ? await api.transcribeFile(Number(sessionId), wav, languageHint, allowCloudAsr, pauseTolerance, signal, asrProvider, enhanceAudio, checkShort)
+          : await api.transcribe(audioId, languageHint, allowCloudAsr, signal, asrProvider, enhanceAudio, checkShort)
       ) as AsrInfo & {
         transcript_id: number;
         text_original: string;
@@ -663,6 +688,7 @@ function Session() {
       };
       if (signal.aborted) return;
       if (audioId) setReplayUrl(`/api/v1/audio/sessions/${sessionId}/audio/${audioId}`);
+      else setLocalReplay(URL.createObjectURL(blob));
       if (!audioId) setQualityAdvice(t.audio_quality?.advice?.[0] || "");
       transcriptId.current = t.transcript_id;
       setTranscript(t.text_original);
@@ -828,7 +854,7 @@ function Session() {
     setAllowCloudAsr(false);
     setAllowCloudReasoning(false);
     try {
-      const t = (await api.transcribe(id, languageHint, allowCloudAsr, controller.signal, asrProvider, enhanceAudio)) as
+      const t = (await api.transcribe(id, languageHint, allowCloudAsr, controller.signal, asrProvider, enhanceAudio, checkShort)) as
         AsrInfo & { transcript_id: number; text_original: string; language: string; reported_language?: string };
       if (controller.signal.aborted) return;
       transcriptId.current = t.transcript_id;
@@ -895,6 +921,14 @@ function Session() {
       setNeedsReview(true);
       setConfirmedLanguage(speechLang);
       setApprovedId(c.approved_message_id);
+      setLocalReplay("");
+      const now = performance.now();
+      const t = trial.current;
+      const mode = t.word ? (t.sentence ? "mixed" : "word") : t.sentence ? "sentence" : "none";
+      if (t.start && t.review) setTiming(
+        `Editing method · ${mode}. Word edits · ${correctedWords(t.initial, finalText)}. ` +
+        `Review · ${Math.round(now - t.review)} ms. Start to confirmation · ${Math.round(now - t.start)} ms.`
+      );
 
       setStatus("Confirmed. Only this text can now be spoken.");
       setToast("");
@@ -1033,18 +1067,23 @@ function Session() {
   }
 
   async function savePhrase() {
-    const text = (edit || sug?.proposed_text || "").trim();
-    if (!text) {
-      showToast("Nothing to save yet.");
+    const text = edit.trim();
+    if (!text || saving) return;
+    if (text.length > 200) {
+      showToast("Vocabulary phrases can have up to 200 characters.");
       return;
     }
+    setSaving(true);
     try {
       await api.addVocabPhrase(text, lang);
-      const v = (await api.vocab()) as unknown[];
-      if (Array.isArray(v)) setVocabCount(v.length);
+      setSaved(edit);
       showToast("Saved to your vocabulary.");
-    } catch (e) {
+      const words: unknown = await api.vocab().catch(() => null);
+      if (Array.isArray(words)) setVocabCount(words.length);
+    } catch {
       showToast("Could not save. Check your connection and retry.");
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -1103,11 +1142,16 @@ function Session() {
     </section>
   );
 
+  const saveButton = (
+    <button disabled={saving || !edit.trim() || saved === edit} onClick={savePhrase}>
+      {saving ? "Saving…" : saved === edit ? "Saved to vocabulary" : "Save to vocabulary"}
+    </button>
+  );
   return (
-    <div className="shell stack studio" data-simple={simple}>
-      <div className="actions">
+    <div className="shell stack studio calm" data-simple={simple}>
+      <div className="workshop-title">
         <h1 className="tool-heading">Say it <em>your way</em></h1>
-
+        <Link href="/vocabulary">My vocabulary</Link>
         <button aria-pressed={simple} onClick={() => choose("simple", String(!simple))}>
           <Icon name="settings"/>Simple mode
         </button>
@@ -1133,19 +1177,17 @@ function Session() {
           </p>
           {toast && <p role="status">{toast}</p>}
           {pending && !capture && <button onClick={cancelPending}>Stop waiting</button>}
-          {playback.busy && (
-            <div className="actions">
-              <span>Playback · {playback.status}</span>
-              <button onClick={stopSpeech}>Stop speech</button>
-            </div>
-          )}
         </div>
       )}
       <div className="studio-layout">
         <div className="stack">
+          {sug && <button className="input-toggle" aria-expanded={showInput} onClick={() => setShowInput(!showInput)}>
+            <Icon name="mic" /> {showInput ? "Hide recording options" : "Record or type again"}
+          </button>}
+          <div className="compose-wrap" hidden={!!sug && !showInput}>
           <section className="panel stack compose" aria-label="Communicate">
-            <div className="flex items-center justify-between gap-2">
-              <h2><Icon name="mic" /> Record</h2>
+            <div className="record-top">
+              <h2>{languageLabel(lang)}</h2>
               <button
                 type="button"
                 aria-label="Language and recording settings"
@@ -1176,9 +1218,6 @@ function Session() {
                     </button>
                   ))}
                 </div>
-                <details className="text-sm text-on-surface-variant">
-                  <summary className="min-h-[44px] cursor-pointer py-2">Writing and speech preferences</summary>
-                  <div className="flex flex-wrap gap-3 py-2">
                     <label>
                       Speech language
                       <select
@@ -1202,6 +1241,9 @@ function Session() {
                         ))}
                       </select>
                     </label>
+                <details className="text-sm text-on-surface-variant">
+                  <summary className="min-h-[44px] cursor-pointer py-2">Writing and speech preferences</summary>
+                  <div className="flex flex-wrap gap-3 py-2">
                     <label>
                       Preferred writing script
                       <select
@@ -1249,76 +1291,32 @@ function Session() {
                 </details>
               </fieldset>
             </div>
-            <details>
-              <summary>Speech and suggestion models</summary>
-              <fieldset className="stack mt-4" disabled={locked}>
-                <legend>Choose how to process this message</legend>
-                {models ? (
-                  <>
-                    <label>
-                      Speech recognition model
-                      <select value={asrProvider ?? ""} onChange={e => {
-                        setAllowCloudAsr(false);
-                        setAsrProvider(e.target.value);
-                      }}>
-                        {!asrProvider && <option disabled value="">Server default · external access off</option>}
-                        {models.asr.map(m => (
-                          <option key={m.id} value={m.id} disabled={!m.configured}>
-                            {m.label} · {m.external ? "Cloud" : "Local"}{!m.configured && " · unavailable"}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    {recognizer && <p>Selected model · {recognizer.model}</p>}
-                    {asrProvider === "local-whisper" && <p>With personalization on, repeated saved spellings can help local recognition. Review the words before speaking.</p>}
-                    {!recognizer && <p>Recognition may be unavailable. You can still type or use the board.</p>}
-                    {asrProvider === "sarvam" && <p>Sarvam accepts up to 30 seconds per recording, including retries.</p>}
-                    <label>
-                      Suggestion model
-                      <select value={reasoningProvider} onChange={e => {
-                        setAllowCloudReasoning(false);
-                        setReasoningProvider(e.target.value);
-                      }}>
-                        {models.reasoning.map(m => (
-                          <option key={m.id} value={m.id} disabled={!m.configured}>
-                            {m.label} · {m.external ? "Cloud" : "Local"}{!m.configured && " · unavailable"}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    {reviewer && <p>Selected model · {reviewer.model}</p>}
-                  </>
-                ) : (
-                  <p>{models === undefined ? "Checking available models…" : "Model list unavailable. External access is off. Reopen the workshop to retry."}</p>
+            {!locked && (recognizer?.external || reviewer?.external) && (
+              <div className="cloud-options">
+                {recognizer?.external && (
+                  <label><input type="checkbox" checked={allowCloudAsr} onChange={e => setAllowCloudAsr(e.target.checked)} />
+                    Send this recording to {recognizer.label} for transcription</label>
                 )}
-                <label>
-                  <input type="checkbox" checked={enhanceAudio} onChange={e => setEnhanceAudio(e.target.checked)} />
-                  Adjust quiet audio on a copy before recognition.
-                </label>
-                <p>Replay uses the original recording when you choose to keep it in Recording options and permissions.</p>
-              </fieldset>
-            </details>
-            {!locked && recognizer?.external && (
-              <label>
-                <input type="checkbox" checked={allowCloudAsr} onChange={e => setAllowCloudAsr(e.target.checked)} />
-                Allow {recognizer.label} ({recognizer.model}) to receive the next recording when I finish or retry it.
-                Approved vocabulary may be included if cloud personalization is on.
-              </label>
+                {reviewer?.external && (
+                  <label><input type="checkbox" checked={allowCloudReasoning} onChange={e => setAllowCloudReasoning(e.target.checked)} />
+                    Send this text and any second reading to {reviewer.label} for suggestions</label>
+                )}
+                <p>Cloud personalization can include saved words. Permission applies once.</p>
+                {models?.asr.some(m => m.id === "local-whisper" && m.configured) && (
+                  <button onClick={() => {
+                    setAllowCloudAsr(false);
+                    setAllowCloudReasoning(false);
+                    setCheckShort(false);
+                    setAsrProvider("local-whisper");
+                    setReasoningProvider("local-rules");
+                  }}>Use local speech tools</button>
+                )}
+              </div>
             )}
-            {!locked && reviewer?.external && (
-              <label>
-                <input type="checkbox" checked={allowCloudReasoning} onChange={e => setAllowCloudReasoning(e.target.checked)} />
-                Allow {reviewer.label} ({reviewer.model}) to receive my next transcript or typed message for suggestions.
-                Approved context may be included if cloud personalization is on.
-              </label>
-            )}
-            {!locked && (needsTextPermission || needsAudioPermission) && (
-              <p role="status">Select a local model or allow the selected cloud service for this request.</p>
-            )}
-            <div ref={captureControls} className="actions capture-actions">
+            <div ref={captureControls} className="actions capture-actions" data-recording={recording}>
               {!liveActive && !pending && (
-                <button className="action" onClick={record} disabled={reconstructing || (!recording && cannotStartAudio)}>
-                  <Icon name={recording ? "stop" : "mic"} />{recording ? "Stop recording" : "Start batch recording"}
+                <button className="action record-main" onClick={record} disabled={reconstructing || (!recording && cannotStartAudio)}>
+                  <Icon name={recording ? "stop" : "mic"} />{recording ? "Stop recording" : "Start recording"}
                 </button>
               )}
               {recording && (
@@ -1333,7 +1331,7 @@ function Session() {
                   {paused ? "Resume recording" : "Pause recording"}
                 </button>
               )}
-              {!locked && <button disabled={cannotStartAudio} onClick={startLive}><Icon name="wave" />Start live recording</button>}
+
               {["RECORDING", "PAUSED"].includes(liveState) && (
                 <>
                   <button
@@ -1375,11 +1373,12 @@ function Session() {
                 Finish for a final transcript. These words cannot be spoken.
               </div>
             )}
-            <p>Recording finishes automatically at {captureLimit} seconds. You can pause at any time. Silence won’t end the recording.</p>
+            {!liveActive && <p className="record-limit">Up to {captureLimit} seconds · Pause anytime</p>}
             {(recording || liveState === "RECORDING") && elapsed >= captureLimit - 9 && (
               <p role="status">Near the audio limit. Stop and review, then start another message.</p>
             )}
             {qualityAdvice && <p role="status">{qualityAdvice}</p>}
+            {!locked && <button className="live-option" disabled={cannotStartAudio} onClick={startLive}><Icon name="wave" />Start live recording</button>}
             <details ref={writingPanel}>
               <summary>
                 <span className="inline-flex items-center gap-2 align-middle"><Icon name="keys" /> Type your sentence</span>
@@ -1452,9 +1451,65 @@ function Session() {
                 </p>
               </div>
             </details>
+            <details className="model-settings">
+              <summary>Speech and suggestion models</summary>
+              <fieldset className="stack mt-4" disabled={locked}>
+                <legend>Choose how to process this message</legend>
+                {models ? (
+                  <>
+                    <label>
+                      Speech recognition model
+                      <select value={asrProvider ?? ""} onChange={e => {
+                        setAllowCloudAsr(false);
+                        setCheckShort(false);
+                        setAsrProvider(e.target.value);
+                      }}>
+                        {!asrProvider && <option disabled value="">Server default · external access off</option>}
+                        {models.asr.map(m => (
+                          <option key={m.id} value={m.id} disabled={!m.configured}>
+                            {m.label} · {m.external ? "Cloud" : "Local"}{!m.configured && " · unavailable"}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    {recognizer && <p>Selected model · {recognizer.model}</p>}
+                    {asrProvider === "local-whisper" && <p>With personalization on, repeated saved spellings can help local recognition. Review the words before speaking.</p>}
+                    {asrProvider === "meta-asr" && models.asr.some(m => m.id === "local-whisper" && m.configured) && (
+                      <label>
+                        <input type="checkbox" checked={checkShort} onChange={e => setCheckShort(e.target.checked)} />
+                        Check short Meta results with local Whisper. Applies to batch recordings and retries with zero to two recognized words. May take longer.
+                      </label>
+                    )}
+                    {!recognizer && <p>Recognition may be unavailable. You can still type or use the board.</p>}
+                    {asrProvider === "sarvam" && <p>Sarvam accepts up to 30 seconds per recording, including retries.</p>}
+                    <label>
+                      Suggestion model
+                      <select value={reasoningProvider} onChange={e => {
+                        setAllowCloudReasoning(false);
+                        setReasoningProvider(e.target.value);
+                      }}>
+                        {models.reasoning.map(m => (
+                          <option key={m.id} value={m.id} disabled={!m.configured}>
+                            {m.label} · {m.external ? "Cloud" : "Local"}{!m.configured && " · unavailable"}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    {reviewer && <p>Selected model · {reviewer.model}</p>}
+                  </>
+                ) : (
+                  <p>{models === undefined ? "Checking available models…" : "Model list unavailable. External access is off. Reopen the workshop to retry."}</p>
+                )}
+                <label>
+                  <input type="checkbox" checked={enhanceAudio} onChange={e => setEnhanceAudio(e.target.checked)} />
+                  Adjust quiet audio on a copy before recognition.
+                </label>
+                <p>You can replay a batch recording while you review it.</p>
+              </fieldset>
+            </details>
           </section>
-          {simple && quick}
-          <p>Audio storage is optional. Transcripts stay in history.</p>
+          {(!sug || showInput) && <p className="retention-note">Transcripts stay in history. Saving audio is optional.</p>}
+          </div>
           {storedAudioIds.map((id) => (
             <div className="actions" key={id}>
               <button disabled={locked || cannotStartAudio} onClick={() => retryAudio(id)}>Retry transcription of recording {id}</button>
@@ -1462,18 +1517,14 @@ function Session() {
             </div>
           ))}
 
-          {transcript && (
-            <section className="panel stack" ref={review} tabIndex={-1} aria-label="Review message">
-              <h2>{asr ? "Original final transcript" : "Original typed words"}</h2>
-              <p className="message" lang={detectedLang === "hi" ? "hi" : detectedLang === "en" ? "en" : messageLang}>
-                {transcript}
-              </p>
-              {asr && <p>Recognition by {asr.provider}</p>}
-              {asr?.processing && (
-                <p>{asr.processing.applied
-                  ? `Recognition used a copy with the level adjusted by ${asr.processing.gain_db} dB. The original was unchanged.`
-                  : "Recognition used the original audio level."}</p>
+          {transcript && !approvedId && (
+            <section className="panel stack message-review" ref={review} tabIndex={-1} aria-label="Review message">
+              <h2>{sug ? "Is this what you meant?" : "Your original words"}</h2>
+              {(!sug || transcript !== edit) && (
+                <p className="original-line" lang={messageLang}><strong>{asr ? "We heard" : "You typed"}</strong> {transcript}</p>
               )}
+              {sug?.abstained && <p role="alert">We’re unsure. Check the words carefully.</p>}
+              {sug && !sug.abstained && sug.meaning_risk === "high" && <p role="alert">Check for changes in meaning before accepting.</p>}
               {asr?.fallback && <p>Fallback result. Check the source and wording carefully.</p>}
               {asr?.uncertainty
                 ?.filter((u) => u.severity !== "info")
@@ -1485,8 +1536,18 @@ function Session() {
               {detectedLang && detectedLang !== lang && (
                 <p>Reported language is {languageLabel(detectedLang)}. Check your language and wording.</p>
               )}
-              {sug && (
-                <>
+              <details>
+                <summary>Original words and changes</summary>
+              <p className="message" lang={detectedLang === "hi" ? "hi" : detectedLang === "en" ? "en" : messageLang}>
+                {transcript}
+              </p>
+              {asr && <p>Recognition by {asr.provider}</p>}
+              {asr?.processing && (
+                <p>{asr.processing.applied
+                  ? `Recognition used a copy with the level adjusted by ${asr.processing.gain_db} dB. The original was unchanged.`
+                  : "Recognition used the original audio level."}</p>
+              )}
+                {sug && <>
                   <h2>Suggested reconstruction</h2>
                   <p className="message" lang={messageLang}>
                     {sug.proposed_text}
@@ -1503,10 +1564,7 @@ function Session() {
                   {sug.candidates?.some((c) => c.guards?.length) && (
                     <p>Alternative readings may change important words. Review the flagged readings below.</p>
                   )}
-                </>
-              )}
-              <details>
-                <summary>Evidence and word changes</summary>
+                </>}
                 {asr && (
                   <p>
                     Recognition by {asr.provider} {asr.model_version}. No calibrated correctness score.
@@ -1531,10 +1589,20 @@ function Session() {
               {replayUrl && !locked && storedAudioIds.includes(Number(replayUrl.split("/").pop())) && (
                 <OriginalAudio key={replayUrl} path={replayUrl} />
               )}
+              {localReplay && !locked && (
+                <div className="stack">
+                  <AudioPlayer src={localReplay} label="Replay your original recording" kind="original" />
+                  <button onClick={() => setLocalReplay("")}>Discard temporary replay</button>
+                </div>
+              )}
               {sug && (
                 <fieldset disabled={locked} className="stack">
-                  <legend>Review before confirming</legend>
-                  {canLearn && !approvedId && <p>To reuse a correction, edit the wording and select “Remember this correction” before confirming.</p>}
+                  <legend className="sr-only">Review before confirming</legend>
+                  {!!matches?.length && !needsReview && (
+                    <p className="notice">This suggestion matches your saved corrections.{" "}
+                      {matches.map(m => `“${m.from}” → “${m.to}” (${m.count} saves)`).join(", ")}
+                    </p>
+                  )}
                   {!!choices.length && !approvedId && !needsReview && (
                     <div className="stack">
                       <strong>From your saved words</strong>
@@ -1545,9 +1613,16 @@ function Session() {
                       }}>Use saved {c.source} — {c.text}</button>)}
                     </div>
                   )}
+                  {!approvedId && !needsReview && preview === null && edit && (
+                    <WordReview key={edit} text={edit}
+                      readings={[transcript, sug.proposed_text, ...(sug.candidates || []).flatMap(
+                        c => c.kind === "text" && c.usable ? [c.text] : [])]}
+                      questions={questions.filter(q => answers[q.id] === undefined)}
+                      answer={answer} replace={next => { draft(next, "word"); editRef.current?.focus(); }} />
+                  )}
                   <label>
-                    Edit suggestion
-                    <textarea
+                    Your message
+                    <textarea aria-label="Edit suggestion"
                       spellCheck={false}
                       autoComplete="off"
                       ref={editRef}
@@ -1558,6 +1633,9 @@ function Session() {
                       onChange={(e) => draft(e.target.value)}
                     />
                   </label>
+                  <details className="review-more">
+                    <summary>More options and translation</summary>
+                    <div className="stack mt-4">
                   <div className="actions">
                     <button
                       onClick={() => {
@@ -1602,10 +1680,14 @@ function Session() {
                         checked={allowCloudTranslation}
                         onChange={(e) => setAllowCloudTranslation(e.target.checked)}
                       />
-                      Allow this text to be sent to the configured cloud translation provider for this request
+                      Send this text to the translation service once
                     </label>
                     {translationNote && <p role="status">{translationNote}</p>}
-                  </div>
+                    </div>
+                    </div>
+                  </details>
+                  {!!sug.candidates?.length && <details>
+                  <summary>Other readings</summary>
                   <CandidatesPanel
                     candidates={sug.candidates}
                     onUse={(t) => {
@@ -1613,6 +1695,8 @@ function Session() {
                       editRef.current?.focus();
                     }}
                   />
+                  </details>}
+                  {questionError && (
                   <button
                     onClick={async () => {
                       setPending("Checking questions");
@@ -1623,11 +1707,12 @@ function Session() {
                   >
                     Check for clarification questions
                   </button>
+                  )}
                   {questionError && <p role="alert">Questions unavailable. Retry the check before confirming.</p>}
-                  {(sug.needs_clarification || questions.length > 0) && (
+                  {questions.length > 0 && (
                     <section className="stack" aria-label="Clarification">
                       <h2>Check uncertain words</h2>
-                      <p>{blockers.length} questions block confirmation. Answer or skip where allowed.</p>
+                      {!!blockers.length && <p>Choose a word, type your own or skip to keep your wording.</p>}
 
                       {questions.map((q) => (
                         <div key={q.id} className="bg-surface-container-lowest rounded-lg p-space-md flex flex-col gap-2">
@@ -1678,7 +1763,7 @@ function Session() {
                         <div className="notice stack" role="region" aria-label="Answer preview">
                           <p>Proposed edit</p>
                           <p className="message">{preview}</p>
-                          <button onClick={() => { draft(preview); editRef.current?.focus(); }}>Use this edit</button>
+                          <button onClick={() => { draft(preview, "word"); editRef.current?.focus(); }}>Use this edit</button>
                           <button onClick={() => { setPreview(null); setStatus("Kept your draft."); }}>Keep my draft</button>
                         </div>
                       )}
@@ -1700,27 +1785,17 @@ function Session() {
                   {canLearn && !approvedId && !needsReview && edit.trim() && edit !== transcript && (
                     <label>
                       <input type="checkbox" checked={saveCorrection} onChange={(e) => setSaveCorrection(e.target.checked)} />
-                      Remember this correction for future suggestions when I confirm. No audio training.
+                      Remember this correction for future suggestions
                     </label>
                   )}
-                  <div className="actions">
-                    <button
-                      disabled={preview !== null || !!blockers.length || questionError || needsReview || !!approvedId}
-                      className={edit === sug.proposed_text ? "action" : ""}
-                      onClick={() => acceptBackend("accept")}
-                    >
-                      Accept suggestion
+                  <div className="actions review-actions">
+                    <button className="action" disabled={!edit.trim() || edit.length > 1000 || preview !== null || !!blockers.length || questionError || needsReview}
+                      onClick={() => acceptBackend(edit === sug.proposed_text ? "accept" : "edit")}>
+                      {edit === sug.proposed_text ? "Accept suggestion" : "Save changes"}
                     </button>
-                    <button
-                      disabled={!edit.trim() || preview !== null || !!blockers.length || questionError || needsReview || !!approvedId}
-                      className={edit !== sug.proposed_text ? "action" : ""}
-                      onClick={() => acceptBackend("edit")}
-                    >
-                      Confirm my edit
-                    </button>
-                    <button onClick={savePhrase}>Save to vocabulary</button>
+                    {saveButton}
                   </div>
-                  <p>Accept confirms the unchanged suggestion. Confirm my edit approves exactly what is in the editor.</p>
+                  <p>Confirming saves this message in history. You choose when to speak.</p>
                 </fieldset>
               )}
             </section>
@@ -1728,16 +1803,10 @@ function Session() {
 
         </div>
         <div className="stack playback-column">
-          <section className="panel stack output" data-confirmed={Boolean(approvedId)} ref={speech} tabIndex={-1} aria-label="Speech output">
-            <h2><Icon name="volume" /> Speech output · {languageLabel(speechLang)}</h2>
-            {approvedId && (
-              <>
-                <strong>Confirmed — only this text can be spoken</strong>
-                <p className="message notice" lang={speechLang === "hi" ? "hi" : undefined}>
-                  {edit}
-                </p>
-              </>
-            )}
+          {approvedId && (
+          <section className="panel stack output" data-confirmed="true" ref={speech} tabIndex={-1} aria-label="Speech output">
+            <h2>Your message · {languageLabel(speechLang)}</h2>
+            <p className="message notice" lang={speechLang === "hi" ? "hi" : undefined}>{edit}</p>
             {mismatch && (
               <p role="alert">
                 Choose {languageLabel(confirmedLanguage)} again or start a new message to confirm another language.
@@ -1748,9 +1817,19 @@ function Session() {
               <button className="action" onClick={() => speak()} disabled={!approvedId || mismatch || unavailable}>
                 <Icon name={approvedId ? "volume" : "key"}/>{approvedId ? "Speak confirmed text" : "Speak (locked until confirmed)"}
               </button>
-              <button className={button} disabled={!approvedId || mismatch || unavailable} onClick={() => speak()}>
-                Repeat confirmed message
-              </button>
+              <button disabled={locked || playback.busy} onClick={() => {
+                setShowInput(true);
+                resetApproval();
+                setNeedsReview(true);
+                if (transcriptId.current) void runPipeline(transcriptId.current, detectedLang || lang, edit);
+              }}>Edit message</button>
+              {saveButton}
+              <button disabled={locked || playback.busy} onClick={() => {
+                clearReview();
+                setTyped("");
+                setStatus("");
+                window.scrollTo(0, 0);
+              }}>New message</button>
               {playback.state === "Playing" && (
                 <button className={button} onClick={pauseSpeech}>
                   Pause speech
@@ -1761,9 +1840,7 @@ function Session() {
                   Resume speech
                 </button>
               )}
-              <button ref={stopButton} className={button} onClick={stopSpeech}>
-                Stop
-              </button>
+              {playback.busy && <button ref={stopButton} className={button} onClick={stopSpeech}>Stop</button>}
             </div>
             {localHindi && (!voice || !voices.includes(voice)) && (
               <p>Priyamvada reads your confirmed message on this computer. Speed and volume apply. Pitch is fixed.</p>
@@ -1772,7 +1849,7 @@ function Session() {
               <p>No local voice found. Install a matching voice or show the written message.</p>
             )}
             {speechLang !== "en" && <p>Hindi and mixed pronunciation are unverified. Check the written message.</p>}
-            <details key={simple ? "simple" : "full"} open={!simple}>
+            <details>
               <summary>Voice and speed</summary>
               <div className="stack mt-4">
                 <div className="actions">
@@ -1870,8 +1947,13 @@ function Session() {
                 )}
               </div>
             </details>
+            {timing && <details>
+              <summary>Review time and edits</summary><p>{timing}</p>
+              <p>Only in this tab. Timing begins with recording, retry or Understand and ends at confirmation.</p>
+            </details>}
           </section>
-          {!simple && quick}
+          )}
+          <details className="phrase-drawer"><summary>Quick phrases</summary>{quick}</details>
         </div>
       </div>
       <details>

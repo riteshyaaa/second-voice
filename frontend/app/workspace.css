@@ -147,9 +147,6 @@ body:has(.workspace) main { min-height:90vh }
 .playback-column .panel > .actions:has(h2) a { padding:0 }
 .playback-column :is(.actions,fieldset) { min-width:0 }
 @media(min-width:78rem) {
-  :root:not(.scaled-text) .studio[data-simple=false] .studio-layout {
-    grid-template-columns:minmax(0,1.47fr) minmax(22rem,1fr)
-  }
   :root:not(.scaled-text) .board-layout { grid-template-columns:minmax(19rem, .92fr) minmax(0,1.6fr) }
   :root:not(.scaled-text) .board .board-editor { position:sticky; top:1.5rem }
   :root:not(.scaled-text) .word-tools { grid-template-columns:1fr 1fr }
@@ -285,4 +282,55 @@ body:has(.workspace) main { min-height:90vh }
   .welcome-mast { padding-top:3.1rem }
   .shell .btn-big { padding-inline:.9rem }
   .studio .playback-column .output { padding:1rem }
+}
+
+/* One reading order for recording, review and confirmed speech. */
+body:has(.workspace) .shell.studio.calm { max-width:54rem; padding-block-start:clamp(1rem,3vw,2.5rem) }
+.studio.calm .studio-layout { grid-template-columns:minmax(0,1fr); gap:1rem }
+.calm .workshop-title,.calm .record-top { display:flex; align-items:center; flex-wrap:wrap; gap:.75rem }
+.calm .workshop-title h1 { margin:0 auto 0 0; font-size:clamp(2rem,4vw,3.1rem) }
+.calm .workshop-title a { color:var(--accent); font-weight:650; padding-block:.75rem }
+.calm .notice.stack:has(>p:only-child:empty),.calm .studio-layout > div:has(>.compose-wrap[hidden]:only-child) { display:none }
+.calm .studio-layout .compose,.calm .message-review {
+  background:rgb(var(--sv-surface-container-lowest)); padding:clamp(1rem,3vw,2rem);
+  border:1px solid rgb(var(--sv-outline) / .25); border-radius:1.75rem;
+  box-shadow:0 12px 32px rgb(25 54 81 / .05)
+}
+.calm .record-top { justify-content:space-between }
+.calm .compose .model-settings summary { text-align:center; color:var(--muted) }
+.calm .record-top + [hidden], .calm .compose-wrap[hidden] { display:none }
+.calm .studio-layout .record-top h2 { color:var(--muted); font-size:1rem }
+.calm .record-top button { border-radius:50%; padding:.6rem; min-width:var(--target) }
+.calm .compose { display:flex; flex-direction:column; gap:.9rem }
+.calm .compose .capture-actions { justify-content:center; gap:1rem; padding-top:.85rem }
+.calm .studio-layout .capture-actions button.record-main {
+  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:.6rem;
+  flex:0 0 auto; inline-size:10.25rem; max-width:100%; aspect-ratio:1; border-radius:50%;
+  box-shadow:0 0 0 .55rem var(--sky),0 0 0 .65rem rgb(var(--sv-outline) / .17);
+  font-size:1rem; font-weight:700; padding:.75rem; line-height:1.2
+}
+.calm .capture-actions .record-main svg { width:2.75rem; height:2.75rem }
+.calm .capture-actions[data-recording=true] { flex-direction:column }
+.calm .capture-actions[data-recording=true] > button:not(.record-main) { flex:auto }
+.calm .studio-layout .compose .record-limit { text-align:center; margin:.7rem 0 0 }
+.calm .studio-layout .compose .live-option,.calm .studio-layout .input-toggle { align-self:center; background:transparent; color:var(--accent); border-color:transparent }
+.calm .cloud-options { display:grid; gap:.6rem; padding:1rem; background:var(--sky); border-radius:1rem }
+.calm .cloud-options label,.calm .message-review label:has(input[type=checkbox]) { display:flex; align-items:center; gap:.7rem; cursor:pointer }
+.calm .cloud-options button { justify-self:start }
+.calm .cloud-options p,.calm .retention-note,.calm .review-actions + p { font-size:.9rem; color:var(--muted) }
+.calm .retention-note { text-align:center; margin:.8rem auto 0 }
+.calm summary { font-size:1rem; cursor:pointer }
+.calm .message-review summary,.calm .model-settings summary { color:var(--accent); border:0; background:transparent; padding:.6rem 0; min-height:44px }
+.calm .message-review h2 { font-size:1.55rem }
+.calm .message-review .original-line { color:var(--muted); white-space:pre-wrap; overflow-wrap:anywhere }
+.calm .original-line strong { margin-right:.5rem }
+.calm .message-review fieldset { min-width:0; gap:.75rem }
+.calm .message-review textarea { width:100%; margin-top:.5rem; font-size:1.3rem; padding:1rem; border-radius:1rem }
+.calm .review-actions button { flex:1 1 12rem; min-height:3.5rem }
+.calm .word-review button { min-width:44px; padding:.55rem .85rem }
+.calm .output .message { font-size:1.5rem; white-space:pre-wrap }
+@media(max-width:40rem) {
+  .calm .workshop-title h1 { flex-basis:100% }
+  .calm .workshop-title { justify-content:space-between }
+  .calm .cloud-options { padding:.75rem }
 }

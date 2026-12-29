@@ -119,7 +119,7 @@ test("Inline speech progress supports keyboard and pointer cancellation", async 
       } else await page.keyboard.press("Escape");
       await progress.waitFor({state:"detached"});
       assert.equal(await sentence.inputValue(), "Please wait");
-      assert.ok(await button("Speak (locked until confirmed)").isDisabled());
+      assert.equal(await button("Speak confirmed text").count(), 0);
     } finally {
       resume();
       await page.unroute(url, hold);
@@ -132,6 +132,14 @@ test("Inline speech progress supports keyboard and pointer cancellation", async 
 test("A saved shorthand stays optional and editing never unlocks speech", async () => {
   await post("/personalization/corrections", { original_text: "wa", corrected_text: "Please bring some water", confirmed: true });
   await page.goto(route);
+  await button("Start recording").waitFor();
+  for (const [name, width] of [["mobile",390],["desktop",1366]]) {
+    await page.setViewportSize({width,height:900});
+    await page.evaluate(() => document.fonts.ready);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    assert.ok(await page.locator(".compose").evaluate(el => el.clientWidth > el.closest(".studio-layout").clientWidth * .9));
+    if (process.env.SV_SCREEN_DIR) await page.screenshot({fullPage:true,path:path.join(process.env.SV_SCREEN_DIR,"idle-"+name+".png")});
+  }
   const writing = page.locator("summary").filter({hasText:"Type your sentence"});
   const sentence = page.getByLabel("Type your sentence");
   const settings = button("Language and recording settings");
@@ -156,7 +164,24 @@ test("A saved shorthand stays optional and editing never unlocks speech", async 
   assert.equal(await edit().inputValue(), "Wa.");
   await use.press("Enter");
   assert.equal(await edit().inputValue(), "Please bring some water");
-  assert.ok(await button("Speak (locked until confirmed)").isDisabled());
+  assert.equal(await button("Speak confirmed text").count(), 0);
+});
+
+test("A word edit targets one occurrence, keeps punctuation and measures through confirmation", async () => {
+  await page.goto(route);
+  await page.getByText("Type your sentence", {exact:true}).click();
+  await page.getByLabel("Type your sentence").fill("चाय, चाय please.");
+  await button("Understand").click();
+  await button(/Edit word 2, चाय/).click();
+  await page.getByLabel("Replacement for word 2").fill("पानी");
+  await button("Replace word").click();
+  assert.equal(await edit().inputValue(), "चाय, पानी please.");
+  assert.equal(await button("Speak confirmed text").count(), 0);
+  await button("Save changes").click();
+  await button("Save to vocabulary").click();
+  await button("Saved to vocabulary").waitFor();
+  await page.getByText("Review time and edits").click();
+  await page.getByText(/Editing method · word. Word edits · 1/).waitFor();
 });
 
 test("Clarification preserves edits and confirmation binds history and device payload", async () => {
@@ -167,11 +192,13 @@ test("Clarification preserves edits and confirmation binds history and device pa
   await page.getByLabel("Type your sentence").fill("I am here");
   await button("Understand").press("Enter");
   await edit().fill("Please wait, I am here.");
-  assert.ok(await button("Confirm my edit").isDisabled());
-  await button("there").press("Enter");
+  assert.ok(await button("Save changes").isDisabled());
+  await button(/Edit word 5, here, check reading/).press("Enter");
+  await button("Preview “there”").press("Enter");
   await button("Use this edit").waitFor();
   assert.equal(await edit().inputValue(), "Please wait, I am here.");
-  assert.ok(await button("Confirm my edit").isDisabled());
+  assert.ok(await button("Save changes").isDisabled());
+  await button("Record or type again").click();
   await page.getByText("Speech and suggestion models", {exact:true}).press("Enter");
   const selector = page.getByLabel("Speech recognition model");
   await selector.waitFor();
@@ -179,6 +206,7 @@ test("Clarification preserves edits and confirmation binds history and device pa
   assert.equal(await page.getByRole("combobox", {name: "Suggestion model", exact:true}).inputValue(), "local-rules");
   assert.ok(await page.getByLabel(/Adjust quiet audio/).isChecked());
   assert.ok(await selector.locator('option[value="sarvam"]').evaluate(option => option.disabled));
+  await button("Hide recording options").click();
   for (const [name, width] of [["mobile", 390], ["desktop", 1366]]) {
     await page.setViewportSize({ width, height: 850 });
     await page.evaluate(() => document.fonts.ready);
@@ -191,7 +219,7 @@ test("Clarification preserves edits and confirmation binds history and device pa
   const expected = "Please wait, I am there.";
   assert.equal(await edit().inputValue(), expected);
   const result = page.waitForResponse(api + "/confirmation");
-  await button("Confirm my edit").press("Enter");
+  await button("Save changes").press("Enter");
   const approved = await (await result).json();
   await button("Speak confirmed text").waitFor();
   assert.ok(approved.approved_message_id);
@@ -216,20 +244,25 @@ test("Clarification preserves edits and confirmation binds history and device pa
 
 if (process.env.SV_TEST_LOCAL_HINDI === "1") test("Confirmed Hindi plays through the local WAV engine", async () => {
   await page.goto(route);
-  const settings = page.getByText("Writing and speech preferences", {exact:true});
-  await settings.waitFor({state:"attached"});
-  if (!await settings.isVisible()) await page.getByRole("button", {name:"Language and recording settings", exact:true}).click();
-  await settings.click();
-  await page.getByLabel("Language for confirmed speech").selectOption("hi");
-  await page.getByText(/Priyamvada reads/).waitFor();
+  await page.getByLabel("Speech recognition model").locator('option[value="local-whisper"]').waitFor({state:"attached"});
+  const settings = button("Language and recording settings");
+  await settings.press("Enter");
+  const language = page.getByLabel("Language for confirmed speech");
+  await language.waitFor();
+  assert.equal(await settings.getAttribute("aria-expanded"), "true");
+  await language.selectOption("hi");
+  assert.equal(await language.inputValue(), "hi");
+  await settings.press("Enter");
+
   const words = "मुझे पानी चाहिए।";
   await page.getByText("Type your sentence", {exact:true}).click();
   await page.getByLabel("Type your sentence").fill(words);
   await button("Understand").click();
   await edit().fill(words);
-  await button("Confirm my edit").click();
+  await button(/^(Save changes|Accept suggestion)$/).click();
   const speak = button("Speak confirmed text");
   await speak.waitFor();
+  await page.getByText(/Priyamvada reads/).waitFor();
   const result = page.waitForResponse(api + "/speech/synthesize");
   await speak.click();
   const response = await result;
@@ -241,7 +274,11 @@ if (process.env.SV_TEST_LOCAL_HINDI === "1") test("Confirmed Hindi plays through
   assert.equal(wav.toString("ascii",0,4), "RIFF");
   assert.ok(wav.length > 8000 && wav.subarray(44).some(b => b));
   await page.getByText(/Speech — Completed/).first().waitFor();
-  await page.getByLabel("Language for confirmed speech").selectOption("en");
+  await button("New message").click();
+  assert.equal(await button("Speak confirmed text").count(), 0);
+  await settings.press("Enter");
+  await language.selectOption("en");
+  assert.equal(await language.inputValue(), "en");
 });
 
 test("Chrome capture reaches local CPU recognition, replay consent and revocation", async () => {
@@ -251,7 +288,7 @@ test("Chrome capture reaches local CPU recognition, replay consent and revocatio
   if (!await options.isVisible()) await page.getByRole("button", {name:"Language and recording settings", exact:true}).click();
   await options.click();
   await page.getByLabel(/Keep my next recording/).check();
-  await button("Start batch recording").click();
+  await button("Start recording").click();
   await button("Stop recording").waitFor();
   await delay(3200);
   const result = page.waitForResponse(api + "/transcription", { timeout: 95000 });
@@ -282,6 +319,22 @@ test("Chrome capture reaches local CPU recognition, replay consent and revocatio
   assert.deepEqual(detail.stored_audio, []);
 });
 
+test("Temporary batch replay can be discarded without storing audio", async () => {
+  await page.goto(route);
+  await button("Start recording").click();
+  await button("Stop recording").waitFor();
+  await delay(3200);
+  await button("Stop recording").click();
+  const discard = button("Discard temporary replay");
+  await discard.waitFor({ timeout: 95000 });
+  const audio = page.getByRole("figure", {name:"Replay your original recording"}).locator("audio");
+  assert.match(await audio.getAttribute("src"), /^blob:/);
+  await discard.click();
+  assert.equal(await audio.count(), 0);
+  const detail = await (await page.request.get(api + "/sessions/" + route.split("/").pop(), { headers })).json();
+  assert.deepEqual(detail.stored_audio, []);
+});
+
 test("Live request-only audio finalizes into editable local evidence", async () => {
   await page.goto(route);
   await button("Start live recording").click();
@@ -291,7 +344,7 @@ test("Live request-only audio finalizes into editable local evidence", async () 
   await page.getByRole("region", {name:/Transcribing/}).waitFor();
   await edit().waitFor({ timeout: 95000 });
   assert.match(await edit().inputValue(), /water/i);
-  assert.ok(await button("Speak (locked until confirmed)").isDisabled());
+  assert.equal(await button("Speak confirmed text").count(), 0);
   const detail = await (await page.request.get(api + "/sessions/" + route.split("/").pop(), { headers })).json();
   assert.deepEqual(detail.stored_audio, []);
   assert.equal(detail.items.at(-1).provider, "local-whisper");
