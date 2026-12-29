@@ -1,0 +1,8 @@
+{
+  "revision": "c2e03f26442ab2e4b9e14c3919a85eede2f86d84",
+  "files": {
+    "tinyasr.wasm": "feaf674f85b66ff80243397f3c10f103d5eef92ffae277490601ea45af2eb0e7",
+    "hi-mr-ur.tzf.gz": "5f537351717b1770462a9d5b5c073e02a8f861b7610afcf517f7b7127cff3840",
+    "silero_vad.onnx.gz": "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13"
+  }
+}

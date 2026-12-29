@@ -42,6 +42,7 @@ class Settings(BaseSettings):
     ASR_CIRCUIT_FAILURES: int = Field(default=3, ge=1, le=10)
     ASR_CIRCUIT_RESET_S: float = Field(default=30.0, ge=1, le=600)
 
+    LOCAL_TINYASR_DIR: str = ""
     LOCAL_ASR_MODEL: str = ""  # e.g. Systran/faster-whisper-small; empty = unconfigured
     LOCAL_ASR_DEVICE: str = "cpu"
     LOCAL_ASR_COMPUTE: str = "int8"

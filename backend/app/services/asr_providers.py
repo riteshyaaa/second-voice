@@ -447,6 +447,9 @@ def local_provider() -> LocalWhisperProvider:
 
 
 def get_provider(name: str) -> ASRProvider:
+    if name == "local-tinyasr":
+        from .tinyasr import TinyASR
+        return TinyASR()
     if name in ("openai", "sarvam"):
         from .cloud_asr import CloudASR
         return CloudASR(name)
