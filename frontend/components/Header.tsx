@@ -139,6 +139,14 @@ export default function Header() {
     </>
   );
 
+  async function logout() {
+    stopSpeech();
+    try { await api.logout(); }
+    catch { window.alert("Local sign-out only. Server sign-out could not be verified."); }
+    setToken(null);
+    window.location.replace("/");
+  }
+
   return (
     <header className={workspace ? "site-header workspace" : "site-header public-nav"}>
       <a className="skip" href="#main">Skip to content</a>
@@ -158,29 +166,19 @@ export default function Header() {
         ) : <div className="public-links sections">{overview}</div>}
         <a href="/write" className="write-link"><Icon name="pen" /><span>Write offline</span></a>
         {!workspace && <div className="public-links account">{account}</div>}
-        <button ref={toggle} type="button" className={authed ? "more" : "mobile-menu"}
+        {authed && <button type="button" className="logout-link" onClick={logout}>
+          <Icon name="logout" />Log out
+        </button>}
+        {!workspace && <button ref={toggle} type="button" className="mobile-menu"
           aria-expanded={expanded} aria-controls="extra-links" onClick={() => setExpanded(!expanded)}>
-          {authed ? <>More <Icon name="down" /></> : <><Icon name="menu" /><span>Menu</span></>}
-        </button>
-        <div id="extra-links" hidden={!expanded} className="menu-list"
+          <Icon name="menu" /><span>Menu</span>
+        </button>}
+        {!workspace && <div id="extra-links" hidden={!expanded} className="menu-list"
           onClick={(event) => {
             if ((event.target as Element).closest("a")) setExpanded(false);
           }}>
-          {!workspace && <div className="compact-public">{overview}{account}</div>}
-          {authed && (
-            <>
-              <div className="compact-links">{links}</div>
-              <button onClick={stopSpeech}><Icon name="stop" />Stop speech audio</button>
-              <button onClick={async () => {
-                stopSpeech();
-                try { await api.logout(); }
-                catch { window.alert("Local sign-out only. Server sign-out could not be verified."); }
-                setToken(null);
-                window.location.replace("/");
-              }}><Icon name="logout" />Log out</button>
-            </>
-          )}
-        </div>
+          <div className="compact-public">{overview}{account}</div>
+        </div>}
       </nav>
     </header>
   );

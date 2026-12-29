@@ -23,6 +23,25 @@ const post = async (url, data) => {
   return res.json();
 };
 
+test("Workspace navigation exposes logout directly at desktop and phone widths", async () => {
+  await page.goto(route);
+  const main = page.getByRole("navigation", { name: "Main", exact: true });
+  const logout = main.getByRole("button", { name: "Log out", exact: true });
+  for (const width of [1366, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await logout.waitFor();
+    assert.equal(await main.getByRole("button", { name: "More", exact: true }).count(), 0);
+    assert.equal(await main.getByRole("button", { name: "Stop speech audio" }).count(), 0);
+    assert.ok(await main.getByRole("link", { name: "Vocabulary", exact: true }).isVisible());
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    if (width === 1366) {
+      const box = await logout.boundingBox();
+      assert.ok(box && box.x < 252 && box.y + box.height > 830);
+    }
+  }
+  await page.setViewportSize({ width: 1366, height: 900 });
+});
+
 before(async () => {
   server = spawn(process.env.SV_PYTHON, ["backend/scripts/local_voice.py", "--stop-on-eof",
     "--api-port", "18000", "--web-port", "13000", "--data-dir", dir, "--built", process.env.SV_FRONT],

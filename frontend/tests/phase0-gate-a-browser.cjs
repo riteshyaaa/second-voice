@@ -140,7 +140,6 @@ async function main() {
   await check('communication board fallback and logout', async () => {
     await page.getByRole('link', { name: 'Communication board' }).click();
     await page.waitForURL(/\/board/);
-    await page.getByText('More',{exact:true}).click();
     await page.getByRole('button', { name: 'Log out' }).click();
     await page.waitForURL(front + '/');
     await page.getByRole('heading', { name: /Your words.*Your pace/ }).waitFor();

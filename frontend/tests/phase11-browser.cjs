@@ -162,7 +162,6 @@ async function main() {
         assert(!(await page.locator("body").textContent()).includes("PRIVATE_TEST"));
       }
       await inspect();
-      await page.getByText("More", { exact: true }).click();
       await page.getByText("Log out", { exact: true }).click();
       await page.waitForURL(baseURL + "/");
       assert.equal(
