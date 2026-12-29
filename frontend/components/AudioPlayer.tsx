@@ -26,6 +26,10 @@ export default function AudioPlayer({ src, label, kind, audioRef, autoPlay }: Pr
   const [playing, setPlaying] = useState(false);
   const [t, setT] = useState(0);
   const [dur, setDur] = useState(0);
+  const [failed, setFailed] = useState(false);
+  function readDuration(audio: HTMLAudioElement) {
+    if (Number.isFinite(audio.duration) && audio.duration > 0) setDur(audio.duration);
+  }
 
   return (
     <figure className="w-full bg-surface-container-lowest rounded-lg p-space-sm flex flex-col gap-space-xs fade-in" aria-label={label}>
@@ -38,7 +42,7 @@ export default function AudioPlayer({ src, label, kind, audioRef, autoPlay }: Pr
           <span className="font-bold text-on-surface">{kind === "original" ? "Your original recording" : "Confirmed speech"}</span>
         </span>
         <span className="font-label-sm text-label-sm text-on-surface-variant tabular-nums" aria-hidden>
-          {fmt(t)} / {fmt(dur)}
+          {dur > 0 ? `${fmt(t)} / ${fmt(dur)}` : ""}
         </span>
       </figcaption>
       <div
@@ -53,7 +57,8 @@ export default function AudioPlayer({ src, label, kind, audioRef, autoPlay }: Pr
       <audio
         ref={audioRef}
         className="w-full"
-        controls
+        preload="metadata"
+        controls={dur > 0}
         src={src}
         autoPlay={autoPlay}
         aria-label={label}
@@ -61,10 +66,12 @@ export default function AudioPlayer({ src, label, kind, audioRef, autoPlay }: Pr
         onPause={() => setPlaying(false)}
         onEnded={() => setPlaying(false)}
         onTimeUpdate={(e) => setT(e.currentTarget.currentTime)}
-        onLoadedMetadata={(e) => setDur(e.currentTarget.duration)}
+        onLoadedMetadata={(e) => readDuration(e.currentTarget)}
+        onDurationChange={(e) => readDuration(e.currentTarget)}
+        onError={() => setFailed(true)}
       />
-      <span className="sr-only" role="status">
-        {playing ? "Playing" : t > 0 ? "Paused" : "Ready"}
+      <span className={dur > 0 && !failed ? "sr-only" : "flex items-center min-h-[54px]"} role="status">
+        {failed ? "Replay unavailable." : !dur ? "Preparing replay…" : playing ? "Playing" : t > 0 ? "Paused" : "Ready"}
       </span>
     </figure>
   );
