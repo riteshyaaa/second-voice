@@ -147,7 +147,7 @@
 }
 :root[data-spacing="roomy"] { --gap: 1.5rem }
 :root[data-spacing="compact"] { --gap: .75rem }
-:root[data-large="true"], :root[data-simple="true"] { --target: 64px }
+:root[data-large="true"] { --target: 64px }
 body { font-family: "Instrument Sans", system-ui, sans-serif; overflow-wrap: anywhere; line-height: 1.6 }
 :lang(hi), :lang(hi-Latn), textarea { line-height: 1.75 }
 :where(div, section, article, label, fieldset, form, button, a, details, nav) { min-width: 0 }

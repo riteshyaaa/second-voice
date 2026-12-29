@@ -234,8 +234,7 @@ function Session({ sessionId, visible, onCapture }: WorkshopProps) {
   const meterRef = useRef<MeterHandle | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  const { layout, choose, warning } = useLayoutChoices();
-  const simple = layout.simple === "true";
+  const { warning } = useLayoutChoices();
   const [pending, setPending] = useState("");
   const [paused, setPaused] = useState(false);
   const [showWritten, setShowWritten] = useState(false);
@@ -1242,13 +1241,10 @@ function Session({ sessionId, visible, onCapture }: WorkshopProps) {
     </button>
   );
   return (
-    <div className="shell stack studio calm" data-simple={simple}>
+    <div className="shell stack studio calm">
       <div className="workshop-title">
         <h1 className="tool-heading">Say it <em>your way</em></h1>
         <Link href="/vocabulary">My vocabulary</Link>
-        <button aria-pressed={simple} onClick={() => choose("simple", String(!simple))}>
-          <Icon name="settings"/>Simple mode
-        </button>
       </div>
       {voiceControls}
       {warning && <p role="alert">{warning}</p>}

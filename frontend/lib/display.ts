@@ -13,17 +13,18 @@ export function applyDisplay(p: Preferences) {
 const choices = {
   theme: ["system", "light", "dark"],
   spacing: ["normal", "compact", "roomy"],
-  simple: ["false", "true"],
   large: ["false", "true"],
 };
 type LayoutKey = keyof typeof choices;
-const defaults = { theme: "light", spacing: "normal", simple: "false", large: "false" };
+const defaults = { theme: "light", spacing: "normal", large: "false" };
 
 export function useLayoutChoices() {
   const path = usePathname();
   const [layout, setLayout] = useState(defaults);
   const [warning, setWarning] = useState("");
   useEffect(() => {
+    delete document.documentElement.dataset.simple;
+    try { localStorage.removeItem("sv_display_simple"); } catch {}
     const next = { ...defaults };
     for (const key of Object.keys(choices) as LayoutKey[]) {
       try {

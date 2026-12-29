@@ -1,5 +1,7 @@
 ﻿# Phase 10 — Accessible experience
 
+2026-12-29. Removed Simple mode at the owner's request. The workshop and settings no longer offer its toggle. Existing browser preferences for Simple mode are cleared when display settings load. Larger controls remains available in Settings for users who want larger touch targets.
+
 2026-12-29. [Recording commands](../decisions/0035-recording-commands.md) add hands-free control and visible listening status. Button controls remain available. Testing with speakers with atypical speech, false triggers, device support and motor accessibility remain open.
 
 2026-12-29. [Workshop navigation](../decisions/0034-workshop-navigation.md) keeps recording controls available across signed-in tools. The status bar announces stage changes separately from the timer. It offers a direct return to review without moving focus when a result arrives. Screen reader and participant evaluation remain open.

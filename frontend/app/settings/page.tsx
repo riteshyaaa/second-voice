@@ -122,14 +122,6 @@ export default function Settings() {
               />
               Larger controls
             </label>
-            <label>
-              <input
-                type="checkbox"
-                checked={layout.simple === "true"}
-                onChange={(e) => choose("simple", String(e.target.checked))}
-              />
-              Simple communication mode
-            </label>
           </div>
           {warning && <p role="alert">{warning}</p>}
         </section>
