@@ -23,6 +23,61 @@ const post = async (url, data) => {
   return res.json();
 };
 
+test("Workspace appearance follows settings and leaves the landing page light", async () => {
+  const waitScheme = mode => page.waitForFunction(
+    mode => getComputedStyle(document.documentElement).colorScheme === mode, mode);
+  const appearance = page.getByRole("combobox", { name: /Appearance/ });
+
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto("/settings");
+  await appearance.selectOption("dark");
+  await waitScheme("dark");
+  assert.equal(await page.evaluate(() => localStorage.getItem("sv_display_theme")), "dark");
+  if (process.env.SV_SCREEN_DIR) {
+    await page.screenshot({ path: path.join(process.env.SV_SCREEN_DIR, "dark-settings.png") });
+  }
+  await page.goto(route);
+  await waitScheme("dark");
+  for (const width of [1366, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.locator(".record-main:enabled").waitFor();
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    assert.match(await button("Start recording").evaluate(el => getComputedStyle(el).backgroundImage), /linear-gradient/);
+    if (process.env.SV_SCREEN_DIR) {
+      await page.screenshot({ path: path.join(process.env.SV_SCREEN_DIR, `dark-workshop-${width}.png`) });
+    }
+  }
+  await page.getByText("Type your sentence", { exact: true }).click();
+  await page.getByLabel("Type your sentence").fill("Please bring me some water.");
+  await button("Understand").click();
+  await edit().waitFor();
+  if (process.env.SV_SCREEN_DIR) {
+    await page.screenshot({ path: path.join(process.env.SV_SCREEN_DIR, "dark-review.png"), fullPage: true });
+  }
+  for (const path of ["/board", "/history", "/vocabulary", "/learn", "/calibration", "/onboarding"]) {
+    await page.goto(path);
+    await waitScheme("dark");
+  }
+
+  await page.goto("/settings");
+  await appearance.selectOption("system");
+  await waitScheme("light");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await waitScheme("dark");
+  await page.goto("/?view=overview");
+  await page.waitForFunction(() => document.documentElement.dataset.theme === "light");
+  await waitScheme("light");
+  assert.equal(await page.locator("main").evaluate(el => getComputedStyle(el).backgroundColor), "rgb(255, 255, 255)");
+  assert.equal(await page.evaluate(() => localStorage.getItem("sv_display_theme")), "system");
+
+  await page.goto("/settings");
+  await waitScheme("dark");
+  await appearance.selectOption("light");
+  await waitScheme("light");
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.setViewportSize({ width: 1366, height: 900 });
+});
+
 test("Workspace navigation exposes logout directly at desktop and phone widths", async () => {
   await page.goto(route);
   const main = page.getByRole("navigation", { name: "Main", exact: true });

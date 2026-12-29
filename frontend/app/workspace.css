@@ -2,6 +2,19 @@
 body:has(.workspace) .shell { max-width:78rem; padding:clamp(1rem,3.2vw,3.6rem) clamp(1rem,3.4vw,4rem) 4rem }
 body:has(.workspace) main { min-height:90vh }
 .workspace ~ .site-footer .brand { display:none }
+.workspace ~ .site-footer {
+  background:var(--workspace-footer,#071e39);
+  --footer-divider:var(--workspace-footer-divider,#36516a);
+}
+.high-contrast .workspace ~ .site-footer { background:#000; --footer-divider:#fff }
+.workspace ~ main mark {
+  background:var(--workspace-mark,Mark);
+  color:var(--workspace-on-mark,MarkText);
+  border-radius:.25rem;
+  padding-inline:.16em;
+}
+.workspace ~ main .word-added { color:var(--accent); background:var(--tint) }
+.workspace ~ main .word-removed { color:rgb(var(--sv-on-error-container)); background:rgb(var(--sv-error-container)) }
 .workspace ~ .site-footer .footer-main {
   width:92%;
   max-width:78rem;
@@ -310,6 +323,11 @@ body:has(.workspace) .shell.studio.calm { max-width:54rem; padding-block-start:c
   font-size:1rem; font-weight:700; padding:.75rem; line-height:1.2
 }
 .calm .capture-actions .record-main svg { width:2.75rem; height:2.75rem }
+html:not(.high-contrast) .calm .capture-actions .record-main:enabled {
+  background:var(--workspace-record-fill,rgb(var(--sv-primary)));
+  box-shadow:0 0 0 .55rem var(--workspace-record-ring,var(--sky)),
+    0 0 0 .65rem rgb(var(--sv-outline) / .25);
+}
 .calm .capture-actions[data-recording=true] { flex-direction:column }
 .calm .capture-actions[data-recording=true] > button:not(.record-main) { flex:auto }
 .calm .studio-layout .compose .record-limit { text-align:center; margin:.7rem 0 0 }

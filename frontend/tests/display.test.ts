@@ -33,13 +33,14 @@ function palette(selector: string) {
     }),
   );
 }
-for (const selector of [":root", ':root[data-theme="dark"]', ':root[data-theme="system"]', ":root.high-contrast"]) {
+const workspace = ":where(:not(.high-contrast):has(> body > .workspace))";
+for (const selector of [":root", ':root[data-theme="dark"]' + workspace, ':root[data-theme="system"]' + workspace, ":root.high-contrast"]) {
   it("checks solid text, button, focus and field contrast in " + selector, () => {
     const colors = { ...palette(":root"), ...palette(selector) };
     function contrast(a: string, b: string) {
       return (Math.max(colors[a], colors[b]) + 0.05) / (Math.min(colors[a], colors[b]) + 0.05);
     }
-    for (const background of ["surface", "surface-container", "surface-container-lowest", "surface-container-high"]) {
+    for (const background of ["surface", "surface-container", "surface-container-lowest", "surface-container-high", "surface-container-highest"]) {
       for (const text of ["primary", "on-surface", "on-surface-variant", "error"])
         expect(contrast(background, text), background + " " + text).toBeGreaterThanOrEqual(4.5);
       expect(contrast(background, "outline")).toBeGreaterThanOrEqual(3);

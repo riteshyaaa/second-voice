@@ -11,9 +11,9 @@ export default function DiffView({ original, proposed }: { original: string; pro
         p.k === "same" ? (
           <span key={k}>{p.t} </span>
         ) : p.k === "del" ? (
-          <span key={k} className="line-through text-red-950 bg-red-50 rounded px-1">{p.t} </span>
+          <span key={k} className="word-removed line-through text-red-950 bg-red-50 rounded px-1">{p.t} </span>
         ) : (
-          <span key={k} className="text-emerald-950 underline decoration-2 underline-offset-2 bg-emerald-50 rounded px-1">{p.t} </span>
+          <span key={k} className="word-added text-emerald-950 underline decoration-2 underline-offset-2 bg-emerald-50 rounded px-1">{p.t} </span>
         )
       )}
     </p>

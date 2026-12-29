@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 
 export type Preferences = Record<string, string | number | boolean>;
 export function applyDisplay(p: Preferences) {
@@ -19,6 +20,7 @@ type LayoutKey = keyof typeof choices;
 const defaults = { theme: "light", spacing: "normal", simple: "false", large: "false" };
 
 export function useLayoutChoices() {
+  const path = usePathname();
   const [layout, setLayout] = useState(defaults);
   const [warning, setWarning] = useState("");
   useEffect(() => {
@@ -30,13 +32,13 @@ export function useLayoutChoices() {
       } catch {
         setWarning("Browser settings cannot be saved here.");
       }
-      document.documentElement.dataset[key] = next[key];
+      document.documentElement.dataset[key] = key === "theme" && path === "/" ? "light" : next[key];
     }
     setLayout(next);
-  }, []);
+  }, [path]);
   function choose(key: LayoutKey, value: string) {
     if (!choices[key].includes(value)) return;
-    document.documentElement.dataset[key] = value;
+    document.documentElement.dataset[key] = key === "theme" && path === "/" ? "light" : value;
     setLayout((previous) => ({ ...previous, [key]: value }));
     try {
       localStorage.setItem("sv_display_" + key, value);
